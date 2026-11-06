@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getProject, type ProjectId } from './data/projects';
-import { AboutMePage } from './components/AboutMePage';
+import { CharacterSheet } from './components/CharacterSheet';
+import './character-sheet.css';
 import { Binder } from './components/Binder';
-import { MatrixTransition } from './components/MatrixTransition';
 import { Scene } from './components/Scene';
 import { UmdDiscArt } from './components/UmdDiscArt';
 import type { Phase } from './components/PSP';
@@ -31,30 +31,13 @@ function usePrefersReducedMotion() {
 }
 
 export default function App() {
-  const reducedMotion = usePrefersReducedMotion();
   const [tab, setTab] = useState<Tab>('projects');
-  const [matrixKey, setMatrixKey] = useState(0);
-  const pendingTab = useRef<Tab>('projects');
   const isTavern = tab === 'about';
-
-  const switchTab = useCallback(
-    (next: Tab) => {
-      if (next === pendingTab.current && matrixKey > 0) return;
-      if (next === tab && matrixKey === 0) return;
-      if (reducedMotion) {
-        pendingTab.current = next;
-        setTab(next);
-        return;
-      }
-      pendingTab.current = next;
-      setMatrixKey((k) => k + 1);
-    },
-    [tab, matrixKey, reducedMotion],
-  );
+  const switchTab = useCallback((next: Tab) => setTab(next), []);
 
   return (
     <div className={`app${isTavern ? ' app--tavern' : ' app--tech'}`}>
-      <a className="skip-link" href="#content">
+      <a className="skip-link" href={`#${tab}-content`}>
         Skip to main content
       </a>
       <header className="topbar">
@@ -71,7 +54,7 @@ export default function App() {
                   aria-current={tab === t.id ? 'page' : undefined}
                   onClick={() => switchTab(t.id)}
                 >
-                  {isTavern ? `[ ${t.label} ]` : t.label}
+                  {t.label}
                 </button>
               </li>
             ))}
@@ -83,15 +66,17 @@ export default function App() {
         <div
           className={`scene-layer scene-layer--projects${tab === 'projects' ? ' is-active' : ''}`}
           aria-hidden={tab !== 'projects'}
+          ref={(node) => { if (node) node.inert = tab !== 'projects'; }}
         >
-          <ProjectsPage />
+          <ProjectsPage active={tab === 'projects'} />
         </div>
 
         <div
           className={`scene-layer scene-layer--about${tab === 'about' ? ' is-active' : ''}`}
           aria-hidden={tab !== 'about'}
+          ref={(node) => { if (node) node.inert = tab !== 'about'; }}
         >
-          <AboutMePage />
+          <CharacterSheet active={tab === 'about'} />
         </div>
 
         {(tab === 'experience' || tab === 'contact') && (
@@ -101,18 +86,14 @@ export default function App() {
         )}
       </div>
 
-      <MatrixTransition
-        triggerKey={matrixKey}
-        onMidpoint={() => setTab(pendingTab.current)}
-        onComplete={() => setMatrixKey(0)}
-      />
+
     </div>
   );
 }
 
 function ComingSoon({ title, onBack }: { title: string; onBack: () => void }) {
   return (
-    <main id="content" className="soon">
+    <main id={`${title.toLowerCase()}-content`} tabIndex={-1} className="soon">
       <div className="soon__card">
         <p className="soon__eyebrow">Now loading…</p>
         <h1>{title}</h1>
@@ -125,7 +106,7 @@ function ComingSoon({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-function ProjectsPage() {
+function ProjectsPage({ active }: { active: boolean }) {
   const reducedMotion = usePrefersReducedMotion();
   const [phase, setPhase] = useState<Phase>('idle');
   const [phaseAt, setPhaseAt] = useState(() => performance.now());
@@ -295,6 +276,7 @@ function ProjectsPage() {
 
   /* keyboard shortcuts */
   useEffect(() => {
+    if (!active) return;
     const map: Record<string, string> = {
       ArrowUp: 'up',
       ArrowDown: 'down',
@@ -317,7 +299,7 @@ function ProjectsPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onAction]);
+  }, [onAction, active]);
 
   /* ---------- drag & drop from binder ---------- */
   const isOverStage = (x: number, y: number) => {
@@ -390,7 +372,7 @@ function ProjectsPage() {
   );
 
   return (
-    <main id="content" className={`projects${draggingId ? ' is-dragging' : ''}`}>
+    <main id="projects-content" tabIndex={-1} className={`projects${draggingId ? ' is-dragging' : ''}`}>
       <h1 className="visually-hidden">Projects</h1>
       <Binder
         inConsole={discId}
@@ -406,6 +388,7 @@ function ProjectsPage() {
       <section ref={stageRef} className={`stage${dragOver ? ' is-over' : ''}`} aria-label="3D PSP console">
         <div className="stage__glow" aria-hidden="true" />
         <Scene
+          active={active}
           phase={phase}
           phaseAt={phaseAt}
           discId={discId}

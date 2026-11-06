@@ -56,12 +56,14 @@ function CameraRig({ token, enabled }: { token: number; enabled: boolean }) {
 
 export interface SceneProps extends PSPProps {
   recenterToken: number;
+  active?: boolean;
 }
 
-function SceneImpl({ recenterToken, ...psp }: SceneProps) {
+function SceneImpl({ recenterToken, active = true, ...psp }: SceneProps) {
   return (
     <Canvas
       className="stage-canvas"
+      frameloop={active ? 'always' : 'never'}
       dpr={[1, 2]}
       camera={{ position: DEFAULT_CAM.toArray(), fov: 32, near: 0.1, far: 100 }}
       gl={{ antialias: true, alpha: true }}

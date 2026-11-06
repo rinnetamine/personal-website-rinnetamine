@@ -126,6 +126,7 @@ const QUEST_BANNER_ITEMS = [
 ];
 
 export function AboutMePage() {
+  const [pose, setPose] = useState<'profile' | 'front'>('profile');
   const [toast, setToast] = useState<{ title: string; text: string; link?: string; linkLabel?: string } | null>(null);
 
   const rollCheck = useCallback((label: string, mod: number, context: string) => {
@@ -366,28 +367,30 @@ export function AboutMePage() {
             {/* Beaded Circular Medallion + Full-Body Scythe Character */}
             <div
               className="hero-medallion"
-              onClick={() =>
+              onClick={() => {
+                setPose((p) => (p === 'profile' ? 'front' : 'profile'));
                 rollCheck(
-                  'Prismatic Scythe',
+                  'Dragon-Bone Scythe',
                   8,
-                  'Artjoms swings the Twin-Bladed Holographic Scythe of Clean Code — critical hit on technical debt!',
-                )
-              }
+                  'Artjoms swings the Dragon-Bone Scythe — critical hit on technical debt! (Clicked portrait to switch stance)',
+                );
+              }}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
+                  setPose((p) => (p === 'profile' ? 'front' : 'profile'));
                   rollCheck(
-                    'Prismatic Scythe',
+                    'Dragon-Bone Scythe',
                     8,
-                    'Artjoms swings the Twin-Bladed Holographic Scythe of Clean Code — critical hit on technical debt!',
+                    'Artjoms swings the Dragon-Bone Scythe — critical hit on technical debt! (Switched stance)',
                   );
                 }
               }}
-              title="Click to roll a Techno-Artificer signature attack!"
+              title="Click to switch character stance & roll a signature Scythe attack!"
             >
-              <CharacterPortrait />
+              <CharacterPortrait variant={pose} />
             </div>
 
             {/* Bottom-Left Hanging Scroll Pennant: Languages */}

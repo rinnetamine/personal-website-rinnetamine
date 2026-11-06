@@ -30,8 +30,8 @@
 .ability-box strong { display: block; font: 31px/1.2 Georgia, serif; }
 .ability-box small { display: block; border: 1px solid #8e704b; border-radius: 50%; width: 28px; margin: 1px auto 0; font: 11px/19px Georgia, serif; background: #f5e6c9; }
 .ability-box:hover { background: #f5e5c6; transform: translateY(-1px); }
-.portrait-art { margin: -6px -9px 0; }
-.portrait-art svg { display: block; width: 100%; height: auto; }
+.portrait-art { margin: -8px -12px 2px; }
+.portrait-art svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 4px 10px #3a26112e); }
 .avatar-ink { animation: ink-appear 350ms ease both; transform-origin: center; }
 @keyframes ink-appear { from { opacity: .15; filter: blur(3px); } to { opacity: 1; filter: blur(0); } }
 .character-stepper { display: flex; align-items: center; justify-content: space-between; border: 1px solid #705837; margin: 4px 0 8px; min-height: 35px; background: #e5cca080; border-radius: 3px 7px 3px 7px; font-size: 13px; }
@@ -135,7 +135,7 @@
 .physical-sheet .character-role { font-size: 15px; }
 .physical-sheet .character-background { font-size: 11px; }
 .physical-sheet .heading-flourish { margin: 8px 0 12px; }
-.physical-sheet .character-grid { grid-template-columns: 55px 225px 235px 1fr; gap: 14px; }
+.physical-sheet .character-grid { grid-template-columns: 52px 250px 225px 1fr; gap: 13px; }
 .physical-sheet .ability-column { gap: 9px; }
 .physical-sheet .ability-box { padding: 7px 3px 4px; background: #eed5a055; }
 .physical-sheet .ability-box strong { font-size: 26px; }

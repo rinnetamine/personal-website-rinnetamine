@@ -3,6 +3,7 @@ import { getProject, type ProjectId } from './data/projects';
 import { CharacterSheet } from './components/CharacterSheet';
 import './character-sheet.css';
 import { Binder } from './components/Binder';
+import { MatrixTransition } from './components/MatrixTransition';
 import { Scene } from './components/Scene';
 import { UmdDiscArt } from './components/UmdDiscArt';
 import type { Phase } from './components/PSP';
@@ -31,12 +32,40 @@ function usePrefersReducedMotion() {
 }
 
 export default function App() {
+  const reducedMotion = usePrefersReducedMotion();
   const [tab, setTab] = useState<Tab>('projects');
+  const [matrixTrigger, setMatrixTrigger] = useState(0);
+  const pendingTabRef = useRef<Tab>('projects');
   const isTavern = tab === 'about';
-  const switchTab = useCallback((next: Tab) => setTab(next), []);
+
+  const switchTab = useCallback(
+    (next: Tab) => {
+      if (next === tab && matrixTrigger === 0) return;
+      if (reducedMotion) {
+        setTab(next);
+        return;
+      }
+      pendingTabRef.current = next;
+      setMatrixTrigger((k) => k + 1);
+    },
+    [tab, matrixTrigger, reducedMotion],
+  );
+
+  const handleMatrixMidpoint = useCallback(() => {
+    setTab(pendingTabRef.current);
+  }, []);
+
+  const handleMatrixComplete = useCallback(() => {
+    setMatrixTrigger(0);
+  }, []);
 
   return (
     <div className={`app${isTavern ? ' app--tavern' : ' app--tech'}`}>
+      <MatrixTransition
+        triggerKey={matrixTrigger}
+        onMidpoint={handleMatrixMidpoint}
+        onComplete={handleMatrixComplete}
+      />
       <a className="skip-link" href={`#${tab}-content`}>
         Skip to main content
       </a>

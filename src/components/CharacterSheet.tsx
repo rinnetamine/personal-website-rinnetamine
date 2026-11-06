@@ -56,7 +56,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
             <div className="portrait-thumbnails" aria-label="Quick race selection">{races.map((option, i) => <button key={option.name} aria-label={`Choose ${option.name}`} aria-pressed={i === raceIndex} onClick={() => setRace(i)}><FantasyPortrait race={option.name} characterClass={characterClass.name}/><span>{option.name}</span></button>)}</div>
             <p className="character-trait" aria-live="polite">{race.trait}<br/>{characterClass.artifact}</p>
             <div className="class-choices" aria-label="Quick class selection">{classes.map((option, i) => <button key={option.name} aria-pressed={i === classIndex} onClick={() => setClass(i)}>{option.name}</button>)}</div>
-            <small className="avatar-note">An imagined avatar, not a literal likeness.</small>
+            <small className="avatar-note">Winged scythe-warrior portrait with Artjoms’ curly hair &amp; glasses.</small>
           </section>
           <section className="spell-column">
             <div className="dice-and-stats">

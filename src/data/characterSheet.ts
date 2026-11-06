@@ -54,11 +54,11 @@ export const races: { name: Race; bonuses: Partial<Record<Ability, number>>; tra
   { name: 'Gnome', bonuses: { INT: 2 }, trait: 'Inventive mind · +2 INT' },
 ];
 export const classes: { name: CharacterClass; bonuses: Partial<Record<Ability, number>>; artifact: string }[] = [
-  { name: 'Artificer', bonuses: { INT: 1 }, artifact: 'Brass goggles & a clockwork core' },
-  { name: 'Wizard', bonuses: { INT: 1 }, artifact: 'Scholar’s robes & an arcane tome' },
-  { name: 'Bard', bonuses: { CHA: 1 }, artifact: 'A travelling cloak & a lute' },
-  { name: 'Paladin', bonuses: { STR: 1 }, artifact: 'Steel armor & a guardian’s crest' },
-  { name: 'Rogue', bonuses: { DEX: 1 }, artifact: 'A shadowed hood & twin daggers' },
+  { name: 'Artificer', bonuses: { INT: 1 }, artifact: 'Dragon-bone scythe, lucky dice chains & clockwork core' },
+  { name: 'Wizard', bonuses: { INT: 1 }, artifact: 'Spiral-etched crescent scythe & arcane grimoire aura' },
+  { name: 'Bard', bonuses: { CHA: 1 }, artifact: 'Winged battle stance, clover charms & resonant chords' },
+  { name: 'Paladin', bonuses: { STR: 1 }, artifact: 'Steel pauldrons, crimson boots & radiant sun crest' },
+  { name: 'Rogue', bonuses: { DEX: 1 }, artifact: 'Tattered dark wings, twin-dragon scythe & shadow step' },
 ];
 export const modifier = (score: number) => Math.floor((score - 10) / 2);
 export const signed = (value: number) => `${value >= 0 ? '+' : ''}${value}`;

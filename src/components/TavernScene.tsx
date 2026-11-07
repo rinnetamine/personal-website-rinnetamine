@@ -1,6 +1,6 @@
 import { createContext, useContext, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, events, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, Html, Line, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
 
@@ -730,14 +730,33 @@ function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; 
   return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
+type InkPoint = [number, number, number];
+function SurfaceInk({ strokes, projectRef, sceneGroupRef }: { strokes: InkPoint[][]; projectRef: React.MutableRefObject<((x: number, y: number) => InkPoint | null) | null>; sceneGroupRef: React.RefObject<THREE.Group> }) {
+  const { camera, gl } = useThree();
+  const ray = useMemo(() => new THREE.Raycaster(), []);
+  useEffect(() => {
+    projectRef.current = (x, y) => {
+      const rect = gl.domElement.getBoundingClientRect();
+      ray.setFromCamera(new THREE.Vector2((x-rect.left)/rect.width*2-1, -(y-rect.top)/rect.height*2+1), camera);
+      const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0), -.13), new THREE.Vector3());
+      if (!hit || !sceneGroupRef.current) return null;
+      sceneGroupRef.current.worldToLocal(hit);
+      return [hit.x, getTableOrPaperY(hit.x,hit.z,0) + .025, hit.z];
+    };
+    return () => { projectRef.current = null; };
+  }, [camera, gl, ray, projectRef, sceneGroupRef]);
+  return <>{strokes.map((points,i) => points.length > 1 && <Line key={i} points={points} color="#24160d" lineWidth={2} depthWrite={false} polygonOffset polygonOffsetFactor={-2}/>)}</>;
+}
+
 export function TavernScene({ children, rolling, result, onRoll, active }: { children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
   const [readMode, setReadMode] = useState(false); const [reset, setReset] = useState(0); const [ready, setReady] = useState(false);
   const [sips, setSips] = useState(0);
   const [drinkToken, setDrinkToken] = useState(0);
   const [quill, setQuill] = useState(false);
-  const [ink, setInk] = useState<string[]>([]);
+  const [ink, setInk] = useState<InkPoint[][]>([]);
   const [tip, setTip] = useState({x: 0, y: 0});
   const drawing = useRef(false);
+  const inkProject = useRef<((x:number,y:number) => InkPoint | null) | null>(null);
   const [draggingProp, setDraggingProp] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneGroupRef = useRef<THREE.Group>(null);
@@ -761,7 +780,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
-          <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
+          <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
           <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
@@ -778,8 +797,8 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
       <BeerCameraEffect token={drinkToken}/>
     </Canvas>
 
-    <svg className="tavern-ink" width="100%" height="100%">{ink.map((d, i) => <path key={i} d={d} fill="none" stroke="#24160d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}</svg>
-    {quill && <div className="quill-drawing" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const r = e.currentTarget.getBoundingClientRect(); setInk(v => [...v, `M${e.clientX-r.left},${e.clientY-r.top}`]); }} onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top; setTip({x,y}); if(drawing.current) setInk(v => v.map((d,i) => i===v.length-1 ? `${d} L${x},${y}` : d)); }} onPointerUp={() => { drawing.current=false; }} onPointerCancel={() => { drawing.current=false; }}><span style={{position:'absolute',left:tip.x,top:tip.y,transform:'translate(-5px,-90%) rotate(20deg)',fontSize:55,pointerEvents:'none'}}>🪶</span></div>}
+
+    {quill && <div className="quill-drawing" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const r = e.currentTarget.getBoundingClientRect(); const point = inkProject.current?.(e.clientX,e.clientY); if(point) setInk(v => [...v, [point]]); }} onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top; setTip({x,y}); if(drawing.current) { const point = inkProject.current?.(e.clientX,e.clientY); if(point) setInk(v => v.map((d,i) => i===v.length-1 ? [...d, point] : d)); } }} onPointerUp={() => { drawing.current=false; }} onPointerCancel={() => { drawing.current=false; }}><span style={{position:'absolute',left:tip.x,top:tip.y,transform:'translate(-5px,-90%) rotate(20deg)',fontSize:55,pointerEvents:'none'}}>🪶</span></div>}
     {quill && <div className="quill-tools"><button onClick={() => setQuill(false)}>Put quill down</button><button onClick={() => setInk([])}>Clear ink</button></div>}
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
     <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>

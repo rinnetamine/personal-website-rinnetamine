@@ -263,3 +263,7 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .stepper { justify-content: center; width: 100%; }
 .sheet-a4::before, .sheet-a4::after { content: none; border: 0; outline: 0; }
 .sheet-a4 { border: 0; outline: 0; }
+/* Keep the spell-save pennant in the central stat rack, clear of the skill list. */
+.coins .pennant { position: relative; top: auto; right: auto; width: 48px; flex: 0 0 auto; margin: 0 0 5px; }
+.tapestry__body > .spell:first-of-type { margin-top: 0; }
+.skills li[title] { cursor: help; }

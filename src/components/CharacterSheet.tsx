@@ -311,10 +311,6 @@ export function CharacterSheet({ active }: { active: boolean }) {
           <p>{career.about}</p>
           <p className="muted">{career.downtime}</p>
         </section>
-        <blockquote>
-          <p>“{career.recommendation.quote}”</p>
-          <cite>{career.recommendation.author}, {career.recommendation.role}</cite>
-        </blockquote>
         <div className="seals">
           <a href={career.linkedin} target="_blank" rel="noreferrer"><span>in</span>LinkedIn</a>
           <a href={career.github} target="_blank" rel="noreferrer"><span>⌘</span>GitHub</a>

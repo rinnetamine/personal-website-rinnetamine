@@ -35,7 +35,6 @@ function TableAndPaper() {
   return <>
     {Array.from({ length: 11 }, (_, i) => <mesh key={i} receiveShadow position={[0, -.25, (i - 5) * 1.7]}><boxGeometry args={[24, .5, 1.67]}/><meshStandardMaterial map={wood} roughness={.82} color={i % 3 === 0 ? '#ae9274' : '#c0a58b'} bumpMap={wood} bumpScale={.035}/></mesh>)}
     <mesh geometry={geometry} rotation={[-Math.PI / 2, 0, 0]} position={[0, .07, 0]} receiveShadow castShadow><meshStandardMaterial map={paper} roughness={.96} side={THREE.DoubleSide} bumpMap={paper} bumpScale={.018}/></mesh>
-    {[-1, 1].map(side => <mesh key={side} position={[0, .12, side * 4.03]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[.095, .11, 9.02, 20, 1, true, 0, Math.PI * 1.3]}/><meshStandardMaterial map={paper} roughness={1} side={THREE.DoubleSide}/></mesh>)}
   </>;
 }
 
@@ -57,26 +56,383 @@ function Candle({ position, scale = 1 }: { position: [number, number, number]; s
 }
 
 function Mug() {
-  const wood = useMemo(() => surfaceTexture('wood'), []); useEffect(() => () => wood.dispose(), [wood]);
-  return <group position={[6.1, 0, -1.9]} rotation={[0, -.35, 0]}>
-    <mesh castShadow receiveShadow position={[0, .73, 0]}><cylinderGeometry args={[.71, .6, 1.45, 20, 1, true]}/><meshStandardMaterial map={wood} color="#ba8b56" roughness={.7} side={THREE.DoubleSide}/></mesh>
-    <mesh position={[0, 1.4, 0]} rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[.67, .065, 12, 40]}/><meshStandardMaterial color="#af8b50" roughness={.55}/></mesh>
-    <mesh position={[0, 1.25, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[.65, 40]}/><meshStandardMaterial color="#402511" roughness={.16} metalness={.1}/></mesh>
-    {[.22, 1.1].map(y => <mesh key={y} position={[0, y, 0]}><cylinderGeometry args={[y === .22 ? .64 : .7, y === .22 ? .63 : .69, .1, 32, 1, true]}/><meshStandardMaterial color="#342c20" metalness={.7} roughness={.45} side={THREE.DoubleSide}/></mesh>)}
-    <mesh castShadow position={[.75, .8, 0]}><torusGeometry args={[.5, .12, 12, 32]}/><meshStandardMaterial color="#745031" roughness={.6}/></mesh>
-    {Array.from({ length: 16 }, (_, i) => <mesh key={i} position={[Math.cos(i * 2.4) * (.3 + (i % 3) * .1), 1.263, Math.sin(i * 2.4) * (.3 + (i % 3) * .1)]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[.025, .04 + (i % 3) * .015, 12]}/><meshStandardMaterial color="#b79a65" roughness={.7}/></mesh>)}
-  </group>;
+  const wood = useMemo(() => surfaceTexture('wood'), []);
+  const foamPuffs = useMemo(() => {
+    const r = seeded(99);
+    return Array.from({ length: 26 }, (_, i) => {
+      const ring = i < 10 ? 0.48 : i < 20 ? 0.28 : 0.08;
+      const angle = (i * 2.39996) + r() * 0.25;
+      const dist = ring * (0.82 + r() * 0.28);
+      return {
+        pos: [Math.cos(angle) * dist, 1.48 + (1 - ring) * 0.14 + r() * 0.05, Math.sin(angle) * dist] as [number, number, number],
+        scale: [0.17 + r() * 0.09, 0.12 + r() * 0.07, 0.17 + r() * 0.09] as [number, number, number],
+        tint: i % 3 === 0 ? '#fffdf7' : i % 2 === 0 ? '#f9edd2' : '#f2dfb8',
+      };
+    });
+  }, []);
+  useEffect(() => () => wood.dispose(), [wood]);
+
+  return (
+    <group position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38}>
+      {/* Solid wooden tankard base */}
+      <mesh castShadow receiveShadow position={[0, 0.09, 0]}>
+        <cylinderGeometry args={[0.72, 0.78, 0.18, 28]} />
+        <meshStandardMaterial map={wood} color="#8a5a32" roughness={0.78} />
+      </mesh>
+
+      {/* Thick oak stave outer body */}
+      <mesh castShadow receiveShadow position={[0, 0.82, 0]}>
+        <cylinderGeometry args={[0.74, 0.68, 1.48, 24, 1, true]} />
+        <meshStandardMaterial map={wood} color="#b58046" roughness={0.68} bumpMap={wood} bumpScale={0.03} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* Inner wooden wall (stops below the beer surface so nothing clips inside) */}
+      <mesh position={[0, 0.82, 0]}>
+        <cylinderGeometry args={[0.63, 0.59, 1.46, 24, 1, true]} />
+        <meshStandardMaterial map={wood} color="#5e3c1e" roughness={0.85} side={THREE.BackSide} />
+      </mesh>
+
+      {/* Thick bevelled wooden rim at the top */}
+      <mesh castShadow position={[0, 1.54, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.685, 0.06, 16, 36]} />
+        <meshStandardMaterial map={wood} color="#a4723c" roughness={0.6} />
+      </mesh>
+
+      {/* Wrought-iron barrel hoops + brass rivets */}
+      {[0.24, 0.82, 1.36].map((y, idx) => {
+        const radius = 0.695 + idx * 0.022;
+        return (
+          <group key={y} position={[0, y, 0]}>
+            <mesh castShadow>
+              <cylinderGeometry args={[radius + 0.015, radius + 0.01, 0.11, 32, 1, true]} />
+              <meshStandardMaterial color="#2b2621" metalness={0.78} roughness={0.38} side={THREE.DoubleSide} />
+            </mesh>
+            {Array.from({ length: 8 }, (_, rIdx) => {
+              const a = (rIdx / 8) * Math.PI * 2;
+              return (
+                <mesh key={rIdx} position={[Math.cos(a) * (radius + 0.02), 0, Math.sin(a) * (radius + 0.02)]}>
+                  <sphereGeometry args={[0.024, 8, 8]} />
+                  <meshStandardMaterial color="#cfa34e" metalness={0.85} roughness={0.28} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      })}
+
+      {/* Golden-amber beer liquid surface near the brim */}
+      <mesh position={[0, 1.44, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.64, 36]} />
+        <meshStandardMaterial color="#d98218" roughness={0.14} metalness={0.08} />
+      </mesh>
+
+      {/* Creamy frothy beer foam base layer */}
+      <mesh castShadow position={[0, 1.49, 0]} scale={[1, 0.22, 1]}>
+        <sphereGeometry args={[0.65, 28, 16]} />
+        <meshStandardMaterial color="#f8ecd1" roughness={0.88} />
+      </mesh>
+
+      {/* Billowing 3D frothy beer foam head puffs */}
+      {foamPuffs.map((p, i) => (
+        <mesh key={i} castShadow position={p.pos} scale={p.scale}>
+          <sphereGeometry args={[1, 14, 14]} />
+          <meshStandardMaterial color={p.tint} roughness={0.9} />
+        </mesh>
+      ))}
+
+      {/* Foam drips spilling over the front-left rim of the tankard */}
+      <mesh position={[-0.58, 1.42, 0.42]} scale={[0.085, 0.22, 0.085]}>
+        <sphereGeometry args={[1, 12, 12]} />
+        <meshStandardMaterial color="#fbf1da" roughness={0.88} />
+      </mesh>
+      <mesh position={[-0.64, 1.28, 0.36]} scale={[0.06, 0.16, 0.06]}>
+        <sphereGeometry args={[1, 12, 12]} />
+        <meshStandardMaterial color="#f7e8c8" roughness={0.9} />
+      </mesh>
+
+      {/* Exterior D-shaped handle mounted strictly to the outer wall (never inside the cup) */}
+      <group position={[0.71, 0.82, 0]}>
+        {/* Upper and lower iron handle brackets attached to the outer wall */}
+        <mesh castShadow position={[0.08, 0.42, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.075, 0.085, 0.2, 16]} />
+          <meshStandardMaterial color="#2b2621" metalness={0.75} roughness={0.4} />
+        </mesh>
+        <mesh castShadow position={[0.08, -0.42, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.075, 0.085, 0.2, 16]} />
+          <meshStandardMaterial color="#2b2621" metalness={0.75} roughness={0.4} />
+        </mesh>
+        {/* Outer half-torus wooden/iron handle arch (Math.PI arc curving strictly outward toward +X) */}
+        <mesh castShadow position={[0.06, 0, 0]} rotation={[0, 0, -Math.PI / 2]}>
+          <torusGeometry args={[0.42, 0.095, 16, 32, Math.PI]} />
+          <meshStandardMaterial map={wood} color="#6b4423" roughness={0.58} />
+        </mesh>
+      </group>
+    </group>
+  );
 }
 
-function CoinsAndQuill() {
+const DRAG_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const HIT_POINT = new THREE.Vector3();
+const TEMP_CAM = new THREE.Vector3();
+
+/**
+ * Returns the exact top surface Y of either the curved 3D parchment sheet
+ * (when within [-4.58..4.58, -4.1..4.1]) or the wooden tavern table (y = 0).
+ * Samples across the object's footprint radius so coins/dice never clip into curled edges.
+ */
+function getTableOrPaperY(x: number, z: number, radius = 0.32): number {
+  const clampedX = THREE.MathUtils.clamp(x, -4.575, 4.575);
+  const clampedZ = THREE.MathUtils.clamp(z, -4.1, 4.1);
+  if (Math.abs(x - clampedX) <= radius && Math.abs(z - clampedZ) <= radius) {
+    const sample = (sx: number, sz: number) => {
+      const px = THREE.MathUtils.clamp(sx, -4.575, 4.575);
+      const py = THREE.MathUtils.clamp(-sz, -4.1, 4.1);
+      const edgeX = Math.pow(Math.abs(px) / 4.575, 12);
+      const edgeY = Math.pow(Math.abs(py) / 4.1, 14);
+      return (
+        0.095 +
+        edgeX * (0.12 + 0.13 * Math.sin(py * 2)) +
+        edgeY * (0.13 + 0.11 * Math.cos(px * 1.5))
+      );
+    };
+    return Math.max(
+      sample(x, z),
+      sample(x - radius * 0.75, z),
+      sample(x + radius * 0.75, z),
+      sample(x, z - radius * 0.75),
+      sample(x, z + radius * 0.75),
+    );
+  }
+  return 0;
+}
+
+interface PropFootprint {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+}
+
+function SheetOcclusionMask({
+  footprintsRef,
+  sceneGroupRef,
+}: {
+  footprintsRef: React.MutableRefObject<PropFootprint[]>;
+  sceneGroupRef: React.RefObject<THREE.Group>;
+}) {
+  const lastMask = useRef('');
+  useFrame(({ camera }) => {
+    const sheetEl = document.querySelector('.physical-sheet') as HTMLElement | null;
+    if (!sheetEl || !sceneGroupRef.current) return;
+
+    TEMP_CAM.copy(camera.position);
+    sceneGroupRef.current.worldToLocal(TEMP_CAM);
+
+    const gradients: string[] = [];
+    const list = footprintsRef.current;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      // Project from camera through the 3D prop center onto the Html plane (y = 0.13)
+      const denom = p.y - TEMP_CAM.y;
+      const t = Math.abs(denom) > 0.001 ? (0.13 - TEMP_CAM.y) / denom : 1;
+      const projX = TEMP_CAM.x + (p.x - TEMP_CAM.x) * t;
+      const projZ = TEMP_CAM.z + (p.z - TEMP_CAM.z) * t;
+
+      // Html plane is 850x740 centered at (0, 0) with 100px per 3D unit
+      if (Math.abs(projX) < 4.75 && Math.abs(projZ) < 4.25) {
+        const px = Math.round((425 + projX * 100) * 10) / 10;
+        const py = Math.round((370 + projZ * 100) * 10) / 10;
+        const rPx = Math.round(p.r * 100 * Math.max(0.95, t) * 10) / 10;
+        gradients.push(
+          `radial-gradient(circle at ${px}px ${py}px, transparent 0 ${rPx - 1}px, #000 ${rPx + 1.5}px)`,
+        );
+      }
+    }
+
+    const nextMask = gradients.join(', ');
+    if (nextMask !== lastMask.current) {
+      lastMask.current = nextMask;
+      if ( gradients.length > 0 ) {
+        sheetEl.style.webkitMaskImage = nextMask;
+        sheetEl.style.maskImage = nextMask;
+        sheetEl.style.webkitMaskComposite = ' destination-in';
+        sheetEl.style.maskComposite = 'intersect';
+      } else {
+        sheetEl.style.webkitMaskImage = '';
+        sheetEl.style.maskImage = '';
+        sheetEl.style.webkitMaskComposite = '';
+        sheetEl.style.maskComposite = '';
+      }
+    }
+  });
+  return null;
+}
+
+function DraggableCoin({
+  index,
+  initialPosition,
+  initialRotationY,
+  resetToken,
+  footprintsRef,
+  onDragChange,
+  onHoverChange,
+}: {
+  index: number;
+  initialPosition: [number, number, number];
+  initialRotationY: number;
+  resetToken: number;
+  footprintsRef: React.MutableRefObject<PropFootprint[]>;
+  onDragChange: (dragging: boolean) => void;
+  onHoverChange: (hovered: boolean) => void;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const target = useRef(new THREE.Vector3(...initialPosition));
+  const dragOffset = useRef(new THREE.Vector3());
+  const dragging = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    if (resetToken > 0) {
+      target.current.set(...initialPosition);
+    }
+  }, [resetToken, initialPosition]);
+
+  useEffect(() => {
+    document.body.style.cursor = isDragging ? 'grabbing' : hovered ? 'grab' : '';
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, [hovered, isDragging]);
+
+  useFrame((_, dt) => {
+    if (!group.current) return;
+    group.current.position.x = THREE.MathUtils.damp(group.current.position.x, target.current.x, 18, dt);
+    group.current.position.z = THREE.MathUtils.damp(group.current.position.z, target.current.z, 18, dt);
+
+    const surfaceY = getTableOrPaperY(group.current.position.x, group.current.position.z, 0.34);
+    const restY = Math.max(initialPosition[1], surfaceY + 0.042);
+    const liftY = restY + (dragging.current ? 0.28 : 0);
+    group.current.position.y = THREE.MathUtils.damp(group.current.position.y, liftY, 16, dt);
+
+    const tiltX = dragging.current ? (target.current.z - group.current.position.z) * 0.6 : 0;
+    const tiltZ = dragging.current ? -(target.current.x - group.current.position.x) * 0.6 : 0;
+    group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, tiltX, 14, dt);
+    group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, tiltZ, 14, dt);
+
+    footprintsRef.current[index] = {
+      x: group.current.position.x,
+      y: group.current.position.y,
+      z: group.current.position.z,
+      r: 0.33,
+    };
+  });
+
+  return (
+    <group
+      ref={group}
+      position={initialPosition}
+      rotation={[0, initialRotationY, 0]}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHovered(true);
+        onHoverChange(true);
+      }}
+      onPointerOut={() => {
+        setHovered(false);
+        onHoverChange(false);
+      }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        (e.target as Element & { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(e.pointerId);
+        dragging.current = true;
+        setIsDragging(true);
+        onDragChange(true);
+        DRAG_PLANE.constant = -(group.current?.position.y ?? initialPosition[1]);
+        if (e.ray.intersectPlane(DRAG_PLANE, HIT_POINT) && group.current?.parent) {
+          group.current.parent.worldToLocal(HIT_POINT);
+          dragOffset.current.set(target.current.x - HIT_POINT.x, 0, target.current.z - HIT_POINT.z);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (!dragging.current) return;
+        e.stopPropagation();
+        DRAG_PLANE.constant = -(group.current?.position.y ?? initialPosition[1]);
+        if (e.ray.intersectPlane(DRAG_PLANE, HIT_POINT) && group.current?.parent) {
+          group.current.parent.worldToLocal(HIT_POINT);
+          target.current.x = THREE.MathUtils.clamp(HIT_POINT.x + dragOffset.current.x, -9.5, 9.5);
+          target.current.z = THREE.MathUtils.clamp(HIT_POINT.z + dragOffset.current.z, -6.2, 6.2);
+        }
+      }}
+      onPointerUp={(e) => {
+        if (!dragging.current) return;
+        e.stopPropagation();
+        (e.target as Element & { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId);
+        dragging.current = false;
+        setIsDragging(false);
+        onDragChange(false);
+      }}
+      onPointerCancel={() => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        setIsDragging(false);
+        onDragChange(false);
+      }}
+    >
+      <mesh castShadow receiveShadow>
+        <cylinderGeometry args={[0.31, 0.31, 0.065, 36]} />
+        <meshStandardMaterial color={hovered || isDragging ? '#cfa144' : '#b48a37'} metalness={0.82} roughness={0.32} />
+      </mesh>
+      <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.25, 0.018, 8, 32]} />
+        <meshStandardMaterial color="#dfba59" metalness={0.8} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[0.12, 5]} />
+        <meshStandardMaterial color="#dcc06c" metalness={0.75} roughness={0.45} />
+      </mesh>
+    </group>
+  );
+}
+
+function CoinsAndQuill({
+  resetToken,
+  footprintsRef,
+  onDragChange,
+  onHoverChange,
+}: {
+  resetToken: number;
+  footprintsRef: React.MutableRefObject<PropFootprint[]>;
+  onDragChange: (dragging: boolean) => void;
+  onHoverChange: (hovered: boolean) => void;
+}) {
   const feather = useMemo(() => { const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.bezierCurveTo(-.5, .4, -.65, 1.5, 0, 2.6); shape.bezierCurveTo(.5, 1.7, .55, .8, 0, 0); return new THREE.ShapeGeometry(shape); }, []);
+  const coins = useMemo(
+    () =>
+      [0, 1, 2, 3, 4, 5, 6].map((i) => ({
+        pos: [
+          5.65 + Math.sin(i * 4) * 0.6,
+          0.045 + (i % 3) * 0.03,
+          1.85 + Math.cos(i * 3) * 0.65,
+        ] as [number, number, number],
+        rotY: i,
+      })),
+    [],
+  );
   useEffect(() => () => feather.dispose(), [feather]);
   return <>
-    {[0, 1, 2, 3, 4, 5, 6].map(i => <group key={i} position={[5.2 + Math.sin(i * 4) * .65, .05 + (i % 3) * .035, 1.8 + Math.cos(i * 3) * .65]} rotation={[0, i, 0]}>
-      <mesh castShadow><cylinderGeometry args={[.31, .31, .065, 36]}/><meshStandardMaterial color="#b48a37" metalness={.82} roughness={.35}/></mesh>
-      <mesh position={[0, .04, 0]} rotation={[-Math.PI / 2, 0, 0]}><torusGeometry args={[.25, .018, 8, 32]}/><meshStandardMaterial color="#dfba59" metalness={.8} roughness={.3}/></mesh>
-      <mesh position={[0, .05, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[.12, 5]}/><meshStandardMaterial color="#dcc06c" metalness={.75} roughness={.45}/></mesh>
-    </group>)}
+    {coins.map((c, i) => (
+      <DraggableCoin
+        key={i}
+        index={i}
+        initialPosition={c.pos}
+        initialRotationY={c.rotY}
+        resetToken={resetToken}
+        footprintsRef={footprintsRef}
+        onDragChange={onDragChange}
+        onHoverChange={onHoverChange}
+      />
+    ))}
     <group position={[-5.5, 0, -2.1]}>
       <mesh castShadow position={[0, .3, 0]}><cylinderGeometry args={[.31, .46, .6, 8]}/><meshStandardMaterial color="#17231f" roughness={.25} metalness={.3}/></mesh>
       <mesh position={[0, .64, 0]}><cylinderGeometry args={[.23, .23, .12, 24]}/><meshStandardMaterial color="#977b42" metalness={.8} roughness={.4}/></mesh>
@@ -89,9 +445,64 @@ function CoinsAndQuill() {
   </>;
 }
 
-function NumberedDie({ position, sides, color, rolling, result, onRoll }: { position: [number, number, number]; sides: 12 | 20; color: string; rolling: boolean; result: number | null; onRoll: () => void }) {
-  const group = useRef<THREE.Group>(null); const spin = useRef(0); const [hover, setHover] = useState(false);
-  const geometry = useMemo(() => { const source = sides === 20 ? new THREE.IcosahedronGeometry(.5) : new THREE.DodecahedronGeometry(.46); return source.index ? source.toNonIndexed() : source; }, [sides]);
+function NumberedDie({
+  footprintIndex,
+  position,
+  sides,
+  color,
+  rolling,
+  result,
+  onRoll,
+  resetToken,
+  footprintsRef,
+  onDragChange,
+  onHoverChange,
+}: {
+  footprintIndex: number;
+  position: [number, number, number];
+  sides: 8 | 12 | 20;
+  color: string;
+  rolling: boolean;
+  result: number | null;
+  onRoll: () => void;
+  resetToken: number;
+  footprintsRef: React.MutableRefObject<PropFootprint[]>;
+  onDragChange: (dragging: boolean) => void;
+  onHoverChange: (hovered: boolean) => void;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const spin = useRef(0);
+  const target = useRef(new THREE.Vector3(...position));
+  const dragStart = useRef(new THREE.Vector3());
+  const dragOffset = useRef(new THREE.Vector3());
+  const dragging = useRef(false);
+  const movedFar = useRef(false);
+  const [hover, setHover] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    if (resetToken > 0) {
+      target.current.set(...position);
+    }
+  }, [resetToken, position]);
+
+  useEffect(() => {
+    document.body.style.cursor = isDragging ? 'grabbing' : hover ? 'grab' : '';
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, [hover, isDragging]);
+
+  const geometry = useMemo(() => {
+    const source =
+      sides === 20
+        ? new THREE.IcosahedronGeometry(0.5)
+        : sides === 12
+          ? new THREE.DodecahedronGeometry(0.46)
+          : new THREE.OctahedronGeometry(0.42);
+    return source.index ? source.toNonIndexed() : source;
+  }, [sides]);
+
   const faces = useMemo(() => {
     const pos = geometry.attributes.position; const norm = geometry.attributes.normal; const seen: THREE.Vector3[] = []; const list: { center: THREE.Vector3; quaternion: THREE.Quaternion; n: number }[] = [];
     for (let i = 0; i < pos.count; i += 3) {
@@ -105,55 +516,170 @@ function NumberedDie({ position, sides, color, rolling, result, onRoll }: { posi
   }, [geometry]);
   const textures = useMemo(() => faces.map(f => { const c = document.createElement('canvas'); c.width = c.height = 128; const ctx = c.getContext('2d')!; ctx.font = 'bold 74px Georgia'; ctx.fillStyle = '#f2d89c'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(f.n), 64, 70); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }), [faces]);
   useEffect(() => () => { geometry.dispose(); textures.forEach(t => t.dispose()); }, [geometry, textures]);
+
+  const dieRadius = sides === 20 ? 0.5 : sides === 12 ? 0.46 : 0.4;
+
   useFrame((_, dt) => {
     if (!group.current) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (rolling && !reduced) { spin.current += dt * 12; group.current.rotation.set(spin.current, spin.current * .7, spin.current * .4); group.current.position.y = position[1] + Math.abs(Math.sin(spin.current)) * .5; }
-    else { group.current.position.y = THREE.MathUtils.damp(group.current.position.y, position[1], 12, dt); }
+    const prevX = group.current.position.x;
+    const prevZ = group.current.position.z;
+    group.current.position.x = THREE.MathUtils.damp(group.current.position.x, target.current.x, 18, dt);
+    group.current.position.z = THREE.MathUtils.damp(group.current.position.z, target.current.z, 18, dt);
+
+    const surfaceY = getTableOrPaperY(group.current.position.x, group.current.position.z, dieRadius);
+    const restY = surfaceY + dieRadius * 0.88;
+
+    if (rolling && !reduced) {
+      spin.current += dt * 12;
+      group.current.rotation.set(spin.current, spin.current * 0.7, spin.current * 0.4);
+      group.current.position.y = restY + Math.abs(Math.sin(spin.current)) * 0.5;
+    } else if (dragging.current) {
+      group.current.position.y = THREE.MathUtils.damp(group.current.position.y, restY + 0.38, 16, dt);
+      if (!reduced) {
+        const vx = group.current.position.x - prevX;
+        const vz = group.current.position.z - prevZ;
+        group.current.rotation.z -= vx * 2.2;
+        group.current.rotation.x += vz * 2.2;
+      }
+    } else {
+      group.current.position.y = THREE.MathUtils.damp(group.current.position.y, restY, 14, dt);
+    }
+
+    footprintsRef.current[footprintIndex] = {
+      x: group.current.position.x,
+      y: group.current.position.y,
+      z: group.current.position.z,
+      r: dieRadius * 0.96,
+    };
   });
+
   useEffect(() => { if (!rolling && result && group.current) { const face = faces.find(f => f.n === Math.min(result, sides)); if (face) { const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(face.quaternion); group.current.quaternion.setFromUnitVectors(normal, new THREE.Vector3(0, 1, 0)); } } }, [result, rolling, faces, sides]);
-  return <group ref={group} position={position} rotation={[.2, .4, .15]} onClick={e => { e.stopPropagation(); onRoll(); }} onPointerOver={e => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
-    <mesh geometry={geometry} castShadow receiveShadow><meshStandardMaterial color={hover ? '#bc873c' : color} metalness={.4} roughness={.33}/></mesh>
-    <lineSegments><edgesGeometry args={[geometry]}/><lineBasicMaterial color="#dbb869" transparent opacity={.65}/></lineSegments>
-    {faces.map((face, i) => <mesh key={i} position={face.center} quaternion={face.quaternion}><planeGeometry args={[sides === 20 ? .25 : .28, sides === 20 ? .25 : .28]}/><meshBasicMaterial map={textures[i]} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1}/></mesh>)}
-  </group>;
+
+  const planeSize = sides === 20 ? 0.25 : sides === 12 ? 0.28 : 0.26;
+
+  return (
+    <group
+      ref={group}
+      position={position}
+      rotation={[0.2, 0.4, 0.15]}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHover(true);
+        onHoverChange(true);
+      }}
+      onPointerOut={() => {
+        setHover(false);
+        onHoverChange(false);
+      }}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        (e.target as Element & { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(e.pointerId);
+        dragging.current = true;
+        movedFar.current = false;
+        setIsDragging(true);
+        onDragChange(true);
+        dragStart.current.copy(target.current);
+        DRAG_PLANE.constant = -(group.current?.position.y ?? position[1]);
+        if (e.ray.intersectPlane(DRAG_PLANE, HIT_POINT) && group.current?.parent) {
+          group.current.parent.worldToLocal(HIT_POINT);
+          dragOffset.current.set(target.current.x - HIT_POINT.x, 0, target.current.z - HIT_POINT.z);
+        }
+      }}
+      onPointerMove={(e) => {
+        if (!dragging.current) return;
+        e.stopPropagation();
+        DRAG_PLANE.constant = -(group.current?.position.y ?? position[1]);
+        if (e.ray.intersectPlane(DRAG_PLANE, HIT_POINT) && group.current?.parent) {
+          group.current.parent.worldToLocal(HIT_POINT);
+          target.current.x = THREE.MathUtils.clamp(HIT_POINT.x + dragOffset.current.x, -9.5, 9.5);
+          target.current.z = THREE.MathUtils.clamp(HIT_POINT.z + dragOffset.current.z, -6.2, 6.2);
+          if (target.current.distanceTo(dragStart.current) > 0.12) {
+            movedFar.current = true;
+          }
+        }
+      }}
+      onPointerUp={(e) => {
+        if (!dragging.current) return;
+        e.stopPropagation();
+        (e.target as Element & { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId);
+        const wasClick = !movedFar.current;
+        dragging.current = false;
+        setIsDragging(false);
+        onDragChange(false);
+        if (wasClick) onRoll();
+      }}
+      onPointerCancel={() => {
+        if (!dragging.current) return;
+        dragging.current = false;
+        setIsDragging(false);
+        onDragChange(false);
+      }}
+    >
+      <mesh geometry={geometry} castShadow receiveShadow>
+        <meshStandardMaterial color={hover || isDragging ? '#bc873c' : color} metalness={0.4} roughness={0.33} />
+      </mesh>
+      <lineSegments>
+        <edgesGeometry args={[geometry]} />
+        <lineBasicMaterial color="#dbb869" transparent opacity={0.65} />
+      </lineSegments>
+      {faces.map((face, i) => (
+        <mesh key={i} position={face.center} quaternion={face.quaternion}>
+          <planeGeometry args={[planeSize, planeSize]} />
+          <meshBasicMaterial map={textures[i]} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+        </mesh>
+      ))}
+    </group>
+  );
 }
 
-function CameraControls({ readMode, resetToken }: { readMode: boolean; resetToken: number }) {
+function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; resetToken: number; enabled: boolean }) {
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
   useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
   useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const dest = new THREE.Vector3(readMode ? 0 : .4, readMode ? 11.6 : narrow ? 19 : 13.3, readMode ? .5 : narrow ? 10 : 7.6); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
-  return <OrbitControls ref={controls} makeDefault enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
+  return <OrbitControls ref={controls} makeDefault enabled={enabled} enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
 export function TavernScene({ children, rolling, result, onRoll, active }: { children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
   const [readMode, setReadMode] = useState(false); const [reset, setReset] = useState(0); const [ready, setReady] = useState(false);
+  const [draggingProp, setDraggingProp] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const sceneGroupRef = useRef<THREE.Group>(null);
+  const footprintsRef = useRef<PropFootprint[]>([]);
+  const hoveredPropCount = useRef(0);
+  const onHoverChange = useMemo(
+    () => (hovered: boolean) => {
+      hoveredPropCount.current = Math.max(0, hoveredPropCount.current + (hovered ? 1 : -1));
+    },
+    [],
+  );
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
-  return <>
+  return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A character, between quests.</small></div>
-    <Canvas shadows dpr={[1, 1.5]} frameloop={active ? 'always' : 'never'} camera={{ position: [.4, 13.3, 7.6], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
+    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} eventPrefix="client" shadows dpr={[1, 1.5]} frameloop={active ? 'always' : 'never'} camera={{ position: [.4, 13.3, 7.6], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
       <color attach="background" args={['#100c09']}/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
-        <group rotation={[0, -.04, 0]}>
+        <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug/><CoinsAndQuill/>
-          <NumberedDie position={[-5.5, .5, .4]} sides={20} color="#33564e" rolling={rolling} result={result} onRoll={onRoll}/>
-          <NumberedDie position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" rolling={false} result={null} onRoll={onRoll}/>
-          <NumberedDie position={[-5.2, .5, 2.8]} sides={20} color="#876025" rolling={rolling} result={result} onRoll={onRoll}/>
-          <mesh position={[-6.3, .32, 3.2]} rotation={[.1, .5, .1]} castShadow><octahedronGeometry args={[.38]}/><meshStandardMaterial color="#334052" metalness={.4} roughness={.3}/></mesh>
-          {!(narrow && readMode) && <Html transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '850px', height: '740px' }}>
-            <div className="physical-sheet-scroll" onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()}>{children}</div>
+          <Mug/><CoinsAndQuill resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" rolling={rolling} result={result} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" rolling={false} result={null} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" rolling={rolling} result={result} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={10} position={[-6.3, .38, 3.2]} sides={8} color="#334052" rolling={false} result={null} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
+          {!(narrow && readMode) && <Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '850px', height: '740px' }}>
+            <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => e.stopPropagation()}>{children}</div>
           </Html>}
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
-      <CameraControls readMode={readMode} resetToken={reset}/>
+      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp}/>
     </Canvas>
     {narrow && readMode && <div className="mobile-sheet-reader" aria-label="Character sheet reading view"><button className="reader-close" onClick={() => setReadMode(false)}>← Back to the tavern</button>{children}</div>}
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
     <div className="tavern-scene-controls"><p>Drag the table to look around <span>·</span> Scroll outside the sheet to zoom</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read character sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
-  </>;
+  </div>;
 }

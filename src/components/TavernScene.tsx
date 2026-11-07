@@ -723,9 +723,26 @@ function NumberedDie({
   );
 }
 
-function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; resetToken: number; enabled: boolean }) {
+function CameraControls({ readMode, resetToken, enabled, wheelTarget }: { readMode: boolean; resetToken: number; enabled: boolean; wheelTarget: React.RefObject<HTMLDivElement> }) {
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
   useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
+  useEffect(() => {
+    const element = wheelTarget.current;
+    if (!readMode || !enabled || !element) return;
+    const zoom = (event: WheelEvent) => {
+      if (!controls.current) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      settling.current = false;
+      const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1);
+      const offset = camera.position.clone().sub(controls.current.target);
+      const distance = THREE.MathUtils.clamp(offset.length() * Math.exp(THREE.MathUtils.clamp(delta, -200, 200) * .002), 7, 25);
+      camera.position.copy(controls.current.target).add(offset.setLength(distance));
+      controls.current.update();
+    };
+    element.addEventListener('wheel', zoom, { capture: true, passive: false });
+    return () => element.removeEventListener('wheel', zoom, true);
+  }, [readMode, enabled, camera, size.height, wheelTarget]);
   useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
   return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
@@ -793,7 +810,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
-      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill}/>
+      <CameraControls wheelTarget={containerRef} readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill}/>
       <BeerCameraEffect token={drinkToken}/>
     </Canvas>
 

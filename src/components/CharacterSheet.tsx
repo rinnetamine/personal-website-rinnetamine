@@ -84,10 +84,6 @@ export function CharacterSheet({ active }: { active: boolean }) {
 
   const sheet = (
     <article className="sheet-a4" aria-label="Artjoms Dvils character sheet">
-      <Corner className="sheet-corner--tl" />
-      <Corner className="sheet-corner--tr" />
-      <Corner className="sheet-corner--bl" />
-      <Corner className="sheet-corner--br" />
 
       {/* ============ HEADER: ribbon + alignment + perception ============ */}
       <header className="sheet-head">
@@ -97,7 +93,6 @@ export function CharacterSheet({ active }: { active: boolean }) {
             <path d="M24 26Q96 14 168 26L164 62Q96 52 28 62Z" fill="#f2e1bc" stroke="#2f2113" strokeWidth="2.2" />
             <path d="M352 26Q424 14 496 26L492 62Q424 52 356 62Z" fill="#f2e1bc" stroke="#2f2113" strokeWidth="2.2" />
             <path d="M158 12Q260 0 362 12L358 56Q260 46 162 56Z" fill="#fbefd2" stroke="#2f2113" strokeWidth="2.4" />
-            <path d="M166 18Q260 8 354 18" fill="none" stroke="#9a7430" strokeWidth="1.2" />
           </svg>
           <div className="ribbon__cells">
             <div className="ribbon__side">

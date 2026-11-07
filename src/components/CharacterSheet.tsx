@@ -80,6 +80,7 @@ function Corner({ className }: { className: string }) {
 }
 
 export function CharacterSheet({ active }: { active: boolean }) {
+  const [spawnedCoins, setSpawnedCoins] = useState<string[]>([]);
   const [rolling, setRolling] = useState(false);
   const [result, setResult] = useState<number | null>(null);
   const [toast, setToast] = useState('');
@@ -296,10 +297,10 @@ export function CharacterSheet({ active }: { active: boolean }) {
             { k: 'Silver', color: '#c5cbd0' },
             { k: 'Gold', color: '#d9b64f' },
           ].map((c) => (
-            <div key={c.k} className="coin currency-coin" title={`${c.k} coins`} aria-label={`${c.k} coins`}>
+            <button type="button" onClick={() => setSpawnedCoins(v => [...v, c.color])} key={c.k} className="coin currency-coin" title={`${c.k} coins`} aria-label={`${c.k} coins`}>
               <svg viewBox="0 0 64 72" aria-hidden="true"><circle cx="32" cy="34" r="27" fill={c.color} stroke="#503c26" strokeWidth="2"/><circle cx="32" cy="34" r="22" fill="none" stroke="#503c26" strokeWidth="1" strokeDasharray="2 3"/><path d="M32 19L37 29L48 31L40 39L42 50L32 45L22 50L24 39L16 31L27 29Z" fill="none" stroke="#503c26" strokeWidth="1.4"/></svg>
               <small>{c.k}</small>
-            </div>
+            </button>
           ))}
           <button type="button" className="coin" onClick={() => roll()} disabled={rolling} title="Roll a d20">
             <svg viewBox="0 0 64 72" aria-hidden="true"><path d="M10 10L32 4L54 10L56 40C54 55 32 67 32 67C32 67 10 55 8 40Z" fill="#f2e1bc" stroke="#2f2113" strokeWidth="2.2" /></svg>
@@ -351,7 +352,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
 
   return (
     <main id="about-content" tabIndex={-1} className="character-table character-table--3d" aria-label="About Artjoms — fantasy character sheet">
-      <TavernScene rolling={rolling} result={result} onRoll={() => roll()} active={active}>
+      <TavernScene spawnedCoins={spawnedCoins} rolling={rolling} result={result} onRoll={() => roll()} active={active}>
         {sheet}
       </TavernScene>
       <div className={`roll-notice${toast ? ' is-visible' : ''}`} role="status" aria-live="polite">

@@ -645,7 +645,7 @@ function NumberedDie({
 function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; resetToken: number; enabled: boolean }) {
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
   useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
-  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const dest = new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
+  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
   return <OrbitControls ref={controls} makeDefault enabled={enabled} enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
@@ -681,16 +681,16 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={10} position={[-6.4, .38, 4.3]} sides={8} color="#334052" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
-          {!readMode && <Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
+          {<Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
             <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => e.stopPropagation()}>{children}</div>
           </Html>}
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
-      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp}/>
+      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp && !readMode}/>
     </Canvas>
-    {readMode && <div className="mobile-sheet-reader" aria-label="Character sheet reading view"><button className="reader-close" onClick={() => setReadMode(false)}>← Back to the tavern</button><div style={{ zoom: readerZoom }}>{children}</div></div>}
+
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
-    <div className="tavern-scene-controls"><p>Drag the table to look around <span>·</span> Scroll outside the sheet to zoom</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
+    <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
   </div>;
 }

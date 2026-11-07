@@ -254,7 +254,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
               ) : (
                 <ul className="skills" aria-label={`${ABILITY_NAMES[key]} skills`}>
                   {dndSkills[key].map((s) => (
-                    <li key={s.name} title={skillDescriptions[s.name]} tabIndex={0} className={s.tag ? 'is-prof' : undefined}>
+                    <li key={s.name} title={`${skillDescriptions[s.name]}${s.tag ? ' Mastered — proposed from CV experience.' : ''}`} aria-label={`${s.name}${s.tag ? ', mastered' : ', not mastered'}`} tabIndex={0} className={s.tag ? 'is-prof' : undefined}>
                       <i aria-hidden="true" />
                       <span>{s.name}</span>
                     </li>

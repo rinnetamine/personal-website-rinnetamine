@@ -60,26 +60,26 @@ export const career = {
 
 /** CV skills mapped onto D&D skill lines. A tag means "proficient", with the real-world evidence. */
 export const dndSkills: Record<Ability, { name: string; tag?: string }[]> = {
-  STR: [{ name: 'Athletics', tag: 'Hardware setup' }],
+  STR: [{ name: 'Athletics' }],
   DEX: [
-    { name: 'Acrobatics', tag: 'Videography' },
-    { name: 'Sleight of Hand', tag: 'Data entry' },
-    { name: 'Stealth', tag: 'Remote support' },
+    { name: 'Acrobatics' },
+    { name: 'Sleight of Hand' },
+    { name: 'Stealth' },
   ],
   CON: [],
   INT: [
-    { name: 'Arcana', tag: 'C# & Laravel' },
-    { name: 'History', tag: 'CS at TSI' },
+    { name: 'Arcana' },
+    { name: 'History' },
     { name: 'Investigation', tag: 'Troubleshooting' },
-    { name: 'Nature', tag: 'Network twin' },
-    { name: 'Religion', tag: 'Tech docs' },
+    { name: 'Nature' },
+    { name: 'Religion' },
   ],
   WIS: [
-    { name: 'Animal Handling', tag: 'Teamwork' },
+    { name: 'Animal Handling' },
     { name: 'Insight', tag: 'User support' },
-    { name: 'Medicine', tag: 'Fixing PCs' },
+    { name: 'Medicine' },
     { name: 'Perception', tag: 'Data checks' },
-    { name: 'Survival', tag: 'Hackathon' },
+    { name: 'Survival' },
   ],
   CHA: [
     { name: 'Deception' },

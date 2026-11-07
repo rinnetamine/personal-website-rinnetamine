@@ -279,3 +279,5 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .currency-coin small { position: absolute; top: 100%; margin: -2px 0 0; font-size: 7px; line-height: 1; }
 .physical-sheet-scroll { position: relative; }
 .sheet-ink-overlay { position: absolute; inset: 0; width: 700px; height: 990px; z-index: 20; pointer-events: none; }
+.skills li.is-prof span { font-weight: 700; }
+.skills li:not(.is-prof) i { background: transparent; }

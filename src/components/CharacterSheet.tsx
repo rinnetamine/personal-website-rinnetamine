@@ -21,6 +21,26 @@ const ABILITY_NAMES: Record<Ability, string> = {
   WIS: 'Wisdom',
   CHA: 'Charisma',
 };
+const skillDescriptions: Record<string, string> = {
+  Athletics: 'Strength, climbing, swimming, and pushing through physical obstacles.',
+  Acrobatics: 'Balance, agility, and keeping your footing when the ground shifts.',
+  'Sleight of Hand': 'Careful hand movements and precise manipulation of small objects.',
+  Stealth: 'Moving quietly and avoiding unwanted attention.',
+  Arcana: 'Understanding magical forces, ancient symbols, and mysterious artifacts.',
+  History: 'Recalling people, places, and lessons from the past.',
+  Investigation: 'Following clues, testing explanations, and discovering how things fit together.',
+  Nature: 'Recognizing plants, creatures, weather, and the rhythms of the natural world.',
+  Religion: 'Understanding sacred traditions, deities, rites, and religious symbols.',
+  'Animal Handling': 'Reading animal behavior and calming or guiding a creature.',
+  Insight: 'Listening closely and recognizing intentions, emotions, and unspoken concerns.',
+  Medicine: 'Assessing injuries, offering first aid, and recognizing signs of illness.',
+  Perception: 'Noticing small details, hidden movement, and changes in your surroundings.',
+  Survival: 'Finding your way, tracking signs, and adapting to unfamiliar terrain.',
+  Deception: 'Creating a convincing disguise or story within a fictional encounter.',
+  Intimidation: 'Projecting a commanding presence during a fictional confrontation.',
+  Performance: 'Holding an audience’s attention through storytelling, music, or presentation.',
+  Persuasion: 'Making a clear case and finding common ground through conversation.',
+};
 const ARC_OFFSET: Record<Ability, number> = { STR: 0, DEX: 24, CON: 42, INT: 38, WIS: 28, CHA: 4 };
 
 function Shield() {
@@ -219,7 +239,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
               ) : (
                 <ul className="skills" aria-label={`${ABILITY_NAMES[key]} skills`}>
                   {dndSkills[key].map((s) => (
-                    <li key={s.name} className={s.tag ? 'is-prof' : undefined}>
+                    <li key={s.name} title={skillDescriptions[s.name]} tabIndex={0} className={s.tag ? 'is-prof' : undefined}>
                       <i aria-hidden="true" />
                       <span>{s.name}</span>
                     </li>
@@ -236,10 +256,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
         <div className="tapestry">
           <div className="tapestry__rod" aria-hidden="true" />
           <div className="tapestry__body">
-            <div className="pennant" title="Spell save DC and attack bonus (homebrew)">
-              <small>Spell Save</small><strong>DC {spellDc}</strong>
-              <small>Attack</small><strong>{spellAttack}</strong>
-            </div>
+
             <h2>Skills &amp; Spellbook <small className="h2-sub">ink grows with evidence</small></h2>
             {career.skills.map((skill) => (
               <details key={skill.name} className="spell">
@@ -256,6 +273,10 @@ export function CharacterSheet({ active }: { active: boolean }) {
         </div>
 
         <div className="coins" aria-label="Adventurer counters">
+            <div className="pennant" title="Spell save DC and attack bonus (homebrew)">
+              <small>Spell Save</small><strong>DC {spellDc}</strong>
+              <small>Attack</small><strong>{spellAttack}</strong>
+            </div>
           {[
             { k: 'PP', v: `L${experience.level}`, t: 'Character level' },
             { k: 'GP', v: career.quests.length, t: 'Quests in the log' },

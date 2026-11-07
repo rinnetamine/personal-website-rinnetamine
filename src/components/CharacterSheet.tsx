@@ -21,6 +21,20 @@ const ABILITY_NAMES: Record<Ability, string> = {
   WIS: 'Wisdom',
   CHA: 'Charisma',
 };
+const spellDescriptions: Record<string, string> = {
+  'Remote user support': 'Guide people through technical issues remotely with clear steps, patient communication, and practical checks.',
+  'Hardware & software knowledge': 'Understand how devices, operating systems, and applications work together to diagnose faults and choose sensible fixes.',
+  'Office tools & digital literacy': 'Work with documents, spreadsheets, and everyday digital tools to organize information and communicate clearly.',
+  'Problem solving & troubleshooting': 'Break a problem into smaller parts, test possible causes, and follow the evidence toward a reliable solution.',
+  'Teamwork & communication': 'Share context, ask focused questions, and coordinate with others to keep work moving.',
+  'Time planning & reliability': 'Prioritize tasks, keep commitments, and approach work with consistency and attention to deadlines.',
+  'Helpdesk & technical support': 'Triage requests, record useful details, troubleshoot common issues, and guide users through the next steps.',
+  'Data entry & management': 'Organize, verify, and maintain information carefully so records remain accurate and useful.',
+  'Network data & schematics': 'Read technical diagrams and trace connections to understand how a network is represented and documented.',
+  'Modern AI tools': 'Use AI tools to explore ideas, assist research, and speed up routine work while checking the results.',
+  'Technical documentation': 'Turn technical information into clear instructions, structured notes, and explanations people can follow.',
+  'Active Directory': 'Understand centralized user accounts, groups, and permissions within an organization’s Windows environment.',
+};
 const skillDescriptions: Record<string, string> = {
   Athletics: 'Strength, climbing, swimming, and pushing through physical obstacles.',
   Acrobatics: 'Balance, agility, and keeping your footing when the ground shifts.',
@@ -265,7 +279,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
                   <span className="spell__name">{skill.name}</span>
                   <span className="ink" aria-hidden="true"><i style={{ width: `${(skill.rank / 3) * 100}%` }} /></span>
                 </summary>
-                <p><strong>{skill.tier}.</strong> {skill.evidence}</p>
+                <p>{spellDescriptions[skill.name] ?? skill.evidence}</p>
               </details>
             ))}
           </div>

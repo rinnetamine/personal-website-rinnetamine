@@ -267,3 +267,12 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .coins .pennant { position: relative; top: auto; right: auto; width: 48px; flex: 0 0 auto; margin: 0 0 5px; }
 .tapestry__body > .spell:first-of-type { margin-top: 0; }
 .skills li[title] { cursor: help; }
+
+/* Keep the stat rack from expanding its grid row into the About footer. */
+.sheet-lower { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.coins { min-height: 0; padding: 3px 0; gap: 3px; }
+.coins .coin { width: 36px; height: 40px; flex: 0 1 40px; min-height: 30px; }
+.coins .pennant { width: 44px; margin-bottom: 0; padding: 3px 2px 10px; }
+.coins .pennant small { font-size: 6px; }
+.coins .pennant strong { font-size: 9px; margin-bottom: 1px; }
+.sheet-foot { min-height: 0; }

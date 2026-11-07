@@ -197,3 +197,8 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 @media (prefers-reduced-motion: reduce) { .avatar-ink { animation: none; } .app::before, .scene-layer, .nav ul, .nav__tab, .roll-notice { transition: none; } }
 /* Let the modeled parchment provide the physical edges and paper color. */
 .physical-sheet .sheet-a4 { background: transparent; border-radius: 0; }
+
+/* Leave the parchment perimeter unframed. */
+.sheet-a4::before,
+.sheet-a4::after,
+.sheet-corner { display: none; }

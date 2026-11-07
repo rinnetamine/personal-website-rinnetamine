@@ -37,16 +37,21 @@ function loadCutoutCharacter(src: string): Promise<string> {
         let head = 0;
         let tail = 0;
 
+        // Sample the four corners to learn the paper colour, then flood from the edges.
+        let cr = 0, cg = 0, cb = 0, cn = 0;
+        for (const [sx, sy] of [[0, 0], [w - 8, 0], [0, h - 8], [w - 8, h - 8]]) {
+          for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 8; xx++) {
+            const q = ((sy + yy) * w + sx + xx) * 4;
+            cr += data[q]; cg += data[q + 1]; cb += data[q + 2]; cn++;
+          }
+        }
+        cr /= cn; cg /= cn; cb /= cn;
         const isPaperBg = (idx: number) => {
           const p = idx * 4;
-          const r = data[p];
-          const g = data[p + 1];
-          const b = data[p + 2];
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const lum = (r * 299 + g * 587 + b * 114) / 1000;
-          const sat = max - min;
-          return lum > 224 && sat < 34;
+          const dr = data[p] - cr;
+          const dg = data[p + 1] - cg;
+          const db = data[p + 2] - cb;
+          return Math.sqrt(dr * dr + dg * dg + db * db) < 44;
         };
 
         const enqueue = (x: number, y: number) => {
@@ -158,7 +163,7 @@ export function FantasyPortrait({ race, characterClass }: { race: Race; characte
 
   useEffect(() => {
     let cancelled = false;
-    loadCutoutCharacter('/artjoms-character.jpg').then((url) => {
+    Promise.resolve('/artjoms-character-generated.png').then((url) => {
       if (!cancelled) setCutoutUrl(url);
     });
     return () => {
@@ -348,6 +353,84 @@ export function FantasyPortrait({ race, characterClass }: { race: Race; characte
           d="M8 30L21 12L34 30L21 43ZM326 30L339 12L352 30L339 43ZM8 319L21 301L34 319L21 337ZM326 319L339 301L352 319L339 337Z"
           fill="#c3aa77"
         />
+      </g>
+    </svg>
+  );
+}
+
+const BEAD_COUNT = 64;
+const BEADS = Array.from({ length: BEAD_COUNT }, (_, i) => {
+  const angle = (i / BEAD_COUNT) * Math.PI * 2;
+  return { cx: 180 + Math.cos(angle) * 160, cy: 180 + Math.sin(angle) * 160 };
+});
+
+/** Circular beaded-medallion variant used on the A4 character sheet. */
+export function MedallionPortrait({ race, characterClass }: { race: Race; characterClass: CharacterClass }) {
+  const id = useId().replace(/:/g, '');
+  const [cutoutUrl, setCutoutUrl] = useState<string | null>(cachedCutoutUrl);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve('/artjoms-character-generated.png').then((url) => {
+      if (!cancelled) setCutoutUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const theme = RACE_THEMES[race];
+  const classColor = { Artificer: '#c8963e', Wizard: '#5b7bb2', Bard: '#a84452', Paladin: '#d4af37', Rogue: '#4d5660' }[characterClass];
+
+  return (
+    <svg
+      viewBox="0 0 360 360"
+      role="img"
+      aria-label={`Fantasy avatar of Artjoms (${race} ${characterClass}): winged horned scythe-warrior with dark curly hair and glasses`}
+    >
+      <defs>
+        <radialGradient id={`${id}-wash`} cx="50%" cy="46%" r="52%">
+          <stop offset="0%" stopColor={theme.washInner} />
+          <stop offset="72%" stopColor="#dcc79c" />
+          <stop offset="100%" stopColor={theme.washOuter} />
+        </radialGradient>
+        <radialGradient id={`${id}-aura`} cx="50%" cy="48%" r="48%">
+          <stop offset="0%" stopColor={theme.glow} stopOpacity="0.32" />
+          <stop offset="65%" stopColor={classColor} stopOpacity="0.14" />
+          <stop offset="100%" stopColor={classColor} stopOpacity="0" />
+        </radialGradient>
+        <clipPath id={`${id}-clip`}>
+          <circle cx="180" cy="180" r="146" />
+        </clipPath>
+      </defs>
+
+      <circle cx="180" cy="180" r="147" fill={`url(#${id}-wash)`} />
+      <circle cx="180" cy="180" r="147" fill={`url(#${id}-aura)`} />
+      <g clipPath={`url(#${id}-clip)`} stroke="#5a462e" fill="none" opacity=".5">
+        <path d="M30 320V140L66 116L88 150V290Z M284 312V150L306 122L336 142V320Z" fill="#cbb58a66" strokeWidth="1.2" />
+        <path d="M52 300L96 282L142 296L196 284L256 298L312 286L336 322H30Z" fill="#b49a6b55" strokeWidth="1.2" />
+        <circle cx="180" cy="172" r="112" strokeDasharray="5 4" opacity=".6" />
+        <path d="M180 48L272 212H88Z M180 284L88 120H272Z" opacity=".4" />
+      </g>
+
+      <g key={`art-${race}-${characterClass}`} className="avatar-ink" style={{ filter: theme.filter }}>
+        <image
+          href={cutoutUrl ?? '/artjoms-character.jpg'}
+          x="4"
+          y="12"
+          width="352"
+          height="338"
+          preserveAspectRatio="xMidYMid meet"
+          style={cutoutUrl ? undefined : { mixBlendMode: 'multiply' }}
+        />
+      </g>
+
+      <g>
+        <circle cx="180" cy="180" r="171" fill="none" stroke="#2f2113" strokeWidth="2.2" />
+        <circle cx="180" cy="180" r="149" fill="none" stroke="#2f2113" strokeWidth="2.2" />
+        {BEADS.map((b, i) => (
+          <circle key={i} cx={b.cx} cy={b.cy} r="5" fill={i % 2 === 0 ? '#f3e2be' : '#d9bd86'} stroke="#2f2113" strokeWidth="1.4" />
+        ))}
       </g>
     </svg>
   );

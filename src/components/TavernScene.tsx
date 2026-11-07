@@ -39,23 +39,29 @@ function TableAndPaper() {
 }
 
 function Candle({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
+  const [lit, setLit] = useState(true);
   const flame = useRef<THREE.Mesh>(null); const light = useRef<THREE.PointLight>(null);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  useFrame(({ clock }) => { if (reduced) return; const t = clock.elapsedTime; const f = Math.sin(t * 6 + position[0]) * .05 + Math.sin(t * 11) * .025; if (flame.current) { flame.current.scale.y = .24 * (1 + f); flame.current.rotation.z = f; } if (light.current) light.current.intensity = 24 + f * 35; });
-  return <group position={position} scale={scale}>
+  useFrame(({ clock }) => { if (reduced) return; const t = clock.elapsedTime; const f = Math.sin(t * 6 + position[0]) * .05 + Math.sin(t * 11) * .025; if (flame.current) { flame.current.scale.y = .24 * (1 + f); flame.current.rotation.z = f; } if (light.current) light.current.intensity = lit ? 24 + f * 35 : 0; });
+  return <group position={position} scale={scale} onClick={e => { e.stopPropagation(); setLit(v => !v); }}>
     <mesh castShadow receiveShadow position={[0, .08, 0]}><cylinderGeometry args={[.65, .51, .15, 40]}/><meshStandardMaterial color="#806132" metalness={.75} roughness={.35}/></mesh>
     <mesh castShadow position={[0, .25, 0]}><cylinderGeometry args={[.24, .37, .3, 32]}/><meshStandardMaterial color="#92713a" metalness={.75} roughness={.4}/></mesh>
     <mesh castShadow position={[0, .85, 0]}><cylinderGeometry args={[.31, .35, 1.1, 40]}/><meshStandardMaterial color="#e8cf95" roughness={.9}/></mesh>
     <mesh position={[0, 1.405, 0]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[.08, .31, 32]}/><meshStandardMaterial color="#f4e0ac" roughness={.9}/></mesh>
     {[0, 1, 2, 3, 4].map(i => <mesh key={i} position={[Math.sin(i * 1.2) * .3, 1.18 - (i % 2) * .16, Math.cos(i * 1.2) * .3]} scale={[.07, .23 + (i % 2) * .15, .07]}><sphereGeometry args={[1, 12, 12]}/><meshStandardMaterial color="#ecd9aa" roughness={.8}/></mesh>)}
     <mesh position={[0, 1.44, 0]}><cylinderGeometry args={[.018, .02, .14, 8]}/><meshStandardMaterial color="#21150a"/></mesh>
-    <mesh ref={flame} position={[0, 1.64, 0]} scale={[.095, .24, .095]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#fff0ae" toneMapped={false}/></mesh>
-    <mesh position={[0, 1.59, 0]} scale={[.13, .26, .13]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#ffb12a" transparent opacity={.25} depthWrite={false} toneMapped={false}/></mesh>
-    <pointLight ref={light} position={[0, 1.8, 0]} color="#ffbf68" intensity={24} distance={14} decay={2} castShadow shadow-mapSize={[512, 512]} shadow-bias={-.002}/>
+    <mesh visible={lit} ref={flame} position={[0, 1.64, 0]} scale={[.095, .24, .095]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#fff0ae" toneMapped={false}/></mesh>
+    <mesh visible={lit} position={[0, 1.59, 0]} scale={[.13, .26, .13]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#ffb12a" transparent opacity={.25} depthWrite={false} toneMapped={false}/></mesh>
+    <pointLight ref={light} position={[0, 1.8, 0]} color="#ffbf68" intensity={lit ? 24 : 0} distance={14} decay={2} castShadow shadow-mapSize={[512, 512]} shadow-bias={-.002}/>
   </group>;
 }
 
 function Mug() {
+  const mug = useRef<THREE.Group>(null);
+  const sipUntil = useRef(0);
+  const sipStart = useRef(-10);
+  const [sips, setSips] = useState(0);
+  useFrame(({ clock }) => { if (!mug.current) return; sipUntil.current = clock.elapsedTime; const left = 1.4 - (clock.elapsedTime - sipStart.current); const lift = left > 0 ? Math.sin(Math.min(1, left / 1.4) * Math.PI) : 0; mug.current.position.y = lift * 1.3; mug.current.rotation.z = lift * -.5; });
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const foamPuffs = useMemo(() => {
     const r = seeded(99);
@@ -73,7 +79,7 @@ function Mug() {
   useEffect(() => () => wood.dispose(), [wood]);
 
   return (
-    <group position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38}>
+    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); sipStart.current = sipUntil.current; setSips(v => (v + 1) % 5); }} >
       {/* Solid wooden tankard base */}
       <mesh castShadow receiveShadow position={[0, 0.09, 0]}>
         <cylinderGeometry args={[0.72, 0.78, 0.18, 28]} />
@@ -120,6 +126,7 @@ function Mug() {
         );
       })}
 
+      <group position={[0, -sips * .22, 0]}>
       {/* Golden-amber beer liquid surface near the brim */}
       <mesh position={[0, 1.44, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.64, 36]} />
@@ -150,6 +157,7 @@ function Mug() {
         <meshStandardMaterial color="#f7e8c8" roughness={0.9} />
       </mesh>
 
+      </group>
       {/* Exterior D-shaped handle mounted strictly to the outer wall (never inside the cup) */}
       <group position={[0.71, 0.82, 0]}>
         {/* Upper and lower iron handle brackets attached to the outer wall */}
@@ -400,7 +408,9 @@ function CoinsAndQuill({
   footprintsRef,
   onDragChange,
   onHoverChange,
+  onPickQuill,
 }: {
+  onPickQuill: () => void;
   resetToken: number;
   footprintsRef: React.MutableRefObject<PropFootprint[]>;
   onDragChange: (dragging: boolean) => void;
@@ -433,7 +443,7 @@ function CoinsAndQuill({
         onHoverChange={onHoverChange}
       />
     ))}
-    <group position={[-5.5, 0, -2.1]}>
+    <group position={[-5.5, 0, -2.1]} onClick={e => { e.stopPropagation(); onPickQuill(); }}>
       <mesh castShadow position={[0, .3, 0]}><cylinderGeometry args={[.31, .46, .6, 8]}/><meshStandardMaterial color="#17231f" roughness={.25} metalness={.3}/></mesh>
       <mesh position={[0, .64, 0]}><cylinderGeometry args={[.23, .23, .12, 24]}/><meshStandardMaterial color="#977b42" metalness={.8} roughness={.4}/></mesh>
       <group position={[0, .65, 0]} rotation={[.15, 0, .5]}>
@@ -646,11 +656,15 @@ function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; 
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
   useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
   useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
-  return <OrbitControls ref={controls} makeDefault enabled={enabled} enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
+  return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
 export function TavernScene({ children, rolling, result, onRoll, active }: { children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
   const [readMode, setReadMode] = useState(false); const [reset, setReset] = useState(0); const [ready, setReady] = useState(false);
+  const [quill, setQuill] = useState(false);
+  const [ink, setInk] = useState<string[]>([]);
+  const [tip, setTip] = useState({x: 0, y: 0});
+  const drawing = useRef(false);
   const [draggingProp, setDraggingProp] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneGroupRef = useRef<THREE.Group>(null);
@@ -675,7 +689,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug/><CoinsAndQuill resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <Mug/><CoinsAndQuill onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
@@ -687,9 +701,12 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
-      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp && !readMode}/>
+      <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill}/>
     </Canvas>
 
+    <svg className="tavern-ink" width="100%" height="100%">{ink.map((d, i) => <path key={i} d={d} fill="none" stroke="#24160d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}</svg>
+    {quill && <div className="quill-drawing" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const r = e.currentTarget.getBoundingClientRect(); setInk(v => [...v, `M${e.clientX-r.left},${e.clientY-r.top}`]); }} onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top; setTip({x,y}); if(drawing.current) setInk(v => v.map((d,i) => i===v.length-1 ? `${d} L${x},${y}` : d)); }} onPointerUp={() => { drawing.current=false; }} onPointerCancel={() => { drawing.current=false; }}><span style={{position:'absolute',left:tip.x,top:tip.y,transform:'translate(-5px,-90%) rotate(20deg)',fontSize:55,pointerEvents:'none'}}>🪶</span></div>}
+    {quill && <div className="quill-tools"><button onClick={() => setQuill(false)}>Put quill down</button><button onClick={() => setInk([])}>Clear ink</button></div>}
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
     <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>
   </div>;

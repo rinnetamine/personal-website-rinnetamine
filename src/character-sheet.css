@@ -202,3 +202,7 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 .sheet-a4::before,
 .sheet-a4::after,
 .sheet-corner { display: none; }
+.tavern-ink { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.quill-drawing { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
+.quill-tools { position: absolute; top: 12px; right: 12px; z-index: 7; display: flex; gap: 8px; }
+.quill-tools button { padding: 10px; background: #302319; color: #f5dfb3; border: 1px solid #b49459; border-radius: 5px; cursor: pointer; }

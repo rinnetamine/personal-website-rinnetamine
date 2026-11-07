@@ -101,7 +101,7 @@ function RefillHand() {
   </group>;
 }
 
-function Mug({ sips, drink }: { sips: number; drink: () => void }) {
+function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; footprintsRef: React.MutableRefObject<PropFootprint[]> }) {
   const mug = useRef<THREE.Group>(null);
   const sipUntil = useRef(0);
   const sipStart = useRef(-10);
@@ -119,6 +119,12 @@ function Mug({ sips, drink }: { sips: number; drink: () => void }) {
     mug.current.parent?.worldToLocal(cameraTarget);
     mug.current.position.lerpVectors(home, cameraTarget, progress);
     mug.current.rotation.z = -.65 * progress;
+    mug.current.updateMatrixWorld(true);
+    [[0,.3,0,.85],[0,.85,0,.9],[0,1.5,0,1],[1,.8,0,.55]].forEach(([x,y,z,r],i) => {
+      const center = new THREE.Vector3(x,y,z).applyMatrix4(mug.current!.matrixWorld);
+      mug.current!.parent?.worldToLocal(center);
+      footprintsRef.current[11+i] = { x:center.x, y:center.y, z:center.z, r };
+    });
   });
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const foamPuffs = useMemo(() => {
@@ -298,6 +304,7 @@ function SheetOcclusionMask({
     const list = footprintsRef.current;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
+      if (!p) continue;
       // Project from camera through the 3D prop center onto the Html plane (y = 0.13)
       const denom = p.y - TEMP_CAM.y;
       const t = Math.abs(denom) > 0.001 ? (0.13 - TEMP_CAM.y) / denom : 1;
@@ -755,7 +762,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
+          <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>

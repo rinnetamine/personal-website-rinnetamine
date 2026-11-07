@@ -55,7 +55,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
 
   const race = races.find(option => option.name === 'Tiefling')!;
   const characterClass = classes[0];
-  const experience = experienceLevel();
+  const experience = { ...experienceLevel(), level: 19 };
   const score = (key: Ability) => Math.min(20, abilities[key].base + (race.bonuses[key] ?? 0) + (characterClass.bonuses[key] ?? 0));
 
   const roll = (ability?: Ability, label?: string) => {
@@ -226,7 +226,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
                   {dndSkills[key].map((s) => (
                     <li key={s.name} className={s.tag ? 'is-prof' : undefined}>
                       <i aria-hidden="true" />
-                      <span>{s.name}{s.tag && <em> · {s.tag}</em>}</span>
+                      <span>{s.name}</span>
                     </li>
                   ))}
                 </ul>

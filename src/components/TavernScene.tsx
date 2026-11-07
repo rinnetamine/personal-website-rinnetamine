@@ -28,8 +28,8 @@ function TableAndPaper() {
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const paper = useMemo(() => surfaceTexture('paper'), []);
   const geometry = useMemo(() => {
-    const g = new THREE.PlaneGeometry(9.15, 8.2, 64, 64); const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) { const x = a.getX(i); const y = a.getY(i); const edgeX = Math.pow(Math.abs(x) / 4.575, 12); const edgeY = Math.pow(Math.abs(y) / 4.1, 14); a.setZ(i, .02 + edgeX * (.12 + .13 * Math.sin(y * 2)) + edgeY * (.13 + .11 * Math.cos(x * 1.5))); if (Math.abs(x) > 4.5) a.setX(i, x + Math.sin(y * 36) * .017); if (Math.abs(y) > 4.05) a.setY(i, y + Math.sin(x * 41) * .018); } g.computeVertexNormals(); return g;
+    const g = new THREE.PlaneGeometry(7.2, 10.2, 64, 96); const a = g.attributes.position;
+    for (let i = 0; i < a.count; i++) { const x = a.getX(i); const y = a.getY(i); const edgeX = Math.pow(Math.abs(x) / 3.6, 12); const edgeY = Math.pow(Math.abs(y) / 5.1, 14); a.setZ(i, .02 + edgeX * (.12 + .13 * Math.sin(y * 2)) + edgeY * (.13 + .11 * Math.cos(x * 1.5))); if (Math.abs(x) > 3.52) a.setX(i, x + Math.sin(y * 36) * .017); if (Math.abs(y) > 5.05) a.setY(i, y + Math.sin(x * 41) * .018); } g.computeVertexNormals(); return g;
   }, []);
   useEffect(() => () => { wood.dispose(); paper.dispose(); geometry.dispose(); }, [wood, paper, geometry]);
   return <>
@@ -181,14 +181,14 @@ const TEMP_CAM = new THREE.Vector3();
  * Samples across the object's footprint radius so coins/dice never clip into curled edges.
  */
 function getTableOrPaperY(x: number, z: number, radius = 0.32): number {
-  const clampedX = THREE.MathUtils.clamp(x, -4.575, 4.575);
-  const clampedZ = THREE.MathUtils.clamp(z, -4.1, 4.1);
+  const clampedX = THREE.MathUtils.clamp(x, -3.6, 3.6);
+  const clampedZ = THREE.MathUtils.clamp(z, -5.1, 5.1);
   if (Math.abs(x - clampedX) <= radius && Math.abs(z - clampedZ) <= radius) {
     const sample = (sx: number, sz: number) => {
-      const px = THREE.MathUtils.clamp(sx, -4.575, 4.575);
-      const py = THREE.MathUtils.clamp(-sz, -4.1, 4.1);
-      const edgeX = Math.pow(Math.abs(px) / 4.575, 12);
-      const edgeY = Math.pow(Math.abs(py) / 4.1, 14);
+      const px = THREE.MathUtils.clamp(sx, -3.6, 3.6);
+      const py = THREE.MathUtils.clamp(-sz, -5.1, 5.1);
+      const edgeX = Math.pow(Math.abs(px) / 3.6, 12);
+      const edgeY = Math.pow(Math.abs(py) / 5.1, 14);
       return (
         0.095 +
         edgeX * (0.12 + 0.13 * Math.sin(py * 2)) +
@@ -238,10 +238,10 @@ function SheetOcclusionMask({
       const projX = TEMP_CAM.x + (p.x - TEMP_CAM.x) * t;
       const projZ = TEMP_CAM.z + (p.z - TEMP_CAM.z) * t;
 
-      // Html plane is 850x740 centered at (0, 0) with 100px per 3D unit
-      if (Math.abs(projX) < 4.75 && Math.abs(projZ) < 4.25) {
-        const px = Math.round((425 + projX * 100) * 10) / 10;
-        const py = Math.round((370 + projZ * 100) * 10) / 10;
+      // Html plane is 700x990 centered at (0, 0) with 100px per 3D unit
+      if (Math.abs(projX) < 3.9 && Math.abs(projZ) < 5.4) {
+        const px = Math.round((350 + projX * 100) * 10) / 10;
+        const py = Math.round((495 + projZ * 100) * 10) / 10;
         const rPx = Math.round(p.r * 100 * Math.max(0.95, t) * 10) / 10;
         gradients.push(
           `radial-gradient(circle at ${px}px ${py}px, transparent 0 ${rPx - 1}px, #000 ${rPx + 1.5}px)`,
@@ -636,7 +636,7 @@ function NumberedDie({
 function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; resetToken: number; enabled: boolean }) {
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
   useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
-  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const dest = new THREE.Vector3(readMode ? 0 : .4, readMode ? 11.6 : narrow ? 19 : 13.3, readMode ? .5 : narrow ? 10 : 7.6); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
+  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const dest = new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
   return <OrbitControls ref={controls} makeDefault enabled={enabled} enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
@@ -654,10 +654,12 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
     [],
   );
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const [readerZoom, setReaderZoom] = useState(() => Math.min(1.5, (window.innerWidth - 24) / 700));
+  useEffect(() => { const update = () => setReaderZoom(Math.min(1.5, (window.innerWidth - 24) / 700)); window.addEventListener('resize', update); return () => window.removeEventListener('resize', update); }, []);
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A character, between quests.</small></div>
-    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} eventPrefix="client" shadows dpr={[1, 1.5]} frameloop={active ? 'always' : 'never'} camera={{ position: [.4, 13.3, 7.6], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
+    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} eventPrefix="client" shadows dpr={[1, 1.5]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 15.2, 5.2], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
       <color attach="background" args={['#100c09']}/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>
@@ -670,7 +672,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" rolling={rolling} result={result} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={10} position={[-6.3, .38, 3.2]} sides={8} color="#334052" rolling={false} result={null} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
-          {!(narrow && readMode) && <Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '850px', height: '740px' }}>
+          {!readMode && <Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
             <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => e.stopPropagation()}>{children}</div>
           </Html>}
         </group>
@@ -678,8 +680,8 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
       </Suspense>
       <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp}/>
     </Canvas>
-    {narrow && readMode && <div className="mobile-sheet-reader" aria-label="Character sheet reading view"><button className="reader-close" onClick={() => setReadMode(false)}>← Back to the tavern</button>{children}</div>}
+    {readMode && <div className="mobile-sheet-reader" aria-label="Character sheet reading view"><button className="reader-close" onClick={() => setReadMode(false)}>← Back to the tavern</button><div style={{ zoom: readerZoom }}>{children}</div></div>}
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
-    <div className="tavern-scene-controls"><p>Drag the table to look around <span>·</span> Scroll outside the sheet to zoom</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read character sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
+    <div className="tavern-scene-controls"><p>Drag the table to look around <span>·</span> Scroll outside the sheet to zoom</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
   </div>;
 }

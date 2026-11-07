@@ -242,3 +242,10 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .pennant { position: absolute; }
 .sheet-foot { grid-template-columns: minmax(0, 1fr) auto; }
 .sheet-foot p { font-size: 9.5px; line-height: 1.4; }
+
+/* Center shield values independently of the grid and browser button metrics. */
+.crest strong { top: 24%; left: 50%; right: auto; transform: translateX(-50%); width: 76%; height: 30%; display: flex; justify-content: center; align-items: center; padding: 0; margin: 0; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crest em { top: 54%; left: 50%; right: auto; transform: translateX(-50%); width: 76%; text-align: center; line-height: 1; }
+.crest small { top: 81%; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: 80%; text-align: center; line-height: 1; }
+.crest--prof strong { top: 24%; }
+.ability .crest:has(small):nth-child(2) strong { font-size: 14px; }

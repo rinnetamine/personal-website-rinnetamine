@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -56,11 +56,34 @@ function Candle({ position, scale = 1 }: { position: [number, number, number]; s
   </group>;
 }
 
-function Mug() {
+const BeerContext = createContext({ empty: false, pay: () => {} });
+function BeerCameraEffect({ token }: { token: number }) {
+  const start = useRef<number | null>(null);
+  const effect = useRef(0);
+  useEffect(() => { start.current = null; effect.current = Math.floor(Math.random() * 3); }, [token]);
+  useFrame(({camera, clock}) => {
+    if (!token || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (start.current === null) start.current = clock.elapsedTime;
+    const t = clock.elapsedTime - start.current;
+    const strength = t < 4 ? Math.sin(t / 4 * Math.PI) : 0;
+    if (effect.current !== 1) camera.rotation.z += Math.sin(t * (effect.current === 2 ? 4 : 2)) * .025 * strength;
+    if (camera instanceof THREE.PerspectiveCamera) { camera.fov = 44 + (effect.current === 0 ? 0 : Math.sin(t * 3) * 2 * strength); camera.updateProjectionMatrix(); }
+  });
+  return null;
+}
+function RefillHand() {
+  return <group position={[5.7, .25, 3.6]} rotation={[0, -.4, 0]}>
+    <mesh position={[0, 0, .9]} castShadow><boxGeometry args={[.8,.4,1.5]}/><meshStandardMaterial color="#4b4438"/></mesh>
+    <mesh scale={[.65,.2,.72]} castShadow><sphereGeometry args={[1,20,16]}/><meshStandardMaterial color="#c69b77" roughness={.85}/></mesh>
+    {[0,1,2,3].map(i=><mesh key={i} position={[(i-1.5)*.25,.05,-.65]} rotation={[.2,0,0]} castShadow><capsuleGeometry args={[.12,.6,5,10]}/><meshStandardMaterial color="#c69b77" roughness={.85}/></mesh>)}
+    <Html position={[0,1.1,0]} center style={{pointerEvents:'none',whiteSpace:'nowrap',color:'#f5db9b',background:'#2c211b',padding:'8px',borderRadius:'5px',fontSize:'12px'}}>Toss a coin here to refill</Html>
+  </group>;
+}
+
+function Mug({ sips, drink }: { sips: number; drink: () => void }) {
   const mug = useRef<THREE.Group>(null);
   const sipUntil = useRef(0);
   const sipStart = useRef(-10);
-  const [sips, setSips] = useState(0);
   useFrame(({ clock }) => { if (!mug.current) return; sipUntil.current = clock.elapsedTime; const left = 1.4 - (clock.elapsedTime - sipStart.current); const lift = left > 0 ? Math.sin(Math.min(1, left / 1.4) * Math.PI) : 0; mug.current.position.y = lift * 1.3; mug.current.rotation.z = lift * -.5; });
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const foamPuffs = useMemo(() => {
@@ -79,7 +102,7 @@ function Mug() {
   useEffect(() => () => wood.dispose(), [wood]);
 
   return (
-    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); sipStart.current = sipUntil.current; setSips(v => (v + 1) % 5); }} >
+    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); if (sips >= 5 || sipUntil.current - sipStart.current < 1.4) return; sipStart.current = sipUntil.current; drink(); }} >
       {/* Solid wooden tankard base */}
       <mesh castShadow receiveShadow position={[0, 0.09, 0]}>
         <cylinderGeometry args={[0.72, 0.78, 0.18, 28]} />
@@ -126,7 +149,7 @@ function Mug() {
         );
       })}
 
-      <group position={[0, -sips * .22, 0]}>
+      <group visible={sips < 5} position={[0, -sips * .22, 0]}>
       {/* Golden-amber beer liquid surface near the brim */}
       <mesh position={[0, 1.44, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.64, 36]} />
@@ -293,6 +316,8 @@ function DraggableCoin({
   onDragChange: (dragging: boolean) => void;
   onHoverChange: (hovered: boolean) => void;
 }) {
+  const beer = useContext(BeerContext);
+  const [paid, setPaid] = useState(false);
   const group = useRef<THREE.Group>(null);
   const target = useRef(new THREE.Vector3(...initialPosition));
   const dragOffset = useRef(new THREE.Vector3());
@@ -338,6 +363,7 @@ function DraggableCoin({
 
   return (
     <group
+      visible={!paid}
       ref={group}
       position={initialPosition}
       rotation={[0, initialRotationY, 0]}
@@ -379,6 +405,7 @@ function DraggableCoin({
         dragging.current = false;
         setIsDragging(false);
         onDragChange(false);
+        if (beer.empty && Math.hypot(target.current.x - 5.7, target.current.z - 3.6) < 1.25) { setPaid(true); beer.pay(); }
       }}
       onPointerCancel={() => {
         if (!dragging.current) return;
@@ -661,6 +688,8 @@ function CameraControls({ readMode, resetToken, enabled }: { readMode: boolean; 
 
 export function TavernScene({ children, rolling, result, onRoll, active }: { children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
   const [readMode, setReadMode] = useState(false); const [reset, setReset] = useState(0); const [ready, setReady] = useState(false);
+  const [sips, setSips] = useState(0);
+  const [drinkToken, setDrinkToken] = useState(0);
   const [quill, setQuill] = useState(false);
   const [ink, setInk] = useState<string[]>([]);
   const [tip, setTip] = useState({x: 0, y: 0});
@@ -689,7 +718,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug/><CoinsAndQuill onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <Mug sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
@@ -702,6 +731,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
       <CameraControls readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill}/>
+      <BeerCameraEffect token={drinkToken}/>
     </Canvas>
 
     <svg className="tavern-ink" width="100%" height="100%">{ink.map((d, i) => <path key={i} d={d} fill="none" stroke="#24160d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}</svg>

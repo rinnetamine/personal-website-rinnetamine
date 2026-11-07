@@ -105,7 +105,21 @@ function Mug({ sips, drink }: { sips: number; drink: () => void }) {
   const mug = useRef<THREE.Group>(null);
   const sipUntil = useRef(0);
   const sipStart = useRef(-10);
-  useFrame(({ clock }) => { if (!mug.current) return; sipUntil.current = clock.elapsedTime; const left = 1.4 - (clock.elapsedTime - sipStart.current); const lift = left > 0 ? Math.sin(Math.min(1, left / 1.4) * Math.PI) : 0; mug.current.position.y = lift * 1.3; mug.current.rotation.z = lift * -.5; });
+  const cameraTarget = useMemo(() => new THREE.Vector3(), []);
+  const cameraForward = useMemo(() => new THREE.Vector3(), []);
+  const home = useMemo(() => new THREE.Vector3(6.4, 0, -1.75), []);
+  useFrame(({ clock, camera }) => {
+    if (!mug.current) return;
+    sipUntil.current = clock.elapsedTime;
+    const elapsed = clock.elapsedTime - sipStart.current;
+    const progress = elapsed >= 0 && elapsed < 2.4 ? Math.sin(Math.PI * elapsed / 2.4) : 0;
+    camera.getWorldDirection(cameraForward);
+    cameraTarget.copy(camera.position).addScaledVector(cameraForward, 4.5);
+    cameraTarget.add(new THREE.Vector3(0, -.9, 0).applyQuaternion(camera.quaternion));
+    mug.current.parent?.worldToLocal(cameraTarget);
+    mug.current.position.lerpVectors(home, cameraTarget, progress);
+    mug.current.rotation.z = -.65 * progress;
+  });
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const foamPuffs = useMemo(() => {
     const r = seeded(99);
@@ -123,7 +137,7 @@ function Mug({ sips, drink }: { sips: number; drink: () => void }) {
   useEffect(() => () => wood.dispose(), [wood]);
 
   return (
-    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); if (sips >= 5 || sipUntil.current - sipStart.current < 1.4) return; sipStart.current = sipUntil.current; drink(); }} >
+    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); if (sips >= 5 || sipUntil.current - sipStart.current < 2.4) return; sipStart.current = sipUntil.current; drink(); }} >
       {/* Solid wooden tankard base */}
       <mesh castShadow receiveShadow position={[0, 0.09, 0]}>
         <cylinderGeometry args={[0.72, 0.78, 0.18, 28]} />
@@ -457,8 +471,10 @@ function CoinsAndQuill({
   onDragChange,
   onHoverChange,
   onPickQuill,
+  quillHeld,
 }: {
   onPickQuill: () => void;
+  quillHeld: boolean;
   resetToken: number;
   footprintsRef: React.MutableRefObject<PropFootprint[]>;
   onDragChange: (dragging: boolean) => void;
@@ -494,7 +510,7 @@ function CoinsAndQuill({
     <group position={[-5.5, 0, -2.1]} onClick={e => { e.stopPropagation(); onPickQuill(); }}>
       <mesh castShadow position={[0, .3, 0]}><cylinderGeometry args={[.31, .46, .6, 8]}/><meshStandardMaterial color="#17231f" roughness={.25} metalness={.3}/></mesh>
       <mesh position={[0, .64, 0]}><cylinderGeometry args={[.23, .23, .12, 24]}/><meshStandardMaterial color="#977b42" metalness={.8} roughness={.4}/></mesh>
-      <group position={[0, .65, 0]} rotation={[.15, 0, .5]}>
+      <group visible={!quillHeld} position={[0, .65, 0]} rotation={[.15, 0, .5]}>
         <mesh position={[0, .9, 0]}><cylinderGeometry args={[.012, .028, 2.4, 8]}/><meshStandardMaterial color="#cfb989" roughness={.9}/></mesh>
         <mesh geometry={feather} position={[0, .3, 0]}><meshStandardMaterial color="#c7bea4" side={THREE.DoubleSide} roughness={1}/></mesh>
         {Array.from({ length: 17 }, (_, i) => <mesh key={i} position={[0, .5 + i * .12, .012]} rotation={[0, 0, -.55]}><boxGeometry args={[.64 * Math.sin((i + 2) / 20 * Math.PI), .008, .009]}/><meshStandardMaterial color="#968b6f" roughness={1}/></mesh>)}
@@ -739,14 +755,14 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
+          <Mug sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={10} position={[-6.4, .38, 4.3]} sides={8} color="#334052" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
           {<Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
-            <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => e.stopPropagation()}>{children}</div>
+            <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => { if (!readMode) e.stopPropagation(); }}>{children}</div>
           </Html>}
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>

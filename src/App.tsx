@@ -33,9 +33,9 @@ function usePrefersReducedMotion() {
 
 export default function App() {
   const reducedMotion = usePrefersReducedMotion();
-  const [tab, setTab] = useState<Tab>('projects');
+  const [tab, setTab] = useState<Tab>('about');
   const [matrixTrigger, setMatrixTrigger] = useState(0);
-  const pendingTabRef = useRef<Tab>('projects');
+  const pendingTabRef = useRef<Tab>('about');
   const isTavern = tab === 'about';
 
   const switchTab = useCallback(

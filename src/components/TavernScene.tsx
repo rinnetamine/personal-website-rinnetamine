@@ -72,11 +72,32 @@ function BeerCameraEffect({ token }: { token: number }) {
   return null;
 }
 function RefillHand() {
-  return <group position={[5.7, .25, 3.6]} rotation={[0, -.4, 0]}>
-    <mesh position={[0, 0, .9]} castShadow><boxGeometry args={[.8,.4,1.5]}/><meshStandardMaterial color="#4b4438"/></mesh>
-    <mesh scale={[.65,.2,.72]} castShadow><sphereGeometry args={[1,20,16]}/><meshStandardMaterial color="#c69b77" roughness={.85}/></mesh>
-    {[0,1,2,3].map(i=><mesh key={i} position={[(i-1.5)*.25,.05,-.65]} rotation={[.2,0,0]} castShadow><capsuleGeometry args={[.12,.6,5,10]}/><meshStandardMaterial color="#c69b77" roughness={.85}/></mesh>)}
-    <Html position={[0,1.1,0]} center style={{pointerEvents:'none',whiteSpace:'nowrap',color:'#f5db9b',background:'#2c211b',padding:'8px',borderRadius:'5px',fontSize:'12px'}}>Toss a coin here to refill</Html>
+  const hand = useRef<THREE.Group>(null);
+  const arrival = useRef(0);
+  useFrame((_, dt) => {
+    arrival.current = Math.min(1, arrival.current + dt / .85);
+    const progress = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.pow(1 - arrival.current, 3);
+    if (hand.current) hand.current.position.x = 5.7 + (1 - progress) * 9;
+  });
+  const skin = '#c69877';
+  return <group ref={hand} position={[14.7, .38, 3.6]}>
+    <mesh position={[2.3,-.04,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.36,.48,3.8,32]}/><meshStandardMaterial color="#4c493c" roughness={.95}/></mesh>
+    <mesh position={[.85,-.025,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.29,.36,.9,32]}/><meshStandardMaterial color={skin} roughness={.8}/></mesh>
+    <mesh position={[1.1,-.02,0]} rotation={[0,0,Math.PI/2]}><cylinderGeometry args={[.37,.37,.22,32]}/><meshStandardMaterial color="#79674d" roughness={.9}/></mesh>
+    <mesh position={[.12,0,0]} scale={[.73,.19,.52]} castShadow><sphereGeometry args={[1,40,28]}/><meshStandardMaterial color={skin} roughness={.85}/></mesh>
+    <mesh position={[.25,.07,.27]} scale={[.42,.15,.27]} castShadow><sphereGeometry args={[1,28,20]}/><meshStandardMaterial color="#cfa384" roughness={.85}/></mesh>
+    {[{z:-.39,l:.78,r:.105},{z:-.14,l:1.03,r:.12},{z:.12,l:.95,r:.115},{z:.35,l:.73,r:.1}].map((finger,i)=><group key={i} position={[-.37,.01,finger.z]} rotation={[0,(i-1.5)*-.055,0]}>
+      <mesh position={[-finger.l*.27,.025,0]} rotation={[0,0,Math.PI/2-.08]} castShadow><capsuleGeometry args={[finger.r,finger.l*.48,8,20]}/><meshStandardMaterial color={skin} roughness={.82}/></mesh>
+      <mesh position={[-finger.l*.67,.09,0]} rotation={[0,0,Math.PI/2-.27]} castShadow><capsuleGeometry args={[finger.r*.9,finger.l*.29,8,20]}/><meshStandardMaterial color="#d0a081" roughness={.82}/></mesh>
+      <mesh position={[-finger.l*.87,.145,0]} scale={[finger.r*1.1,finger.r*.8,finger.r*.88]} castShadow><sphereGeometry args={[1,20,16]}/><meshStandardMaterial color="#d5a98c" roughness={.8}/></mesh>
+      <mesh position={[-finger.l*.49,.13,0]} rotation={[Math.PI/2,0,Math.PI/2]}><torusGeometry args={[finger.r*.8,.006,5,20,Math.PI]}/><meshStandardMaterial color="#9e6e56" roughness={1}/></mesh>
+    </group>)}
+    <group position={[.15,.03,.43]} rotation={[0,-.65,0]}>
+      <mesh position={[-.18,.02,.16]} rotation={[.8,0,Math.PI/2]} castShadow><capsuleGeometry args={[.15,.35,8,24]}/><meshStandardMaterial color={skin} roughness={.85}/></mesh>
+      <mesh position={[-.47,.11,.27]} rotation={[0,0,Math.PI/2-.4]} castShadow><capsuleGeometry args={[.12,.26,8,24]}/><meshStandardMaterial color="#d0a081" roughness={.8}/></mesh>
+    </group>
+    {[-.1,.08].map((z,i)=><mesh key={i} position={[.02,.183,z]} rotation={[-Math.PI/2,0,.35+i*.4]}><torusGeometry args={[.27+i*.07,.007,5,32,Math.PI*.85]}/><meshStandardMaterial color="#a4775d" roughness={1}/></mesh>)}
+    <Html position={[0,1.1,0]} center style={{pointerEvents:'none',whiteSpace:'nowrap',color:'#f5db9b',background:'#2c211b',padding:'8px',borderRadius:'5px',fontSize:'12px'}}>Toss a coin into my palm to refill</Html>
   </group>;
 }
 

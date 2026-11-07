@@ -360,6 +360,9 @@ function DraggableCoin({
   onDragChange: (dragging: boolean) => void;
   onHoverChange: (hovered: boolean) => void;
 }) {
+  const metal = useMemo(() => new THREE.Color(color), [color]);
+  const rim = useMemo(() => metal.clone().lerp(new THREE.Color('#ffffff'), .22), [metal]);
+  const highlight = useMemo(() => metal.clone().lerp(new THREE.Color('#ffffff'), .12), [metal]);
   const beer = useContext(BeerContext);
   const [paid, setPaid] = useState(false);
   const group = useRef<THREE.Group>(null);
@@ -460,15 +463,15 @@ function DraggableCoin({
     >
       <mesh castShadow receiveShadow>
         <cylinderGeometry args={[0.31, 0.31, 0.065, 36]} />
-        <meshStandardMaterial color={hovered || isDragging ? '#cfa144' : color} metalness={0.82} roughness={0.32} />
+        <meshStandardMaterial color={hovered || isDragging ? highlight : metal} metalness={0.65} roughness={0.38} emissive={metal} emissiveIntensity={0.12} />
       </mesh>
       <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.25, 0.018, 8, 32]} />
-        <meshStandardMaterial color="#dfba59" metalness={0.8} roughness={0.3} />
+        <meshStandardMaterial color={rim} metalness={0.65} roughness={0.35} emissive={rim} emissiveIntensity={0.12} />
       </mesh>
       <mesh position={[0, 0.05, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.12, 5]} />
-        <meshStandardMaterial color="#dcc06c" metalness={0.75} roughness={0.45} />
+        <meshStandardMaterial color={rim} metalness={0.65} roughness={0.4} emissive={rim} emissiveIntensity={0.12} />
       </mesh>
     </group>
   );

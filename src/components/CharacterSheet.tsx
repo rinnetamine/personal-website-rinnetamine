@@ -293,9 +293,9 @@ export function CharacterSheet({ active }: { active: boolean }) {
               <small>Attack</small><strong>{spellAttack}</strong>
             </div>
           {[
-            { k: 'Bronze', color: '#b77943' },
-            { k: 'Silver', color: '#c5cbd0' },
-            { k: 'Gold', color: '#d9b64f' },
+            { k: 'Bronze', color: '#a85529' },
+            { k: 'Silver', color: '#d5e4f5' },
+            { k: 'Gold', color: '#e6b528' },
           ].map((c) => (
             <button type="button" onClick={() => setSpawnedCoins(v => [...v, c.color])} key={c.k} className="coin currency-coin" title={`${c.k} coins`} aria-label={`${c.k} coins`}>
               <svg viewBox="0 0 64 72" aria-hidden="true"><circle cx="32" cy="34" r="27" fill={c.color} stroke="#503c26" strokeWidth="2"/><circle cx="32" cy="34" r="22" fill="none" stroke="#503c26" strokeWidth="1" strokeDasharray="2 3"/><path d="M32 19L37 29L48 31L40 39L42 50L32 45L22 50L24 39L16 31L27 29Z" fill="none" stroke="#503c26" strokeWidth="1.4"/></svg>

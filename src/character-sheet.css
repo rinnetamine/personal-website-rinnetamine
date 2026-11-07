@@ -232,3 +232,11 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 .seals a { font-size: 7.5px; }
 .seals span { width: 32px; height: 32px; }
 .tavern-scene-controls p { display: none; }
+
+/* Draw the complete pennant edge instead of clipping its bottom border. */
+.crown__banner,
+.pennant { position: relative; isolation: isolate; border: 0; clip-path: none; background: none; padding-bottom: 15px; }
+.crown__banner::before,
+.pennant::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2 2H98V97L50 83L2 97Z' fill='%23eddaad' stroke='%232f2113' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+button.crown__banner:hover:not(:disabled) { background: none; filter: brightness(1.06); }
+.pennant { position: absolute; }

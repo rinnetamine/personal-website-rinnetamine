@@ -691,6 +691,6 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
     </Canvas>
 
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
-    <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button><button onClick={onRoll} disabled={rolling}>{rolling ? 'Rolling…' : 'Roll the dice'}</button></div></div>
+    <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => setReadMode(!readMode)} aria-pressed={readMode}>{readMode ? '↗ Table view' : '↓ Read the sheet'}</button><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>
   </div>;
 }

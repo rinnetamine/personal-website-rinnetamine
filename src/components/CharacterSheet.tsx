@@ -46,8 +46,6 @@ function Corner({ className }: { className: string }) {
 }
 
 export function CharacterSheet({ active }: { active: boolean }) {
-  const [raceIndex, setRace] = useState(3);
-  const [classIndex, setClass] = useState(0);
   const [rolling, setRolling] = useState(false);
   const [result, setResult] = useState<number | null>(null);
   const [toast, setToast] = useState('');
@@ -55,8 +53,8 @@ export function CharacterSheet({ active }: { active: boolean }) {
   const rollingRef = useRef(false);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const race = races[raceIndex];
-  const characterClass = classes[classIndex];
+  const race = races.find(option => option.name === 'Tiefling')!;
+  const characterClass = classes[0];
   const experience = experienceLevel();
   const score = (key: Ability) => Math.min(20, abilities[key].base + (race.bonuses[key] ?? 0) + (characterClass.bonuses[key] ?? 0));
 
@@ -104,9 +102,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
           <div className="ribbon__cells">
             <div className="ribbon__side">
               <div className="stepper">
-                <button type="button" aria-label="Previous class" onClick={() => setClass((classIndex + classes.length - 1) % classes.length)}>‹</button>
-                <strong>{characterClass.name} · Lv {experience.level}</strong>
-                <button type="button" aria-label="Next class" onClick={() => setClass((classIndex + 1) % classes.length)}>›</button>
+                <strong>Tinkerer · Lv {experience.level}</strong>
               </div>
               <small>Class &amp; Level</small>
             </div>
@@ -116,9 +112,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
             </div>
             <div className="ribbon__side">
               <div className="stepper">
-                <button type="button" aria-label="Previous race" onClick={() => setRace((raceIndex + races.length - 1) % races.length)}>‹</button>
                 <strong>{race.name} · Male</strong>
-                <button type="button" aria-label="Next race" onClick={() => setRace((raceIndex + 1) % races.length)}>›</button>
               </div>
               <small>Race / Gender</small>
             </div>

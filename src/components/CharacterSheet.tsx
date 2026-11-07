@@ -292,15 +292,13 @@ export function CharacterSheet({ active }: { active: boolean }) {
               <small>Attack</small><strong>{spellAttack}</strong>
             </div>
           {[
-            { k: 'PP', v: `L${experience.level}`, t: 'Character level' },
-            { k: 'GP', v: career.quests.length, t: 'Quests in the log' },
-            { k: 'EP', v: career.skills.length, t: 'Skills in the spellbook' },
-            { k: 'SP', v: career.languages.length, t: 'Languages spoken' },
+            { k: 'Bronze', color: '#b77943' },
+            { k: 'Silver', color: '#c5cbd0' },
+            { k: 'Gold', color: '#d9b64f' },
           ].map((c) => (
-            <div key={c.k} className="coin" title={c.t}>
-              <svg viewBox="0 0 64 72" aria-hidden="true"><path d="M10 10L32 4L54 10L56 40C54 55 32 67 32 67C32 67 10 55 8 40Z" fill="#f2e1bc" stroke="#2f2113" strokeWidth="2.2" /></svg>
+            <div key={c.k} className="coin currency-coin" title={`${c.k} coins`} aria-label={`${c.k} coins`}>
+              <svg viewBox="0 0 64 72" aria-hidden="true"><circle cx="32" cy="34" r="27" fill={c.color} stroke="#503c26" strokeWidth="2"/><circle cx="32" cy="34" r="22" fill="none" stroke="#503c26" strokeWidth="1" strokeDasharray="2 3"/><path d="M32 19L37 29L48 31L40 39L42 50L32 45L22 50L24 39L16 31L27 29Z" fill="none" stroke="#503c26" strokeWidth="1.4"/></svg>
               <small>{c.k}</small>
-              <strong>{c.v}</strong>
             </div>
           ))}
           <button type="button" className="coin" onClick={() => roll()} disabled={rolling} title="Roll a d20">

@@ -32,6 +32,9 @@ export const career = {
     { name: 'Latvian', level: 'B2' },
   ],
   skills: [
+    { name: 'Problem solving & troubleshooting', evidence: 'Swedbank hardware, software and network troubleshooting; the LMT recommendation highlights independent solutions and handling unfamiliar situations', tier: 'In practice', rank: 3, glyph: '◇' },
+    { name: 'Teamwork & communication', evidence: 'Technical guidance for colleagues at Swedbank, team investigation of issues, and customer service at Gongu', tier: 'In practice', rank: 3, glyph: '☷' },
+    { name: 'Time planning & reliability', evidence: 'Time planning listed in the CV; profile describes reliability and punctuality, supported by the LMT recommendation', tier: 'In practice', rank: 3, glyph: '◷' },
     { name: 'Helpdesk & technical support', evidence: 'Swedbank · hardware, software and network troubleshooting, remote user support and ticketing systems', tier: 'In practice', rank: 3, glyph: '✧' },
     { name: 'Data entry & management', evidence: 'LMT · accurate data entry and verification, praised for diligence with data', tier: 'In practice', rank: 3, glyph: '▤' },
     { name: 'Laravel', evidence: 'AVBALTIC · website development, testing, implementation and documentation', tier: 'Project experience', rank: 2, glyph: 'L' },

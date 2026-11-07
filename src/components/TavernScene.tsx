@@ -343,6 +343,7 @@ function SheetOcclusionMask({
 
 function DraggableCoin({
   index,
+  color = '#b48a37',
   initialPosition,
   initialRotationY,
   resetToken,
@@ -351,6 +352,7 @@ function DraggableCoin({
   onHoverChange,
 }: {
   index: number;
+  color?: string;
   initialPosition: [number, number, number];
   initialRotationY: number;
   resetToken: number;
@@ -458,7 +460,7 @@ function DraggableCoin({
     >
       <mesh castShadow receiveShadow>
         <cylinderGeometry args={[0.31, 0.31, 0.065, 36]} />
-        <meshStandardMaterial color={hovered || isDragging ? '#cfa144' : '#b48a37'} metalness={0.82} roughness={0.32} />
+        <meshStandardMaterial color={hovered || isDragging ? '#cfa144' : color} metalness={0.82} roughness={0.32} />
       </mesh>
       <mesh position={[0, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <torusGeometry args={[0.25, 0.018, 8, 32]} />
@@ -765,7 +767,7 @@ function SurfaceInk({ strokes, projectRef, sceneGroupRef }: { strokes: InkPoint[
   return <>{strokes.map((points,i) => points.length > 1 && <Line key={i} points={points} color="#24160d" lineWidth={2} depthWrite={false} polygonOffset polygonOffsetFactor={-2}/>)}</>;
 }
 
-export function TavernScene({ children, rolling, result, onRoll, active }: { children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
+export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, active }: { spawnedCoins: string[]; children: ReactNode; rolling: boolean; result: number | null; onRoll: () => void; active: boolean }) {
   const [readMode, setReadMode] = useState(false); const [reset, setReset] = useState(0); const [ready, setReady] = useState(false);
   const [sips, setSips] = useState(0);
   const [drinkToken, setDrinkToken] = useState(0);
@@ -798,7 +800,7 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
-          <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/></BeerContext.Provider>
+          <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>{spawnedCoins.map((color,i) => <DraggableCoin key={`spawn-${i}`} index={20+i} color={color} initialPosition={[4.4 + (i % 5)*.38,.05, .4 + (Math.floor(i/5)%6)*.4]} initialRotationY={i} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>)}</BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>

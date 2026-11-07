@@ -450,9 +450,6 @@ function NumberedDie({
   position,
   sides,
   color,
-  rolling,
-  result,
-  onRoll,
   resetToken,
   footprintsRef,
   onDragChange,
@@ -462,14 +459,26 @@ function NumberedDie({
   position: [number, number, number];
   sides: 8 | 12 | 20;
   color: string;
-  rolling: boolean;
-  result: number | null;
-  onRoll: () => void;
   resetToken: number;
   footprintsRef: React.MutableRefObject<PropFootprint[]>;
   onDragChange: (dragging: boolean) => void;
   onHoverChange: (hovered: boolean) => void;
 }) {
+  const [rolling, setRolling] = useState(false);
+  const [result, setResult] = useState<number | null>(null);
+  const rollTimer = useRef<number>();
+  const busy = useRef(false);
+  useEffect(() => () => window.clearTimeout(rollTimer.current), []);
+  const onRoll = () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRolling(true);
+    rollTimer.current = window.setTimeout(() => {
+      setResult(Math.floor(Math.random() * sides) + 1);
+      setRolling(false);
+      busy.current = false;
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650);
+  };
   const group = useRef<THREE.Group>(null);
   const spin = useRef(0);
   const target = useRef(new THREE.Vector3(...position));
@@ -667,10 +676,10 @@ export function TavernScene({ children, rolling, result, onRoll, active }: { chi
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
           <TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
           <Mug/><CoinsAndQuill resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
-          <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" rolling={rolling} result={result} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
-          <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" rolling={false} result={null} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
-          <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" rolling={rolling} result={result} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
-          <NumberedDie footprintIndex={10} position={[-6.3, .38, 3.2]} sides={8} color="#334052" rolling={false} result={null} onRoll={onRoll} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={9} position={[-5.2, .5, 2.8]} sides={20} color="#876025" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
+          <NumberedDie footprintIndex={10} position={[-6.4, .38, 4.3]} sides={8} color="#334052" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
           {!readMode && <Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
             <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => e.stopPropagation()}>{children}</div>

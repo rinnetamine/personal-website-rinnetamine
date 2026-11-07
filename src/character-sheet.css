@@ -195,3 +195,5 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 @media (max-width: 1200px) { .brand, .app--tavern .brand { display: none; } }
 @media (max-width: 760px) { .tavern-scene-label { top: 12px; left: 18px; } .tavern-scene-label small { font-size: 11px; } .nav__tab, .app--tavern .nav__tab { font-size: 9px; letter-spacing: .05em; padding: 10px 9px; } .topbar { padding: 12px 8px 8px; min-height: 65px; } }
 @media (prefers-reduced-motion: reduce) { .avatar-ink { animation: none; } .app::before, .scene-layer, .nav ul, .nav__tab, .roll-notice { transition: none; } }
+/* Let the modeled parchment provide the physical edges and paper color. */
+.physical-sheet .sheet-a4 { background: transparent; border-radius: 0; }

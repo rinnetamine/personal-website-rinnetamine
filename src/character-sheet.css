@@ -240,3 +240,5 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 .pennant::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2 2H98V97L50 83L2 97Z' fill='%23eddaad' stroke='%232f2113' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 button.crown__banner:hover:not(:disabled) { background: none; filter: brightness(1.06); }
 .pennant { position: absolute; }
+.sheet-foot { grid-template-columns: minmax(0, 1fr) auto; }
+.sheet-foot p { font-size: 9.5px; line-height: 1.4; }

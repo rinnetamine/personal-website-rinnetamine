@@ -18,9 +18,9 @@ export const career = {
     { start: '2026-08-01', end: null },
   ],
   about:
-    'Curious about how digital tools and systems work. Reliable, punctual and a quick learner, building real hands-on experience in IT support and web development.',
+    'I’m interested in technology and enjoy learning how different solutions and digital tools work. I’m reliable, punctual, and quick to learn, and I’m looking for an opportunity to build my skills and gain hands-on experience.',
   lore: 'A curious maker from Latvia, learning the craft of computer science and helping people navigate technology. From C# applications and Laravel websites to optical-network data and end-user support, every quest brings a new system to understand.',
-  downtime: 'Away from the keyboard: D&D and board games, videography, perfume collecting, unusual gadgets and handheld consoles.',
+  downtime: 'Outside work, I enjoy videography, board games and D&D, collecting perfumes, and exploring unusual tech gadgets and handheld consoles.',
   recommendation: {
     quote: 'Responsible, precise and reliable. Particularly diligent with data, and able to handle most tasks independently after a short time.',
     author: 'Valdemārs Grimms',

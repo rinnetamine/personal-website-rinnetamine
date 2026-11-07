@@ -249,3 +249,17 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .crest small { top: 81%; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: 80%; text-align: center; line-height: 1; }
 .crest--prof strong { top: 24%; }
 .ability .crest:has(small):nth-child(2) strong { font-size: 14px; }
+
+/* Align the text to the centers of the three drawn ribbon panels. */
+.ribbon__cells { display: block; height: 78px; padding: 0; }
+.ribbon__side, .ribbon__name { position: absolute; transform: translate(-50%, -50%); justify-content: center; }
+.ribbon__side { top: 49%; width: 27%; }
+.ribbon__side:first-child { left: 18.46%; }
+.ribbon__side:last-child { left: 81.54%; }
+.ribbon__name { top: 34%; left: 50%; width: 37%; }
+.ribbon__name h1 { font-size: 20px; white-space: nowrap; letter-spacing: .015em; }
+.ribbon__name small { font-size: 7.5px; margin-top: 2px; }
+.ribbon__side small { font-size: 7px; margin-top: 2px; }
+.stepper { justify-content: center; width: 100%; }
+.sheet-a4::before, .sheet-a4::after { content: none; border: 0; outline: 0; }
+.sheet-a4 { border: 0; outline: 0; }

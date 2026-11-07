@@ -327,7 +327,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
           <a href={`mailto:${career.email}`}><span>@</span>Email</a>
         </div>
       </footer>
-      <p className="sheet-note">{career.location} · Career facts from my CV · Race, class and stats are playful homebrew, not ratings</p>
+      
     </article>
   );
 

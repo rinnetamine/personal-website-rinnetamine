@@ -52,7 +52,7 @@ function Candle({ position, scale = 1 }: { position: [number, number, number]; s
     <mesh position={[0, 1.44, 0]}><cylinderGeometry args={[.018, .02, .14, 8]}/><meshStandardMaterial color="#21150a"/></mesh>
     <mesh visible={lit} ref={flame} position={[0, 1.64, 0]} scale={[.095, .24, .095]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#fff0ae" toneMapped={false}/></mesh>
     <mesh visible={lit} position={[0, 1.59, 0]} scale={[.13, .26, .13]}><sphereGeometry args={[1, 16, 16]}/><meshBasicMaterial color="#ffb12a" transparent opacity={.25} depthWrite={false} toneMapped={false}/></mesh>
-    <pointLight ref={light} position={[0, 1.8, 0]} color="#ffbf68" intensity={lit ? 24 : 0} distance={14} decay={2} castShadow shadow-mapSize={[512, 512]} shadow-bias={-.002}/>
+    <pointLight ref={light} position={[0, 1.8, 0]} color="#ffbf68" intensity={lit ? 24 : 0} distance={14} decay={2}/>
   </group>;
 }
 
@@ -796,7 +796,7 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A character, between quests.</small></div>
-    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.5]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 15.2, 5.2], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
+    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 15.2, 5.2], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
       <color attach="background" args={['#100c09']}/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>

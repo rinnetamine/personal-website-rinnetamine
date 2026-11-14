@@ -61,7 +61,7 @@ export const career = {
 };
 
 /** Only the standout projects and events stay in the Quest Log; jobs and internships belong on the Experience page. */
-export const questLog = career.quests.filter((q) => ['OCTA Coach', 'My VSAA', 'Timerr', 'A new chapter of learning'].includes(q.title));
+export const questLog = career.quests.filter((q) => ['OCTA Coach', 'My VSAA', 'Timerr'].includes(q.title));
 
 /** CV skills mapped onto D&D skill lines. A tag means "proficient", with the real-world evidence. */
 export const dndSkills: Record<Ability, { name: string; tag?: string }[]> = {

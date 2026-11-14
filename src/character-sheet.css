@@ -130,7 +130,7 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .pennant strong { display: block; font-size: 10px; margin-bottom: 2px; }
 .spell, .quest { border-bottom: 1px solid #6e523030; }
 .spell summary, .quest summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
-.spell summary { display: grid; grid-template-columns: 20px minmax(0, 1fr) 54px; padding: 4px 0; }
+.spell summary { display: grid; grid-template-columns: 20px minmax(0, 1fr); padding: 4px 0; }
 .spell summary::-webkit-details-marker, .quest summary::-webkit-details-marker { display: none; }
 .spell__glyph { flex: 0 0 20px; text-align: center; font-weight: 700; font-size: 11px; color: #4f593d; }
 .spell__name { min-width: 0; font-size: 10.5px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -43,9 +43,11 @@ export const career = {
     { name: 'Network data & schematics', evidence: 'LMT · optical-network digital twin built from document schematics and tables', tier: 'Project experience', rank: 2, glyph: '⌘' },
     { name: 'Modern AI tools', evidence: 'Listed CV skill; used in the Open Data & AI hackathon project', tier: 'Project experience', rank: 2, glyph: 'AI' },
     { name: 'Technical documentation', evidence: 'Documented projects at OFFSEQ, AVBALTIC and Timerr; technical documentation analysis', tier: 'Project experience', rank: 2, glyph: '¶' },
+    { name: 'Agile & team leadership', evidence: 'OCTA Tech Challenge · team captain, Kanban workflow, task prioritisation, coordinating people and AI agents', tier: 'Project experience', rank: 2, glyph: '⚑' },
     { name: 'Active Directory', evidence: 'Listed in CV skills; no proficiency rating supplied', tier: 'Listed skill', rank: 1, glyph: '✦' },
   ],
   quests: [
+    { title: 'OCTA Coach', organization: 'OCTA Tech Challenge · Balcia Insurance SE & LTAB', period: 'Latest hackathon', award: true, detail: 'Team captain. We pitched OCTA Coach, a platform linking insurers and customers with a driver-scoring algorithm for more personalised motor insurance pricing. I coordinated the team and built an Agile Kanban workflow that combined people and AI agents, prioritising tasks and merging work from different areas into one product, while still helping with development.', link: 'https://lnkd.in/dv33vvyx' },
     { title: 'The end-user guardian', organization: 'Swedbank · IT Support Trainee', period: 'Aug 2026 — present', active: true, detail: 'Helping internal employees troubleshoot hardware, software and network issues by phone through ticketing systems. Primary contact for end-users: logging, categorising and investigating inquiries with the team.' },
     { title: 'A new chapter of learning', organization: 'TSI · BSc Computer Science', period: 'Sep 2026 — present', active: true, detail: 'Bachelor’s studies (EQF 6) at the Transport and Telecommunication Institute, following the Programming Technician qualification at RVT.' },
     { title: 'My VSAA', organization: 'BornDigital · VARAM & LATA hackathon', period: 'Oct 2026', award: true, detail: 'Award-winning prototype of a latvija.lv add-on that combines VSAA services on one page, built for the Open Data and AI hackathon.', link: 'https://github.com/rinnetamine/varam-and-lata-hackathon' },
@@ -59,7 +61,7 @@ export const career = {
 };
 
 /** Only the standout projects and events stay in the Quest Log; jobs and internships belong on the Experience page. */
-export const questLog = career.quests.filter((q) => ['My VSAA', 'Timerr', 'A new chapter of learning'].includes(q.title));
+export const questLog = career.quests.filter((q) => ['OCTA Coach', 'My VSAA', 'Timerr', 'A new chapter of learning'].includes(q.title));
 
 /** CV skills mapped onto D&D skill lines. A tag means "proficient", with the real-world evidence. */
 export const dndSkills: Record<Ability, { name: string; tag?: string }[]> = {

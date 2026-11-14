@@ -6,6 +6,7 @@ import {
   dndSkills,
   experienceLevel,
   modifier,
+  questLog,
   races,
   signed,
   type Ability,
@@ -278,7 +279,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
                 <summary>
                   <span className="spell__glyph">{skill.glyph}</span>
                   <span className="spell__name">{skill.name}</span>
-                  <span className="ink" aria-hidden="true"><i style={{ width: `${(skill.rank / 3) * 100}%` }} /></span>
+                  <span className="ink" role="img" aria-label={`${skill.tier}: ${skill.rank} of 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= skill.rank ? 'is-on' : undefined} />)}</span>
                 </summary>
                 <p>{spellDescriptions[skill.name] ?? skill.evidence}</p>
               </details>
@@ -312,8 +313,8 @@ export function CharacterSheet({ active }: { active: boolean }) {
         <div className="tapestry">
           <div className="tapestry__rod" aria-hidden="true" />
           <div className="tapestry__body">
-            <h2>Quest Log <small className="h2-sub">career, projects, studies</small></h2>
-                        {career.quests.map((quest) => (
+            <h2>Quest Log <small className="h2-sub">projects &amp; milestones</small></h2>
+                        {questLog.map((quest) => (
               <details key={quest.title} className={`quest${quest.active ? ' quest--active' : ''}`}>
                 <summary>
                   <span className="quest__mark" aria-hidden="true">{quest.active ? '◇' : 'award' in quest && quest.award ? '✦' : '✓'}</span>

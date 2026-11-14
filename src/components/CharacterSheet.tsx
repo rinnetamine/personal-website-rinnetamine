@@ -273,13 +273,12 @@ export function CharacterSheet({ active }: { active: boolean }) {
           <div className="tapestry__rod" aria-hidden="true" />
           <div className="tapestry__body">
 
-            <h2>Skills &amp; Spellbook <small className="h2-sub">ink grows with evidence</small></h2>
+            <h2>Skills &amp; Spellbook <small className="h2-sub">from my CV</small></h2>
             {career.skills.map((skill) => (
               <details key={skill.name} className="spell">
                 <summary>
                   <span className="spell__glyph">{skill.glyph}</span>
                   <span className="spell__name">{skill.name}</span>
-                  <span className="ink" role="img" aria-label={`${skill.tier}: ${skill.rank} of 3`}>{[1, 2, 3].map((n) => <i key={n} className={n <= skill.rank ? 'is-on' : undefined} />)}</span>
                 </summary>
                 <p>{spellDescriptions[skill.name] ?? skill.evidence}</p>
               </details>

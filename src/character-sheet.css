@@ -116,58 +116,7 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .skills li span { overflow: hidden; text-overflow: ellipsis; }
 .skills li em { font-size: 9px; color: #6e5130; }
 
-/* ----- lower: spellbook, coins, quest log ----- */
-.sheet-lower { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 50px 1fr; gap: 8px; min-height: 0; }
-.tapestry { display: flex; flex-direction: column; min-height: 0; }
-.tapestry__rod { height: 9px; margin: 0 -4px; border: 1.5px solid var(--ink); border-radius: 999px; background: repeating-linear-gradient(90deg, #2f2113 0 5px, #dfc492 5px 10px, #2f2113 10px 12px, transparent 12px 18px), linear-gradient(#52391f, #2b1c0e); z-index: 1; }
-.tapestry__body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 6px 10px 6px; border-inline: 2px solid var(--ink); background: linear-gradient(#f2e0b9, #e8d0a1); box-shadow: inset 0 4px 10px #52391e22; scrollbar-width: thin; scrollbar-color: #8b6e3a88 transparent; overscroll-behavior: contain; }
-.tapestry__fringe { height: 11px; border-block: 2px solid var(--ink); background: repeating-linear-gradient(90deg, #dec390 0 8px, #2f2113 8px 10px, transparent 10px 13px, #2f2113 13px 15px); }
-.tapestry h2 { margin: 0 0 3px; padding-bottom: 3px; border-bottom: 1px solid #6e523055; font-size: 14px; font-variant: small-caps; letter-spacing: .05em; }
-.h2-sub { margin-left: 6px; font: italic 8.5px Georgia, serif; letter-spacing: 0; text-transform: none; font-variant: normal; color: var(--ink-soft); }
-.tapestry__sub { margin: 1px 0 4px; font-size: 8.5px; font-style: italic; color: var(--ink-soft); border-bottom: 1px solid #6e523055; padding-bottom: 3px; }
-.pennant { float: right; width: 58px; margin: -2px -2px 4px 6px; padding: 4px 2px 9px; text-align: center; border: 1.6px solid var(--ink); background: linear-gradient(#fbefd2, #dfc492); clip-path: polygon(0 0, 100% 0, 100% 100%, 75% 86%, 50% 100%, 25% 86%, 0 100%); }
-.pennant small { display: block; font-size: 7px; color: var(--ink-soft); }
-.pennant strong { display: block; font-size: 10px; margin-bottom: 2px; }
-.spell, .quest { border-bottom: 1px solid #6e523030; }
-.spell summary, .quest summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; }
-.spell summary { display: grid; grid-template-columns: 20px minmax(0, 1fr); padding: 4px 0; }
-.spell summary::-webkit-details-marker, .quest summary::-webkit-details-marker { display: none; }
-.spell__glyph { flex: 0 0 20px; text-align: center; font-weight: 700; font-size: 11px; color: #4f593d; }
-.spell__name { min-width: 0; font-size: 10.5px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ink { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; height: 7px; }
-.ink i { border: 1px solid #755936; border-radius: 2px; background: #cbb382; }
-.ink i.is-on { background: repeating-linear-gradient(100deg, #4b3d27 0 2px, #735f3c 2px 4px); }
-.spell > p strong { font-weight: 700; }
-.spell > p, .quest > p { margin: 2px 0 5px 26px; font: 9.5px/1.45 system-ui, sans-serif; color: #4e3922; }
-.quest summary { padding: 2px 0; align-items: flex-start; }
-.quest__mark { flex: 0 0 14px; font-size: 12px; line-height: 1.2; color: #6b683e; text-align: center; }
-.quest--active .quest__mark { color: #a16e20; }
-.quest__text { display: block; min-width: 0; }
-.quest__text strong { display: block; font-size: 10px; line-height: 1.15; }
-.quest__text em { display: block; font-size: 8px; line-height: 1.2; color: #694e2e; }
-.quest > p a { display: block; margin-top: 3px; color: #7b431e; font-weight: 600; }
-.coins { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 8px 0 2px; }
-.coin { position: relative; width: 46px; height: 52px; border: 0; background: none; padding: 0; display: grid; place-items: center; align-content: center; filter: drop-shadow(0 2px 3px #2a190a30); }
-button.coin { cursor: pointer; transition: transform .15s; }
-button.coin:hover:not(:disabled) { transform: scale(1.08); }
-.coin svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.coin small { position: relative; font-size: 8px; font-weight: 700; color: var(--ink-soft); margin-top: -4px; }
-.coin strong { position: relative; font-size: 13px; line-height: 1.1; }
 
-/* ----- footer ----- */
-.sheet-foot { position: relative; z-index: 1; display: grid; grid-template-columns: 1.15fr 1fr auto; gap: 14px; overflow: hidden; align-items: center; border-top: 1px solid #80623f80; padding-top: 6px; }
-.sheet-foot h2 { margin: 0 0 2px; font-size: 13px; font-variant: small-caps; letter-spacing: .04em; }
-.sheet-foot p { margin: 0 0 2px; font-size: 9.5px; line-height: 1.4; }
-.sheet-foot .muted { font-style: italic; color: #6e5232; font-size: 9px; }
-.sheet-foot blockquote { margin: 0; padding-left: 10px; border-left: 2px solid var(--gold); }
-.sheet-foot blockquote p { font-style: italic; font-size: 9.5px; }
-.sheet-foot cite { display: block; font-size: 8.5px; color: var(--ink-soft); }
-.seals { display: flex; gap: 8px; }
-.seals a { display: flex; flex-direction: column; align-items: center; gap: 3px; text-decoration: none; color: #5c3e22; font-size: 8.5px; font-weight: 700; }
-.seals span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 45% 49% 43% 47%; background: radial-gradient(circle at 35% 25%, #bd4c39, #8b2c23 60%, #571a18); box-shadow: 2px 3px 3px #50351e77, inset 1px 1px 2px #f29a6d88, inset -2px -2px 3px #3b110e; border: 3px double #74251f; color: #e6a58a; text-shadow: 1px 1px #4d1d17; font: bold 16px Georgia, serif; transform: rotate(-8deg); transition: transform .2s; }
-.seals a:nth-child(2) span { transform: rotate(7deg); }
-.seals a:hover span { transform: rotate(0) translateY(-2px); }
-.sheet-note { position: relative; z-index: 1; margin: 0; text-align: center; font: 7.5px/14px system-ui, sans-serif; letter-spacing: .08em; color: #7d623d; }
 
 /* ===================================================================
    3D TAVERN PROJECTION + READING OVERLAY
@@ -208,7 +157,7 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 .quill-tools button { padding: 10px; background: #302319; color: #f5dfb3; border: 1px solid #b49459; border-radius: 5px; cursor: pointer; }
 
 /* Keep all ink inside the printed banners and panels. */
-.sheet-a4 { grid-template-rows: 84px 440px minmax(0, 1fr) 112px; }
+.sheet-a4 { grid-template-rows: 84px 432px minmax(0, 1fr); }
 .crest strong { position: absolute; top: 23px; left: 13px; right: 13px; margin: 0; text-align: center; font-size: 20px; }
 .crest em { top: 43px; line-height: 10px; }
 .crest small { bottom: 5px; left: 10px; right: 10px; font-size: 6.5px; line-height: 9px; white-space: nowrap; }
@@ -217,31 +166,12 @@ button.coin:hover:not(:disabled) { transform: scale(1.08); }
 .flag ul { position: absolute; top: 17px; left: 19px; right: 19px; margin: 0; font-size: 8px; line-height: 11px; }
 .flag li { white-space: nowrap; }
 .flag small { bottom: 3px; }
-.tapestry h2 { display: flex; flex-direction: column; gap: 2px; line-height: 1.2; min-height: 32px; }
-.h2-sub { display: block; margin-left: 0; line-height: 1.25; }
-.pennant { float: none; position: absolute; right: 8px; top: 8px; margin: 0; }
-.tapestry__body:has(.pennant) > h2 { padding-right: 64px; }
-.tapestry__body:has(.pennant) > .spell:first-of-type { margin-top: 26px; }
-.spell summary, .quest summary { min-width: 0; }
-.spell__name, .quest__text { overflow-wrap: anywhere; }
-.sheet-foot { align-items: start; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 10px; padding-top: 8px; }
-.sheet-foot p { font-size: 8.5px; line-height: 1.35; }
-.sheet-foot .muted, .sheet-foot blockquote p { font-size: 8px; }
-.sheet-foot cite { font-size: 7px; line-height: 1.25; }
-.seals { align-self: center; gap: 6px; }
-.seals a { font-size: 7.5px; }
-.seals span { width: 32px; height: 32px; }
 .tavern-scene-controls p { display: none; }
 
-/* Draw the complete pennant edge instead of clipping its bottom border. */
-.crown__banner,
-.pennant { position: relative; isolation: isolate; border: 0; clip-path: none; background: none; padding-bottom: 15px; }
-.crown__banner::before,
-.pennant::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2 2H98V97L50 83L2 97Z' fill='%23eddaad' stroke='%232f2113' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+/* Draw the complete banner edge instead of clipping its bottom border. */
+.crown__banner { position: relative; isolation: isolate; border: 0; clip-path: none; background: none; padding-bottom: 15px; }
+.crown__banner::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M2 2H98V97L50 83L2 97Z' fill='%23eddaad' stroke='%232f2113' stroke-width='1.6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
 button.crown__banner:hover:not(:disabled) { background: none; filter: brightness(1.06); }
-.pennant { position: absolute; }
-.sheet-foot { grid-template-columns: minmax(0, 1fr) auto; }
-.sheet-foot p { font-size: 9.5px; line-height: 1.4; }
 
 /* Center shield values independently of the grid and browser button metrics. */
 .crest strong { top: 24%; left: 50%; right: auto; transform: translateX(-50%); width: 76%; height: 30%; display: flex; justify-content: center; align-items: center; padding: 0; margin: 0; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -263,21 +193,115 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .stepper { justify-content: center; width: 100%; }
 .sheet-a4::before, .sheet-a4::after { content: none; border: 0; outline: 0; }
 .sheet-a4 { border: 0; outline: 0; }
-/* Keep the spell-save pennant in the central stat rack, clear of the skill list. */
-.coins .pennant { position: relative; top: auto; right: auto; width: 48px; flex: 0 0 auto; margin: 0 0 5px; }
-.tapestry__body > .spell:first-of-type { margin-top: 0; }
 .skills li[title] { cursor: help; }
 
-/* Keep the stat rack from expanding its grid row into the About footer. */
-.sheet-lower { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-.coins { min-height: 0; padding: 3px 0; gap: 3px; }
-.coins .coin { width: 36px; height: 40px; flex: 0 1 40px; min-height: 30px; }
-.coins .pennant { width: 44px; margin-bottom: 0; padding: 3px 2px 10px; }
-.coins .pennant small { font-size: 6px; }
-.coins .pennant strong { font-size: 9px; margin-bottom: 1px; }
-.sheet-foot { min-height: 0; }
-.currency-coin small { position: absolute; top: 100%; margin: -2px 0 0; font-size: 7px; line-height: 1; }
 .physical-sheet-scroll { position: relative; }
 .sheet-ink-overlay { position: absolute; inset: 0; width: 700px; height: 990px; z-index: 20; pointer-events: none; }
 .skills li.is-prof span { font-weight: 700; }
 .skills li:not(.is-prof) i { background: transparent; }
+
+/* ===================================================================
+   LOWER SHEET: 5e-style framed boxes (personality, spellcasting,
+   features, equipment). Labels sit on a tab on each box's bottom edge.
+   =================================================================== */
+.ink-icon { display: block; width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; color: #3b2a17; }
+.vitals__icon .ink-icon { width: 14px; height: 14px; }
+.vitals__icon--heart .ink-icon { color: #8c2d25; }
+.sheet-lower { position: relative; z-index: 1; display: grid; grid-template-columns: 172px minmax(0, 1fr) 196px; gap: 12px; min-height: 0; padding-top: 4px; }
+.sheet-col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.frame { position: relative; border: 1.6px solid var(--ink); border-radius: 9px; padding: 3px; background: #f3e3bd66; box-shadow: 0 2px 3px #3c281318; }
+.frame::before { content: ''; position: absolute; inset: 3px; border: 1px solid var(--gold); border-radius: 6px; pointer-events: none; }
+.frame::after { content: ''; position: absolute; inset: -4px; pointer-events: none;
+  background:
+    radial-gradient(circle, var(--ink) 2px, transparent 2.4px) 0 0 / 9px 9px no-repeat,
+    radial-gradient(circle, var(--ink) 2px, transparent 2.4px) 100% 0 / 9px 9px no-repeat,
+    radial-gradient(circle, var(--ink) 2px, transparent 2.4px) 0 100% / 9px 9px no-repeat,
+    radial-gradient(circle, var(--ink) 2px, transparent 2.4px) 100% 100% / 9px 9px no-repeat; }
+.frame__body { position: relative; padding: 6px 8px 12px; }
+.frame__label { position: absolute; z-index: 2; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 2px 9px 1px; white-space: nowrap; border: 1.4px solid var(--ink); border-radius: 3px; background: linear-gradient(#f6e8c6, #e2c896); font-size: 8px; font-weight: 700; font-variant: small-caps; letter-spacing: .08em; line-height: 1.2; }
+
+/* Personality, Ideal, Bond, Flaw */
+.frame--note { flex: 1; display: flex; }
+.frame--note .frame__body { display: flex; align-items: center; padding: 5px 9px 10px; }
+.frame--note p { margin: 0; font-size: 11.5px; line-height: 1.4; font-style: italic; }
+
+/* Spellcasting */
+.frame--spells { display: flex; flex-direction: column; min-height: 0; }
+.frame--spells .frame__body { flex: 1; min-height: 0; padding: 6px 10px 14px; display: flex; flex-direction: column; justify-content: space-between; overflow: auto; scrollbar-width: none; }
+.spellcast { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 4px; margin-bottom: 6px; }
+.spellcast div { display: flex; flex-direction: column; align-items: center; padding: 3px 2px 2px; border: 1.2px solid var(--ink); border-radius: 4px 4px 9px 9px; background: #fbf0d4aa; }
+.spellcast strong { font-size: 12px; line-height: 1.2; }
+.spellcast small { font-size: 6.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-soft); }
+.spell-level { margin-top: 4px; }
+.spell-level h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 1px; padding-bottom: 2px; border-bottom: 1.2px solid var(--ink); font-size: 10px; font-variant: small-caps; letter-spacing: .06em; }
+.spell-level__n { position: relative; display: grid; place-items: center; width: 16px; height: 16px; font-size: 8.5px; font-variant: normal; }
+.spell-level__n::before { content: ''; position: absolute; inset: 2px; border: 1.3px solid var(--ink); background: #fbf0d4; transform: rotate(45deg); z-index: -1; }
+.spell-level h3 { position: relative; z-index: 0; }
+.slots { display: flex; gap: 3px; margin-left: auto; }
+.slots i { width: 7px; height: 7px; border: 1.2px solid var(--ink); border-radius: 50%; }
+.spell, .feat { border-bottom: 1px solid #6e523030; }
+.spell button, .feat button { width: 100%; display: flex; align-items: center; gap: 7px; border: 0; background: none; padding: 7px 0; text-align: left; cursor: pointer; }
+.spell button:hover .spell__name, .feat button:hover strong { text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 2px; }
+.spell__name { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.spell button em { margin-left: auto; font-size: 9px; color: var(--ink-soft); white-space: nowrap; }
+.spell-hint { margin: 2px 0 0; font-size: 8.5px; font-style: italic; color: var(--ink-soft); text-align: center; }
+.spell p, .feat p { margin: 0 0 5px 23px; font-size: 9.5px; line-height: 1.42; color: #4e3922; }
+
+/* Features & Traits */
+.frame--feats { flex: 1; min-height: 0; }
+.frame--feats { display: flex; flex-direction: column; }
+.frame--feats .frame__body { flex: 1; min-height: 0; padding: 4px 8px 12px; display: flex; flex-direction: column; justify-content: space-between; overflow: auto; scrollbar-width: none; }
+.feat button { align-items: flex-start; padding: 3px 0; }
+.feat button > span { display: block; min-width: 0; }
+.feat strong { display: block; font-size: 10.5px; line-height: 1.2; }
+.feat em { display: block; font-size: 8px; line-height: 1.2; color: #694e2e; }
+.feat:last-child { border-bottom: 0; }
+
+/* Equipment */
+.gear { list-style: none; margin: 0 0 5px; padding: 0; }
+.gear li { display: flex; align-items: center; gap: 7px; padding: 1px 0; font-size: 10px; cursor: help; }
+.purse { display: flex; justify-content: space-between; align-items: center; padding-top: 4px; border-top: 1px solid #6e523040; }
+.coin { position: relative; width: 30px; height: 30px; border: 0; background: none; padding: 0; display: grid; place-items: center; cursor: pointer; transition: transform .15s; filter: drop-shadow(0 2px 2px #2a190a30); }
+.coin:hover:not(:disabled) { transform: scale(1.08); }
+.coin svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.coin small { position: relative; font-size: 8px; font-weight: 700; color: #3a2814; }
+.coin--die svg { inset: 1px; width: 28px; height: 28px; fill: #f2e1bc; stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.coin--die { margin-bottom: 8px; }
+.coin--die small { position: absolute; top: 100%; font-size: 8px; margin-top: -1px; }
+
+/* Contact seals */
+.seals { display: flex; justify-content: center; gap: 14px; }
+.seals a { display: block; text-decoration: none; }
+.seals span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 45% 49% 43% 47%; background: radial-gradient(circle at 35% 25%, #bd4c39, #8b2c23 60%, #571a18); box-shadow: 2px 3px 3px #50351e77, inset 1px 1px 2px #f29a6d88, inset -2px -2px 3px #3b110e; border: 3px double #74251f; transform: rotate(-8deg); transition: transform .2s; }
+.seals span svg { width: 15px; height: 15px; fill: none; stroke: #f0b89c; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.seals a:nth-child(2) span { transform: rotate(7deg); }
+.seals a:hover span { transform: rotate(0) translateY(-2px); }
+
+/* Stat shields: wider so the full ability names fit on the banner. */
+.ability .crest { flex: 0 0 78px; width: 78px; height: 72px; }
+.crest small { top: 79.5%; width: 92%; font-size: 7px; letter-spacing: 0; overflow: visible; }
+.medallion-zone { height: 432px; }
+
+/* Top-right column beside the ability arc: saving throws and tools. */
+.hero-side { position: absolute; z-index: 1; top: 6px; bottom: 6px; right: 0; width: 98px; display: flex; flex-direction: column; gap: 16px; }
+.hero-side .frame { flex: 1; display: flex; flex-direction: column; }
+.hero-side .frame__body { flex: 1; padding: 6px 8px 12px; }
+.hero-side .saves, .hero-side .tools { height: 100%; display: flex; flex-direction: column; justify-content: space-around; }
+.saves, .tools { list-style: none; margin: 0; padding: 0; }
+.saves li { display: flex; align-items: center; gap: 5px; padding: 2px 0; font-size: 10px; border-bottom: 1px solid #6e523026; }
+.saves li:last-child, .tools li:last-child { border-bottom: 0; }
+.saves li i { width: 7px; height: 7px; border: 1.3px solid var(--ink); border-radius: 50%; flex: none; }
+.saves li.is-prof i { background: var(--ink); }
+.saves li.is-prof span, .saves li.is-prof strong { font-weight: 700; }
+.saves strong { margin-left: auto; font-weight: 400; font-variant-numeric: tabular-nums; }
+.tools li { padding: 2.5px 0; font-size: 10px; line-height: 1.2; border-bottom: 1px solid #6e523026; }
+
+
+
+/* Attribution for the CC-BY 3D models in the tavern. */
+.tavern-credits { position: absolute; left: 16px; bottom: 14px; z-index: 6; max-width: min(320px, calc(100% - 32px)); color: #c9b48a; font: 11px/1.4 Georgia, serif; }
+.tavern-credits summary { cursor: pointer; opacity: .6; list-style: none; }
+.tavern-credits summary::-webkit-details-marker { display: none; }
+.tavern-credits[open] summary, .tavern-credits summary:hover { opacity: 1; }
+.tavern-credits ul { margin: 6px 0 0; padding: 8px 10px 8px 22px; background: #1a120dcc; border: 1px solid #5a432c; border-radius: 4px; }
+.tavern-credits a { color: #e8cf95; }

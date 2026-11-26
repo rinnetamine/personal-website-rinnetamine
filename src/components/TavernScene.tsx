@@ -1,8 +1,9 @@
 import { createContext, useContext, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, events, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Html, Line, Lightformer, OrbitControls } from '@react-three/drei';
+import { Canvas, events, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { ContactShadows, Environment, Html, Line, Lightformer, OrbitControls, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as Controls } from 'three-stdlib';
+import { career } from '../data/characterSheet';
 
 function seeded(seed: number) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
 function surfaceTexture(kind: 'wood' | 'paper') {
@@ -56,6 +57,179 @@ function Candle({ position, scale = 1 }: { position: [number, number, number]; s
   </group>;
 }
 
+// A torn note with the about-me text, pinned to the table with a knife.
+function noteTexture() {
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 740;
+  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  const draw = () => {
+    const c = canvas.getContext('2d')!; const random = seeded(19);
+    c.clearRect(0, 0, 1024, 740);
+    c.beginPath(); c.moveTo(18, 30);
+    for (let x = 18; x <= 1006; x += 22) c.lineTo(x, 22 + random() * 18);
+    for (let y = 30; y <= 712; y += 22) c.lineTo(1000 + random() * 14, y);
+    for (let x = 1006; x >= 18; x -= 22) c.lineTo(x, 704 + random() * 22);
+    for (let y = 712; y >= 30; y -= 22) c.lineTo(14 + random() * 12, y);
+    c.closePath();
+    const g = c.createRadialGradient(512, 370, 120, 512, 370, 620); g.addColorStop(0, '#efdcb0'); g.addColorStop(1, '#c9a86d');
+    c.fillStyle = g; c.fill();
+    for (let i = 0; i < 9000; i++) { c.fillStyle = `rgba(${random() > .5 ? '255,244,210' : '110,74,34'},${random() * .12})`; c.fillRect(30 + random() * 960, 40 + random() * 650, random() * 4, random() * 2); }
+    c.fillStyle = '#2a1a0e'; c.beginPath(); c.ellipse(140, 92, 40, 7, -.3, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#2b1a0e'; c.textBaseline = 'alphabetic';
+    c.font = "500 104px Caveat, 'Bradley Hand', 'Segoe Print', cursive";
+    career.note.forEach((line, i) => { const fit = Math.min(1, 840 / c.measureText(line).width); c.save(); c.translate(95 + (i % 2) * 14, 235 + i * 128); c.rotate(-.02 + (i % 3) * .012); c.scale(fit, fit); c.fillText(line, 0, 0); c.restore(); });
+    texture.needsUpdate = true;
+  };
+  draw();
+  document.fonts?.load("500 104px Caveat").then(draw).catch(() => {});
+  return texture;
+}
+
+// Easter eggs for favourite games, hidden around the table as real 3D models (credits in the corner). No hints on purpose.
+function canvasTexture(width: number, height: number, draw: (c: CanvasRenderingContext2D, random: () => number) => void, seed: number) {
+  const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  draw(canvas.getContext('2d')!, seeded(seed));
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return tex;
+}
+
+/** Worn steel: brushed base, scratches, grime and rust specks. */
+function wornMetal(base: string, seed: number, rust = true) {
+  return canvasTexture(512, 512, (c, random) => {
+    c.fillStyle = base; c.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4000; i++) { c.fillStyle = `rgba(${random() > .5 ? '255,255,255' : '0,0,0'},${random() * .06})`; c.fillRect(random() * 512, random() * 512, 1 + random() * 30, 1); }
+    for (let i = 0; i < 90; i++) { const x = random() * 512, y = random() * 512, a = random() * Math.PI, l = 8 + random() * 40; c.strokeStyle = `rgba(${random() > .4 ? '230,230,230' : '20,20,20'},${.25 + random() * .35})`; c.lineWidth = .6 + random(); c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
+    for (let i = 0; i < 40; i++) { const x = random() * 512, y = random() * 512, r = 6 + random() * 40; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(25,20,15,.35)'); g.addColorStop(1, 'rgba(25,20,15,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+    if (rust) for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(${110 + random() * 40},${55 + random() * 25},25,${.2 + random() * .4})`; c.beginPath(); c.arc(random() * 512, random() * 512, .5 + random() * 2.5, 0, Math.PI * 2); c.fill(); }
+  }, seed);
+}
+
+/** Loads a GLB from /models, clones it and lets the caller restyle its meshes. */
+function ModelProp({ url, restyle, ...props }: { url: string; restyle?: (mesh: THREE.Mesh) => void } & JSX.IntrinsicElements['group']) {
+  const { scene } = useGLTF(url);
+  const object = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.traverse(child => { const mesh = child as THREE.Mesh; if (!mesh.isMesh) return; mesh.castShadow = true; mesh.receiveShadow = true; restyle?.(mesh); });
+    return copy;
+  }, [scene, restyle]);
+  return <group {...props}><primitive object={object}/></group>;
+}
+
+type DragHandlers = { resetToken: number; footprintsRef: React.MutableRefObject<PropFootprint[]>; onDragChange: (dragging: boolean) => void; onHoverChange: (hovered: boolean) => void };
+
+/** Lets a model be picked up and slid around the table, like the coins. */
+function DraggableProp({ index, position, rotationY = 0, radius, resetToken, footprintsRef, onDragChange, onHoverChange, children }: DragHandlers & { index: number; position: [number, number]; rotationY?: number; radius: number; children: React.ReactNode }) {
+  const group = useRef<THREE.Group>(null);
+  const target = useRef(new THREE.Vector3(position[0], 0, position[1]));
+  const dragOffset = useRef(new THREE.Vector3());
+  const dragging = useRef(false);
+  const [hovered, setHovered] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  useEffect(() => { if (resetToken > 0) target.current.set(position[0], 0, position[1]); }, [resetToken]);
+  useEffect(() => {
+    if (!hovered && !isDragging) return;
+    document.body.style.cursor = isDragging ? 'grabbing' : 'grab';
+    return () => { document.body.style.cursor = ''; };
+  }, [hovered, isDragging]);
+  useFrame((_, dt) => {
+    const g = group.current;
+    if (!g) return;
+    g.position.x = THREE.MathUtils.damp(g.position.x, target.current.x, 14, dt);
+    g.position.z = THREE.MathUtils.damp(g.position.z, target.current.z, 14, dt);
+    const restY = getTableOrPaperY(g.position.x, g.position.z, radius);
+    g.position.y = THREE.MathUtils.damp(g.position.y, restY + (dragging.current ? .35 : 0), 14, dt);
+    g.rotation.x = THREE.MathUtils.damp(g.rotation.x, dragging.current ? (target.current.z - g.position.z) * .4 : 0, 12, dt);
+    g.rotation.z = THREE.MathUtils.damp(g.rotation.z, dragging.current ? -(target.current.x - g.position.x) * .4 : 0, 12, dt);
+    footprintsRef.current[index] = { x: g.position.x, y: g.position.y, z: g.position.z, r: radius, object: g };
+  });
+  const moveTo = (e: ThreeEvent<PointerEvent>, start: boolean) => {
+    DRAG_PLANE.constant = -(group.current?.position.y ?? 0);
+    if (!e.ray.intersectPlane(DRAG_PLANE, HIT_POINT) || !group.current?.parent) return;
+    group.current.parent.worldToLocal(HIT_POINT);
+    if (start) dragOffset.current.set(target.current.x - HIT_POINT.x, 0, target.current.z - HIT_POINT.z);
+    else {
+      target.current.x = THREE.MathUtils.clamp(HIT_POINT.x + dragOffset.current.x, -9.5, 9.5);
+      target.current.z = THREE.MathUtils.clamp(HIT_POINT.z + dragOffset.current.z, -6.2, 6.2);
+    }
+  };
+  const stop = () => { if (!dragging.current) return; dragging.current = false; setIsDragging(false); onDragChange(false); };
+  return (
+    <group ref={group} position={[position[0], 0, position[1]]} rotation={[0, rotationY, 0]}
+      onPointerOver={e => { e.stopPropagation(); setHovered(true); onHoverChange(true); }}
+      onPointerOut={() => { setHovered(false); onHoverChange(false); }}
+      onPointerDown={e => { e.stopPropagation(); (e.target as Element & { setPointerCapture?: (id: number) => void })?.setPointerCapture?.(e.pointerId); dragging.current = true; setIsDragging(true); onDragChange(true); moveTo(e, true); }}
+      onPointerMove={e => { if (!dragging.current) return; e.stopPropagation(); moveTo(e, false); }}
+      onPointerUp={e => { if (!dragging.current) return; e.stopPropagation(); (e.target as Element & { releasePointerCapture?: (id: number) => void })?.releasePointerCapture?.(e.pointerId); stop(); }}
+      onPointerCancel={stop}>
+      {children}
+    </group>
+  );
+}
+
+/** Skyrim: iron helmet. Steel and horn get worn textures. */
+function HornedHelmet(drag: DragHandlers) {
+  const restyle = useMemo(() => {
+    const steel = new THREE.MeshStandardMaterial({ map: wornMetal('#b9bcbf', 7), metalness: .6, roughness: .42 });
+    steel.roughnessMap = steel.map; steel.bumpMap = steel.map; steel.bumpScale = .003;
+    const horn = new THREE.MeshStandardMaterial({ color: '#8a6a3c', roughness: .7 });
+    return (mesh: THREE.Mesh) => { mesh.material = (mesh.material as THREE.Material).name === 'horn' ? horn : steel; };
+  }, []);
+  return <DraggableProp {...drag} index={40} position={[-7.15, -.65]} rotationY={.65} radius={.9}><ModelProp url="/models/helmet.glb" restyle={restyle} scale={.95}/></DraggableProp>;
+}
+
+/** The Witcher: wolf medallion (its own PBR textures), lying face up, its chain in a loose loop beside it. */
+function WolfMedallion(drag: DragHandlers) {
+  return <DraggableProp {...drag} index={41} position={[7.5, 1.7]} rotationY={-2.2} radius={.6}><ModelProp url="/models/medallion.glb" scale={1.6}/></DraggableProp>;
+}
+
+/** The Binding of Isaac: the Brimstone sigil, cast in blood-red enamel. */
+function BrimstoneSigil(drag: DragHandlers) {
+  const restyle = useMemo(() => {
+    const enamel = new THREE.MeshPhysicalMaterial({ color: '#7a0d0b', roughness: .3, metalness: .1, clearcoat: .8, clearcoatRoughness: .15 });
+    return (mesh: THREE.Mesh) => { mesh.material = enamel; };
+  }, []);
+  return <DraggableProp {...drag} index={43} position={[-6.95, 4.95]} rotationY={.35} radius={.6}><ModelProp url="/models/brimstone.glb" restyle={restyle} scale={.55}/></DraggableProp>;
+}
+
+/** Terraria: Eye of Cthulhu, peering up from beside the big candle. */
+function EyeOfCthulhu(drag: DragHandlers) {
+  return <DraggableProp {...drag} index={42} position={[4.3, -2.95]} rotationY={-.35} radius={.7}><ModelProp url="/models/eye.glb" position={[0, .02, 0]} rotation={[-.45, 0, 0]} scale={.85}/></DraggableProp>;
+}
+
+/** Dishonored: the Outsider's mark, inlaid in charred iron at the bottom of the mug. */
+function OutsiderMarkInlay() {
+  const restyle = useMemo(() => {
+    const iron = new THREE.MeshStandardMaterial({ color: '#1b120c', metalness: .6, roughness: .55, emissive: '#3a1204', emissiveIntensity: .35 });
+    return (mesh: THREE.Mesh) => { mesh.material = iron; };
+  }, []);
+  return <ModelProp url="/models/mark.glb" restyle={restyle} position={[0, .19, .43]} rotation={[-Math.PI / 2, 0, 0]} scale={.95}/>;
+}
+
+/** Real scanned hand for the barkeep, palm up. */
+function HandModel() {
+  const restyle = useMemo(() => {
+    const skin = new THREE.MeshPhysicalMaterial({ color: '#c8977a', roughness: .55, sheen: .5, sheenColor: new THREE.Color('#ffb59a'), sheenRoughness: .6 });
+    return (mesh: THREE.Mesh) => { mesh.material = skin; };
+  }, []);
+  return <group position={[-.15, -.12, 0]} rotation={[0, Math.PI / 2, 0]} scale={1.9}><group rotation={[0, 0, Math.PI]} position={[0, .26, 0]}><ModelProp url="/models/hand.glb" restyle={restyle}/></group></group>;
+}
+
+// World-space centre of the note (the scene group is turned by -0.04 rad).
+const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 4.38);
+
+function PinnedNote({ onOpen }: { onOpen: () => void }) {
+  const texture = useMemo(noteTexture, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return <group position={[5.75, 0, 4.15]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .012, 0]} receiveShadow><planeGeometry args={[2.6, 1.88]}/><meshStandardMaterial map={texture} transparent alphaTest={.5} roughness={.95} side={THREE.DoubleSide}/></mesh>
+    <group position={[-.95, 0, -.72]} rotation={[-.6, 0, .5]}>
+      <mesh castShadow position={[0, .32, 0]}><boxGeometry args={[.2, .64, .025]}/><meshStandardMaterial color="#b9bcc0" metalness={.9} roughness={.28}/></mesh>
+      <mesh castShadow position={[0, .68, 0]}><boxGeometry args={[.46, .07, .1]}/><meshStandardMaterial color="#806132" metalness={.75} roughness={.35}/></mesh>
+      <mesh castShadow position={[0, 1.07, 0]}><cylinderGeometry args={[.07, .08, .72, 16]}/><meshStandardMaterial color="#3a2414" roughness={.7}/></mesh>
+      {[.86, 1.07, 1.28].map(y => <mesh key={y} position={[0, y, 0]}><torusGeometry args={[.078, .012, 8, 20]} /><meshStandardMaterial color="#806132" metalness={.75} roughness={.35}/></mesh>)}
+      <mesh castShadow position={[0, 1.47, 0]}><sphereGeometry args={[.1, 16, 16]}/><meshStandardMaterial color="#806132" metalness={.75} roughness={.35}/></mesh>
+    </group>
+  </group>;
+}
+
 const BeerContext = createContext({ empty: false, pay: () => {} });
 function BeerCameraEffect({ token }: { token: number }) {
   const start = useRef<number | null>(null);
@@ -74,33 +248,39 @@ function BeerCameraEffect({ token }: { token: number }) {
 function RefillHand() {
   const hand = useRef<THREE.Group>(null);
   const arrival = useRef(0);
-  useFrame((_, dt) => {
-    arrival.current = Math.min(1, arrival.current + dt / .85);
-    const progress = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.pow(1 - arrival.current, 3);
-    if (hand.current) hand.current.position.x = 5.7 + (1 - progress) * 9;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useFrame(({ clock }, dt) => {
+    arrival.current = Math.min(1, arrival.current + dt / 1.1);
+    const x = arrival.current - 1; const progress = reduced ? 1 : 1 + 2.2 * x * x * x + 1.2 * x * x;
+    if (!hand.current) return;
+    const t = clock.elapsedTime;
+    hand.current.position.x = 5.7 + (1 - progress) * 9;
+    hand.current.position.y = .38 + (reduced ? 0 : Math.sin(t * 1.6) * .025);
+    hand.current.rotation.z = reduced ? 0 : Math.sin(t * 1.1) * .03;
+    hand.current.rotation.x = reduced ? 0 : Math.sin(t * .8) * .02;
   });
-  const skin = '#c69877';
-  return <group ref={hand} position={[14.7, .38, 3.6]}>
-    <mesh position={[2.3,-.04,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.36,.48,3.8,32]}/><meshStandardMaterial color="#4c493c" roughness={.95}/></mesh>
-    <mesh position={[.85,-.025,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.29,.36,.9,32]}/><meshStandardMaterial color={skin} roughness={.8}/></mesh>
-    <mesh position={[1.1,-.02,0]} rotation={[0,0,Math.PI/2]}><cylinderGeometry args={[.37,.37,.22,32]}/><meshStandardMaterial color="#79674d" roughness={.9}/></mesh>
-    <mesh position={[.12,0,0]} scale={[.73,.19,.52]} castShadow><sphereGeometry args={[1,40,28]}/><meshStandardMaterial color={skin} roughness={.85}/></mesh>
-    <mesh position={[.25,.07,.27]} scale={[.42,.15,.27]} castShadow><sphereGeometry args={[1,28,20]}/><meshStandardMaterial color="#cfa384" roughness={.85}/></mesh>
-    {[{z:-.39,l:.78,r:.105},{z:-.14,l:1.03,r:.12},{z:.12,l:.95,r:.115},{z:.35,l:.73,r:.1}].map((finger,i)=><group key={i} position={[-.37,.01,finger.z]} rotation={[0,(i-1.5)*-.055,0]}>
-      <mesh position={[-finger.l*.27,.025,0]} rotation={[0,0,Math.PI/2-.08]} castShadow><capsuleGeometry args={[finger.r,finger.l*.48,8,20]}/><meshStandardMaterial color={skin} roughness={.82}/></mesh>
-      <mesh position={[-finger.l*.67,.09,0]} rotation={[0,0,Math.PI/2-.27]} castShadow><capsuleGeometry args={[finger.r*.9,finger.l*.29,8,20]}/><meshStandardMaterial color="#d0a081" roughness={.82}/></mesh>
-      <mesh position={[-finger.l*.87,.145,0]} scale={[finger.r*1.1,finger.r*.8,finger.r*.88]} castShadow><sphereGeometry args={[1,20,16]}/><meshStandardMaterial color="#d5a98c" roughness={.8}/></mesh>
-      <mesh position={[-finger.l*.49,.13,0]} rotation={[Math.PI/2,0,Math.PI/2]}><torusGeometry args={[finger.r*.8,.006,5,20,Math.PI]}/><meshStandardMaterial color="#9e6e56" roughness={1}/></mesh>
-    </group>)}
-    <group position={[.15,.03,.43]} rotation={[0,-.65,0]}>
-      <mesh position={[-.18,.02,.16]} rotation={[.8,0,Math.PI/2]} castShadow><capsuleGeometry args={[.15,.35,8,24]}/><meshStandardMaterial color={skin} roughness={.85}/></mesh>
-      <mesh position={[-.47,.11,.27]} rotation={[0,0,Math.PI/2-.4]} castShadow><capsuleGeometry args={[.12,.26,8,24]}/><meshStandardMaterial color="#d0a081" roughness={.8}/></mesh>
-    </group>
-    {[-.1,.08].map((z,i)=><mesh key={i} position={[.02,.183,z]} rotation={[-Math.PI/2,0,.35+i*.4]}><torusGeometry args={[.27+i*.07,.007,5,32,Math.PI*.85]}/><meshStandardMaterial color="#a4775d" roughness={1}/></mesh>)}
-    <Html position={[0,1.1,0]} center style={{pointerEvents:'none',whiteSpace:'nowrap',color:'#f5db9b',background:'#2c211b',padding:'8px',borderRadius:'5px',fontSize:'12px'}}>Toss a coin into my palm to refill</Html>
+  const skinTex = useMemo(() => canvasTexture(256, 256, (c, random) => {
+    c.fillStyle = '#c99a78'; c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2500; i++) { c.fillStyle = `rgba(${random() > .5 ? '150,85,65' : '235,200,175'},${random() * .12})`; c.beginPath(); c.arc(random() * 256, random() * 256, random() * 1.6, 0, Math.PI * 2); c.fill(); }
+    for (let i = 0; i < 12; i++) { const x = random() * 256, y = random() * 256, r = 20 + random() * 40; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(200,110,95,.18)'); g.addColorStop(1, 'rgba(200,110,95,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+  }, 41), []);
+  const cloth = useMemo(() => canvasTexture(256, 256, (c, random) => {
+    c.fillStyle = '#4a4436'; c.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 256; i += 3) { c.fillStyle = `rgba(0,0,0,${.12 + random() * .1})`; c.fillRect(0, i, 256, 1); c.fillStyle = `rgba(255,240,200,${.04 + random() * .04})`; c.fillRect(i, 0, 1, 256); }
+  }, 43), []);
+  useEffect(() => () => { skinTex.dispose(); cloth.dispose(); }, [skinTex, cloth]);
+  const skin = '#ffffff';
+  return <group ref={hand} position={[14.7, .38, .3]}>
+    <mesh position={[2.3,-.04,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.36,.48,3.8,32]}/><meshStandardMaterial map={cloth} bumpMap={cloth} bumpScale={.01} roughness={.95}/></mesh>
+    <mesh position={[.85,-.025,0]} rotation={[0,0,Math.PI/2]} castShadow><cylinderGeometry args={[.29,.36,.9,32]}/><meshStandardMaterial map={skinTex} color={skin} roughness={.8}/></mesh>
+    <mesh position={[1.1,-.02,0]} rotation={[0,0,Math.PI/2]}><cylinderGeometry args={[.37,.37,.22,32]}/><meshStandardMaterial map={cloth} color="#b9a27c" roughness={.9}/></mesh>
+    <mesh position={[1.22,-.02,0]} rotation={[0,Math.PI/2,0]} castShadow><torusGeometry args={[.39,.05,10,32]}/><meshStandardMaterial map={cloth} color="#b9a27c" roughness={.9}/></mesh>
+    <HandModel/>
+    <Html position={[0,1.1,0]} center style={{pointerEvents:'none',whiteSpace:'nowrap',color:'#2b1a0e',background:'#e9d3a3',padding:'6px 12px',border:'1px solid #6e5232',font:"500 20px Caveat, 'Bradley Hand', cursive",transform:'rotate(-3deg)',boxShadow:'0 4px 10px #0008'}}>Toss a coin into my palm to refill</Html>
   </group>;
 }
 
+const SIP_TIME = 2.6;
 function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; footprintsRef: React.MutableRefObject<PropFootprint[]> }) {
   const mug = useRef<THREE.Group>(null);
   const sipUntil = useRef(0);
@@ -108,17 +288,26 @@ function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; 
   const cameraTarget = useMemo(() => new THREE.Vector3(), []);
   const cameraForward = useMemo(() => new THREE.Vector3(), []);
   const home = useMemo(() => new THREE.Vector3(6.4, 0, -1.75), []);
-  useFrame(({ clock, camera }) => {
+  const level = useRef(0); const beer = useRef<THREE.Group>(null); const foam = useRef<THREE.Group>(null);
+  useFrame(({ clock, camera }, delta) => {
     if (!mug.current) return;
     sipUntil.current = clock.elapsedTime;
     const elapsed = clock.elapsedTime - sipStart.current;
-    const progress = elapsed >= 0 && elapsed < 2.4 ? Math.sin(Math.PI * elapsed / 2.4) : 0;
+    const ease = (a: number, b: number) => THREE.MathUtils.smoothstep(elapsed, a, b);
+    const sipping = elapsed >= 0 && elapsed < SIP_TIME;
+    const progress = sipping ? ease(0, .8) * (1 - ease(2, SIP_TIME)) : 0;
+    const tilt = sipping ? ease(.55, 1.15) * (1 - ease(1.75, 2.25)) : 0;
+    const gulp = tilt > .9 ? Math.sin((elapsed - 1.15) * 16) * .025 : 0;
+    level.current = THREE.MathUtils.damp(level.current, sips >= 5 ? 1.32 : sips * .22, tilt > .5 ? 3 : 1.5, delta);
+    if (beer.current) { beer.current.position.y = -level.current; beer.current.visible = level.current < 1.28; }
+    if (foam.current) foam.current.scale.y = Math.max(.3, 1 - level.current * .45);
     camera.getWorldDirection(cameraForward);
     cameraTarget.copy(camera.position).addScaledVector(cameraForward, 4.5);
     cameraTarget.add(new THREE.Vector3(0, -.9, 0).applyQuaternion(camera.quaternion));
     mug.current.parent?.worldToLocal(cameraTarget);
     mug.current.position.lerpVectors(home, cameraTarget, progress);
-    mug.current.rotation.z = -.65 * progress;
+    mug.current.rotation.x = .85 * tilt + gulp;
+    mug.current.rotation.z = -.18 * progress;
     mug.current.updateMatrixWorld(true);
     [[0,.3,0,.85],[0,.85,0,.9],[0,1.5,0,1],[1,.8,0,.55]].forEach(([x,y,z,r],i) => {
       const center = new THREE.Vector3(x,y,z).applyMatrix4(mug.current!.matrixWorld);
@@ -143,12 +332,15 @@ function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; 
   useEffect(() => () => wood.dispose(), [wood]);
 
   return (
-    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); if (sips >= 5 || sipUntil.current - sipStart.current < 2.4) return; sipStart.current = sipUntil.current; drink(); }} >
+    <group ref={mug} position={[6.4, 0, -1.75]} rotation={[0, -0.45, 0]} scale={1.38} onClick={e => { e.stopPropagation(); if (sips >= 5 || sipUntil.current - sipStart.current < SIP_TIME) return; sipStart.current = sipUntil.current; drink(); }} >
       {/* Solid wooden tankard base */}
       <mesh castShadow receiveShadow position={[0, 0.09, 0]}>
         <cylinderGeometry args={[0.72, 0.78, 0.18, 28]} />
         <meshStandardMaterial map={wood} color="#8a5a32" roughness={0.78} />
       </mesh>
+
+      {/* The Outsider's mark, branded into the inside bottom; seen once the beer is gone */}
+      <OutsiderMarkInlay />
 
       {/* Thick oak stave outer body */}
       <mesh castShadow receiveShadow position={[0, 0.82, 0]}>
@@ -190,13 +382,14 @@ function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; 
         );
       })}
 
-      <group visible={sips < 5} position={[0, -sips * .22, 0]}>
+      <group ref={beer}>
       {/* Golden-amber beer liquid surface near the brim */}
       <mesh position={[0, 1.44, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.64, 36]} />
         <meshStandardMaterial color="#d98218" roughness={0.14} metalness={0.08} />
       </mesh>
 
+      <group ref={foam} position={[0, 1.46, 0]}><group position={[0, -1.46, 0]}>
       {/* Creamy frothy beer foam base layer */}
       <mesh castShadow position={[0, 1.49, 0]} scale={[1, 0.22, 1]}>
         <sphereGeometry args={[0.65, 28, 16]} />
@@ -221,6 +414,7 @@ function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; 
         <meshStandardMaterial color="#f7e8c8" roughness={0.9} />
       </mesh>
 
+      </group></group>
       </group>
       {/* Exterior D-shaped handle mounted strictly to the outer wall (never inside the cup) */}
       <group position={[0.71, 0.82, 0]}>
@@ -283,6 +477,46 @@ interface PropFootprint {
   y: number;
   z: number;
   r: number;
+  /** When set, the mask follows this object's real outline instead of a circle. */
+  object?: THREE.Object3D;
+}
+
+const TEMP_POINT = new THREE.Vector3();
+const TEMP_MATRIX = new THREE.Matrix4();
+type OutlineSample = { points: Float32Array; dots: boolean };
+const outlineSamples = new WeakMap<THREE.Object3D, OutlineSample[]>();
+
+/** Up to 400 vertices per mesh, in the object's own space. Chains are kept as dots so the inside of the loop stays readable. */
+function outlineSamplesFor(object: THREE.Object3D): OutlineSample[] {
+  const cached = outlineSamples.get(object);
+  if (cached) return cached;
+  object.updateWorldMatrix(true, true);
+  const toObject = TEMP_MATRIX.copy(object.matrixWorld).invert();
+  const samples: OutlineSample[] = [];
+  object.traverse(child => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const position = mesh.geometry.attributes.position;
+    const step = Math.max(1, Math.floor(position.count / 400));
+    const points = new Float32Array(Math.ceil(position.count / step) * 3);
+    const toLocal = new THREE.Matrix4().multiplyMatrices(toObject, mesh.matrixWorld);
+    for (let i = 0, j = 0; i < position.count; i += step, j += 3) {
+      TEMP_POINT.fromBufferAttribute(position, i).applyMatrix4(toLocal).toArray(points, j);
+    }
+    samples.push({ points, dots: /chain/i.test(mesh.name) });
+  });
+  if (samples.length) outlineSamples.set(object, samples);
+  return samples;
+}
+
+/** Convex hull (monotone chain) of 2D points. */
+function hull(points: [number, number][]) {
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [], upper: [number, number][] = [];
+  for (const p of points) { while (lower.length > 1 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (let i = points.length - 1; i >= 0; i--) { const p = points[i]; while (upper.length > 1 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 function SheetOcclusionMask({
@@ -300,42 +534,43 @@ function SheetOcclusionMask({
     TEMP_CAM.copy(camera.position);
     sceneGroupRef.current.worldToLocal(TEMP_CAM);
 
-    const gradients: string[] = [];
+    // Project a point from the camera onto the Html plane (y = 0.13): 700x990 px centred at (0, 0), 100 px per unit
+    const project = (x: number, y: number, z: number): [number, number] => {
+      const denom = y - TEMP_CAM.y;
+      const t = Math.abs(denom) > 0.001 ? (0.13 - TEMP_CAM.y) / denom : 1;
+      return [Math.round((350 + (TEMP_CAM.x + (x - TEMP_CAM.x) * t) * 100) * 10) / 10, Math.round((495 + (TEMP_CAM.z + (z - TEMP_CAM.z) * t) * 100) * 10) / 10];
+    };
+    const holes: string[] = [];
     const list = footprintsRef.current;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (!p) continue;
-      // Project from camera through the 3D prop center onto the Html plane (y = 0.13)
-      const denom = p.y - TEMP_CAM.y;
-      const t = Math.abs(denom) > 0.001 ? (0.13 - TEMP_CAM.y) / denom : 1;
-      const projX = TEMP_CAM.x + (p.x - TEMP_CAM.x) * t;
-      const projZ = TEMP_CAM.z + (p.z - TEMP_CAM.z) * t;
-
-      // Html plane is 700x990 centered at (0, 0) with 100px per 3D unit
-      if (Math.abs(projX) < 3.9 && Math.abs(projZ) < 5.4) {
-        const px = Math.round((350 + projX * 100) * 10) / 10;
-        const py = Math.round((495 + projZ * 100) * 10) / 10;
-        const rPx = Math.round(p.r * 100 * Math.max(0.95, t) * 10) / 10;
-        gradients.push(
-          `radial-gradient(circle at ${px}px ${py}px, transparent 0 ${rPx - 1}px, #000 ${rPx + 1.5}px)`,
-        );
+      const [cx, cy] = project(p.x, p.y, p.z);
+      // skip props nowhere near the sheet
+      if (cx < -150 || cx > 850 || cy < -150 || cy > 1140) continue;
+      if (!p.object) {
+        holes.push(`<circle cx="${cx}" cy="${cy}" r="${Math.round(p.r * 100 * 10) / 10}"/>`);
+        continue;
+      }
+      const toScene = TEMP_MATRIX.copy(sceneGroupRef.current.matrixWorld).invert().multiply(p.object.matrixWorld);
+      for (const sample of outlineSamplesFor(p.object)) {
+        const pts: [number, number][] = [];
+        for (let j = 0; j < sample.points.length; j += 3) {
+          TEMP_POINT.fromArray(sample.points, j).applyMatrix4(toScene);
+          pts.push(project(TEMP_POINT.x, TEMP_POINT.y, TEMP_POINT.z));
+        }
+        if (sample.dots) holes.push(...pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`));
+        else if (pts.length > 2) holes.push(`<polygon points="${hull(pts).join(' ')}"/>`);
       }
     }
 
-    const nextMask = gradients.join(', ');
+    const nextMask = holes.length ? `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="700" height="990"><mask id="m"><rect width="700" height="990" fill="white"/><g fill="black">${holes.join('')}</g></mask><rect width="700" height="990" mask="url(#m)"/></svg>`)}")` : '';
     if (nextMask !== lastMask.current) {
       lastMask.current = nextMask;
-      if ( gradients.length > 0 ) {
-        sheetEl.style.webkitMaskImage = nextMask;
-        sheetEl.style.maskImage = nextMask;
-        sheetEl.style.webkitMaskComposite = ' destination-in';
-        sheetEl.style.maskComposite = 'intersect';
-      } else {
-        sheetEl.style.webkitMaskImage = '';
-        sheetEl.style.maskImage = '';
-        sheetEl.style.webkitMaskComposite = '';
-        sheetEl.style.maskComposite = '';
-      }
+      sheetEl.style.webkitMaskImage = nextMask;
+      sheetEl.style.maskImage = nextMask;
+      sheetEl.style.webkitMaskSize = nextMask ? '700px 990px' : '';
+      sheetEl.style.maskSize = nextMask ? '700px 990px' : '';
     }
   });
   return null;
@@ -405,6 +640,7 @@ function DraggableCoin({
       y: group.current.position.y,
       z: group.current.position.z,
       r: 0.33,
+      object: group.current,
     };
   });
 
@@ -452,7 +688,7 @@ function DraggableCoin({
         dragging.current = false;
         setIsDragging(false);
         onDragChange(false);
-        if (beer.empty && Math.hypot(target.current.x - 5.7, target.current.z - 3.6) < 1.25) { setPaid(true); beer.pay(); }
+        if (beer.empty && Math.hypot(target.current.x - 5.7, target.current.z - .3) < 1.25) { setPaid(true); beer.pay(); }
       }}
       onPointerCancel={() => {
         if (!dragging.current) return;
@@ -502,6 +738,8 @@ function CoinsAndQuill({
           1.85 + Math.cos(i * 3) * 0.65,
         ] as [number, number, number],
         rotY: i,
+        // same bronze / silver / gold as the coins the sheet's buttons spawn
+        color: ['#e6b528', '#d5e4f5', '#a85529'][i % 3],
       })),
     [],
   );
@@ -511,6 +749,7 @@ function CoinsAndQuill({
       <DraggableCoin
         key={i}
         index={i}
+        color={c.color}
         initialPosition={c.pos}
         initialRotationY={c.rotY}
         resetToken={resetToken}
@@ -646,6 +885,7 @@ function NumberedDie({
       y: group.current.position.y,
       z: group.current.position.z,
       r: dieRadius * 0.96,
+      object: group.current,
     };
   });
 
@@ -714,7 +954,8 @@ function NumberedDie({
       <mesh geometry={geometry} castShadow receiveShadow>
         <meshStandardMaterial color={hover || isDragging ? '#bc873c' : color} metalness={0.4} roughness={0.33} />
       </mesh>
-      <lineSegments>
+      {/* edges skip raycasting: a line's default 1-unit pick threshold grabbed nearby props */}
+      <lineSegments raycast={() => null}>
         <edgesGeometry args={[geometry]} />
         <lineBasicMaterial color="#dbb869" transparent opacity={0.65} />
       </lineSegments>
@@ -728,9 +969,9 @@ function NumberedDie({
   );
 }
 
-function CameraControls({ readMode, resetToken, enabled, wheelTarget }: { readMode: boolean; resetToken: number; enabled: boolean; wheelTarget: React.RefObject<HTMLDivElement> }) {
+function CameraControls({ readMode, resetToken, enabled, wheelTarget, focus }: { readMode: boolean; resetToken: number; enabled: boolean; wheelTarget: React.RefObject<HTMLDivElement>; focus: THREE.Vector3 | null }) {
   const controls = useRef<Controls>(null); const { camera, size } = useThree(); const settling = useRef(true);
-  useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height]);
+  useEffect(() => { settling.current = true; }, [readMode, resetToken, size.width, size.height, focus]);
   useEffect(() => {
     const element = wheelTarget.current;
     if (!readMode || !enabled || !element) return;
@@ -748,8 +989,8 @@ function CameraControls({ readMode, resetToken, enabled, wheelTarget }: { readMo
     element.addEventListener('wheel', zoom, { capture: true, passive: false });
     return () => element.removeEventListener('wheel', zoom, true);
   }, [readMode, enabled, camera, size.height, wheelTarget]);
-  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); controls.current.target.lerp(new THREE.Vector3(0, 0, 0), .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01) settling.current = false; });
-  return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
+  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = focus ? focus.clone().add(new THREE.Vector3(0, 4.2, 1.3)) : readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); const aim = focus ?? new THREE.Vector3(0, 0, 0); controls.current.target.lerp(aim, focus ? (reduced ? 1 : 1 - Math.exp(-4 * dt)) : .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01 && controls.current.target.distanceTo(aim) < .01) settling.current = false; });
+  return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={focus ? 3 : 7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
 type InkPoint = [number, number, number];
@@ -775,6 +1016,7 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   const [sips, setSips] = useState(0);
   const [drinkToken, setDrinkToken] = useState(0);
   const [quill, setQuill] = useState(false);
+  const [noteFocus, setNoteFocus] = useState(false);
   const [ink, setInk] = useState<InkPoint[][]>([]);
   const [tip, setTip] = useState({x: 0, y: 0});
   const drawing = useRef(false);
@@ -790,19 +1032,20 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
     },
     [],
   );
+  const propDrag = { resetToken: reset, footprintsRef, onDragChange: setDraggingProp, onHoverChange };
   const [narrow, setNarrow] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const [readerZoom, setReaderZoom] = useState(() => Math.min(1.5, (window.innerWidth - 24) / 700));
   useEffect(() => { const update = () => setReaderZoom(Math.min(1.5, (window.innerWidth - 24) / 700)); window.addEventListener('resize', update); return () => window.removeEventListener('resize', update); }, []);
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
-    <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A character, between quests.</small></div>
+    <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A player, between sessions.</small></div>
     <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 15.2, 5.2], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
       <color attach="background" args={['#100c09']}/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
-          <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/>
+          <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/><HornedHelmet {...propDrag}/><WolfMedallion {...propDrag}/><BrimstoneSigil {...propDrag}/><EyeOfCthulhu {...propDrag}/><PinnedNote onOpen={() => { setReadMode(false); setNoteFocus(true); }}/>
           <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>{spawnedCoins.map((color,i) => <DraggableCoin key={`spawn-${i}`} index={20+i} color={color} initialPosition={[4.4 + (i % 5)*.38,.05, .4 + (Math.floor(i/5)%6)*.4]} initialRotationY={i} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>)}</BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
@@ -810,19 +1053,26 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
           <NumberedDie footprintIndex={10} position={[-6.4, .38, 4.3]} sides={8} color="#334052" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <SheetOcclusionMask footprintsRef={footprintsRef} sceneGroupRef={sceneGroupRef} />
           {<Html portal={containerRef as React.MutableRefObject<HTMLElement>} transform rotation={[-Math.PI / 2, 0, 0]} position={[0, .13, 0]} distanceFactor={4} zIndexRange={[3, 1]} className="physical-sheet" style={{ width: '700px', height: '990px' }}>
-            <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => { if (!readMode) e.stopPropagation(); }}>{children}<svg className="sheet-ink-overlay" viewBox="0 0 700 990" aria-hidden="true">{ink.map((points, index) => <polyline key={index} points={points.map(([x,,z]) => `${350 + x * 100},${495 + z * 100}`).join(' ')} fill="none" stroke="#24160d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}</svg></div>
+            <div className="physical-sheet-scroll" style={{ pointerEvents: draggingProp ? 'none' : 'auto' }} onClickCapture={() => { if (noteFocus) { setNoteFocus(false); setReset(n => n + 1); } }} onPointerDown={e => { if (hoveredPropCount.current === 0 && !draggingProp) e.stopPropagation(); }} onWheel={e => { if (!readMode) e.stopPropagation(); }}>{children}<svg className="sheet-ink-overlay" viewBox="0 0 700 990" aria-hidden="true">{ink.map((points, index) => <polyline key={index} points={points.map(([x,,z]) => `${350 + x * 100},${495 + z * 100}`).join(' ')} fill="none" stroke="#24160d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>)}</svg></div>
           </Html>}
         </group>
         <ContactShadows position={[0, .005, 0]} opacity={.55} scale={25} blur={1.7} far={3} resolution={512} frames={1} color="#100803"/>
       </Suspense>
-      <CameraControls wheelTarget={containerRef} readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill}/>
+      <CameraControls wheelTarget={containerRef} readMode={readMode} resetToken={reset} enabled={!draggingProp && !quill} focus={noteFocus ? NOTE_FOCUS : null}/>
       <BeerCameraEffect token={drinkToken}/>
     </Canvas>
 
 
     {quill && <div className="quill-drawing" onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); drawing.current = true; const r = e.currentTarget.getBoundingClientRect(); const point = inkProject.current?.(e.clientX,e.clientY); if(point) setInk(v => [...v, [point]]); }} onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); const x=e.clientX-r.left, y=e.clientY-r.top; setTip({x,y}); if(drawing.current) { const point = inkProject.current?.(e.clientX,e.clientY); if(point) setInk(v => v.map((d,i) => i===v.length-1 ? [...d, point] : d)); } }} onPointerUp={() => { drawing.current=false; }} onPointerCancel={() => { drawing.current=false; }}><span style={{position:'absolute',left:tip.x,top:tip.y,transform:'translate(-5px,-90%) rotate(20deg)',fontSize:55,pointerEvents:'none'}}>🪶</span></div>}
     {quill && <div className="quill-tools"><button onClick={() => setQuill(false)}>Put quill down</button><button onClick={() => setInk([])}>Clear ink</button></div>}
+    <details className="tavern-credits"><summary>3D credits</summary><ul>
+      <li><a href="https://sketchfab.com/3d-models/skyrim-iron-helmet-5559599f390443b8ac4ea308b39b144b" target="_blank" rel="noreferrer">Skyrim Iron Helmet</a> by leonsavelind</li>
+      <li><a href="https://sketchfab.com/3d-models/witcher-medalion-ab9ac0c114e74cd3b4e2c8895de46f80" target="_blank" rel="noreferrer">Witcher Medalion</a> by polish_farmer</li>
+      <li><a href="https://sketchfab.com/3d-models/eye-of-cthulhu-rig-06664c90cf3e4d24a74a43dc771ae74f" target="_blank" rel="noreferrer">Eye of Cthulhu Rig</a> by NO.DONT.EAT.ME.CASEOH</li>
+      <li><a href="https://sketchfab.com/3d-models/human-hand-with-peel-3d-fda46140e38747f3b69d4ad08f039c94" target="_blank" rel="noreferrer">Human hand</a> by peel-3d.com</li>
+      <li>Licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, resized and restyled.</li>
+    </ul></details>
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
-    <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => { setReadMode(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>
+    <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => { setReadMode(false); setNoteFocus(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>
   </div>;
 }

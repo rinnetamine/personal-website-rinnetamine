@@ -474,7 +474,7 @@ function drawLoaded(ctx: Ctx, s: ScreenState, regions: Region[]) {
     regions.push({ id: 'shot-next', x: ax, y: ay, w: aw, h: ah });
     ctx.font = `500 16px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.fillText(`▲▼  ${p.shots[s.shot]}  ·  ${s.shot + 1}/${p.shots.length}`, ax, ay + ah + 26);
+    ctx.fillText(`▲▼  ${p.shots[s.shot].label}  ·  ${s.shot + 1}/${p.shots.length}`, ax, ay + ah + 26);
 
     // description
     const rx = 470;
@@ -537,8 +537,8 @@ function drawLoaded(ctx: Ctx, s: ScreenState, regions: Region[]) {
     arrow('shot-next', ax + aw + 60, 1);
     ctx.font = `500 17px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.textAlign = 'center';
-    ctx.fillText(`${p.shots[s.shot]}  ·  ${s.shot + 1}/${p.shots.length}`, SCREEN_W / 2, ay - 14 + 0);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${p.shots[s.shot].label}  ·  ${s.shot + 1}/${p.shots.length}`, SCREEN_W - 40, 134);
     ctx.textAlign = 'left';
   } else {
     // Tech section
@@ -558,24 +558,16 @@ function drawLoaded(ctx: Ctx, s: ScreenState, regions: Region[]) {
     ctx.textBaseline = 'alphabetic';
     ctx.font = `600 18px ${FONT}`;
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText('PROJECT STATS', 500, 190);
-    p.meters.forEach((m, i) => {
-      const y = 228 + i * 62;
-      ctx.font = `500 18px ${FONT}`;
-      ctx.fillStyle = '#fff';
-      ctx.fillText(m.label, 500, y);
-      ctx.textAlign = 'right';
-      ctx.fillText(`${Math.round(m.value * 100)}%`, 920, y);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.beginPath();
-      ctx.roundRect(500, y + 12, 420, 12, 6);
-      ctx.fill();
-      const grow = Math.min(1, s.modeT * 1.5);
+    ctx.fillText('HIGHLIGHTS', 500, 190);
+    p.highlights.forEach((h, i) => {
+      const y = 232 + i * 52;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.roundRect(500, y + 12, 420 * m.value * grow, 12, 6);
+      ctx.arc(510, y - 6, 5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.font = `500 18px ${FONT}`;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(h, 528, y, 400);
     });
   }
 

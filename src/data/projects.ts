@@ -1,4 +1,4 @@
-export type ProjectId = 'web-engine' | 'ai-assistant' | 'shader-lab' | 'pixel-rpg' | 'synth-app' | 'cyber-os';
+export type ProjectId = 'octa-coach' | 'my-vsaa' | 'timerr';
 
 export interface Project {
   id: ProjectId;
@@ -11,157 +11,87 @@ export interface Project {
   accent: string;
   description: string;
   stats: { label: string; value: string }[];
-  meters: { label: string; value: number }[];
+  /** Short factual bullet points shown on the console's tech page. */
+  highlights: string[];
   tech: string[];
-  shots: string[];
+  /** Exactly 3 screens. `src` is a real screenshot in /public; without it the screen shows placeholder art. */
+  shots: { label: string; src?: string }[];
   demo: string;
   github: string;
 }
 
 export const PROJECTS: Project[] = [
   {
-    id: 'web-engine',
-    title: 'Web Engine',
-    category: 'Graphics / Engine',
-    year: '2026',
+    id: 'octa-coach',
+    title: 'OCTA Coach',
+    category: 'Hackathon / InsurTech',
+    year: 'Latest',
     color: '#22d3ee',
     accent: '#0e7490',
     description:
-      'A lightweight WebGL rendering engine with a scene graph, PBR materials and a hot-reloading editor that runs entirely in the browser.',
+      'OCTA Tech Challenge entry for Balcia and LTAB: a web app that turns trips into an explainable driver score for fairer OCTA pricing. As team captain I ran a Kanban flow for people and AI agents.',
     stats: [
-      { label: 'Draw calls / frame', value: '1.2k' },
-      { label: 'Bundle size', value: '84 KB' },
-      { label: 'Avg. FPS', value: '120' },
+      { label: 'My role', value: 'Team captain' },
+      { label: 'Method', value: 'Agile · Kanban' },
+      { label: 'Format', value: 'Hackathon' },
     ],
-    meters: [
-      { label: 'Performance', value: 0.92 },
-      { label: 'Test coverage', value: 0.78 },
-      { label: 'Docs', value: 0.64 },
+    highlights: ['Driver-scoring idea for OCTA pricing', 'Kanban board for people + AI agents', 'Merged work from every area into one product'],
+    tech: ['React', 'TypeScript', 'PWA'],
+    shots: [
+      { label: 'Driver score', src: '/projects/octa-coach-score.jpg' },
+      { label: 'Trip history', src: '/projects/octa-coach-trips.jpg' },
+      { label: 'Phone simulator', src: '/projects/octa-coach-drive.jpg' },
     ],
-    tech: ['WebGL', 'TypeScript', 'React', 'Vite'],
-    shots: ['Scene editor', 'PBR material lab', 'Profiler overlay'],
-    demo: 'https://example.com/demo/web-engine',
-    github: 'https://github.com/your-username/web-engine',
+    demo: 'https://lnkd.in/dv33vvyx',
+    github: 'https://github.com/bgdnyrmln/ltaboctahackathontask',
   },
   {
-    id: 'ai-assistant',
-    title: 'AI Assistant',
-    category: 'AI / Productivity',
+    id: 'my-vsaa',
+    title: 'My VSAA',
+    category: 'Hackathon / GovTech',
     year: '2026',
     color: '#a78bfa',
     accent: '#5b21b6',
     description:
-      'A streaming chat assistant with tool calling, retrieval over personal notes and a voice mode. Built as a test of agentic UX patterns.',
+      'Award-winning BornDigital prototype from the VARAM & LATA Open Data and AI hackathon: a latvija.lv-style add-on that puts the VSAA benefits parents need after a birth on one page.',
     stats: [
-      { label: 'Tools wired', value: '14' },
-      { label: 'Median latency', value: '320 ms' },
-      { label: 'Daily users', value: '1.8k' },
+      { label: 'Result', value: 'Award winner' },
+      { label: 'Team', value: 'BornDigital' },
+      { label: 'Event', value: 'VARAM & LATA' },
     ],
-    meters: [
-      { label: 'Accuracy', value: 0.86 },
-      { label: 'Uptime', value: 0.99 },
-      { label: 'Delight', value: 0.81 },
+    highlights: ['Six child benefits in one journey', 'Built on data.gov.lv open data', 'Latvian and English interface'],
+    tech: ['Python', 'JavaScript', 'Docker', 'Open Data'],
+    shots: [
+      { label: 'Home page', src: '/projects/my-vsaa-home.jpg' },
+      { label: 'Parent overview', src: '/projects/my-vsaa-overview.jpg' },
+      { label: 'My VSAA benefits', src: '/projects/my-vsaa-benefits.jpg' },
     ],
-    tech: ['React', 'Node.js', 'TypeScript', 'Gemini API'],
-    shots: ['Chat thread', 'Tool timeline', 'Voice mode'],
-    demo: 'https://example.com/demo/ai-assistant',
-    github: 'https://github.com/your-username/ai-assistant',
+    demo: 'https://www.varam.gov.lv/lv/jaunums/atverto-datu-un-maksliga-intelekta-hakatona-mekle-jaunus-risinajumus-birokratijas-mazinasanai-un-krizes-parvaldibai',
+    github: 'https://github.com/rinnetamine/varam-and-lata-hackathon',
   },
   {
-    id: 'shader-lab',
-    title: 'Shader Lab',
-    category: 'Creative Coding',
-    year: '2025',
-    color: '#f472b6',
-    accent: '#be185d',
-    description:
-      'A live GLSL playground with node-based uniforms, audio-reactive inputs and one-click export of shaders to video loops.',
-    stats: [
-      { label: 'Shaders shared', value: '3.4k' },
-      { label: 'Presets', value: '48' },
-      { label: 'Compile time', value: '9 ms' },
-    ],
-    meters: [
-      { label: 'GPU efficiency', value: 0.88 },
-      { label: 'Community', value: 0.72 },
-      { label: 'Polish', value: 0.83 },
-    ],
-    tech: ['GLSL', 'WebGL', 'TypeScript', 'Web Audio'],
-    shots: ['Plasma preset', 'Node uniforms', 'Export panel'],
-    demo: 'https://example.com/demo/shader-lab',
-    github: 'https://github.com/your-username/shader-lab',
-  },
-  {
-    id: 'pixel-rpg',
-    title: 'Pixel RPG',
-    category: 'Game / Indie',
-    year: '2025',
+    id: 'timerr',
+    title: 'Timerr',
+    category: 'Web / Training project',
+    year: '2026',
     color: '#4ade80',
     accent: '#166534',
     description:
-      'A top-down pixel-art RPG with procedural dungeons, a turn-based battle system and a tiny scripting language for quests.',
+      'My RVT exam project, continued as my final exam: a Laravel web app where people trade services for time credits. I made the idea, design and docs, then built and tested it.',
     stats: [
-      { label: 'Maps', value: '36' },
-      { label: 'Sprites', value: '410' },
-      { label: 'Playtime', value: '6 h' },
+      { label: 'My role', value: 'Idea to build' },
+      { label: 'Type', value: 'Web platform' },
+      { label: 'Period', value: 'Sep 2025 – Jun 2026' },
     ],
-    meters: [
-      { label: 'Fun factor', value: 0.9 },
-      { label: 'Content', value: 0.7 },
-      { label: 'Balance', value: 0.66 },
+    highlights: ['One hour of help = one time credit', 'Requests, messages, reviews and disputes', 'Admin panel and PDF / CSV / XLSX export'],
+    tech: ['Laravel', 'PHP', 'Tailwind', 'Docker'],
+    shots: [
+      { label: 'Home page', src: '/projects/timerr-home.jpg' },
+      { label: 'Service requests', src: '/projects/timerr-requests.jpg' },
+      { label: 'User profile', src: '/projects/timerr-profile.jpg' },
     ],
-    tech: ['Canvas 2D', 'TypeScript', 'Howler.js', 'Tiled'],
-    shots: ['Overworld', 'Dungeon floor', 'Battle screen'],
-    demo: 'https://example.com/demo/pixel-rpg',
-    github: 'https://github.com/your-username/pixel-rpg',
-  },
-  {
-    id: 'synth-app',
-    title: 'Synth App',
-    category: 'Audio / Music',
-    year: '2024',
-    color: '#fb923c',
-    accent: '#9a3412',
-    description:
-      'A polyphonic browser synthesizer with wavetable oscillators, a step sequencer and MIDI controller support.',
-    stats: [
-      { label: 'Voices', value: '16' },
-      { label: 'Latency', value: '5.8 ms' },
-      { label: 'Patches', value: '120' },
-    ],
-    meters: [
-      { label: 'Sound quality', value: 0.87 },
-      { label: 'Stability', value: 0.8 },
-      { label: 'UX', value: 0.75 },
-    ],
-    tech: ['Web Audio', 'Web MIDI', 'React', 'Rust/WASM'],
-    shots: ['Oscillator rack', 'Step sequencer', 'Keyboard view'],
-    demo: 'https://example.com/demo/synth-app',
-    github: 'https://github.com/your-username/synth-app',
-  },
-  {
-    id: 'cyber-os',
-    title: 'Cyber OS',
-    category: 'Systems / Kernel',
-    year: '2024',
-    color: '#facc15',
-    accent: '#a16207',
-    description:
-      'A micro-kernel desktop environment in the browser with virtualized WASM processes, a tiling window manager and a terminal shell.',
-    stats: [
-      { label: 'Boot time', value: '180 ms' },
-      { label: 'Sys calls', value: '64' },
-      { label: 'Apps', value: '12' },
-    ],
-    meters: [
-      { label: 'Isolation', value: 0.94 },
-      { label: 'Throughput', value: 0.85 },
-      { label: 'Ergonomics', value: 0.79 },
-    ],
-    tech: ['Rust', 'WebAssembly', 'TypeScript', 'SharedArrayBuffer'],
-    shots: ['Tiling workspace', 'Kernel monitor', 'Shell multiplexer'],
-    demo: 'https://example.com/demo/cyber-os',
-    github: 'https://github.com/your-username/cyber-os',
+    demo: 'https://github.com/rinnetamine/timerr.lat',
+    github: 'https://github.com/rinnetamine/timerr.lat',
   },
 ];
 

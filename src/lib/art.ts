@@ -17,30 +17,43 @@ function rng(seed: number) {
  * Draws procedural "screenshot" art for a project into the rect (x, y, w, h).
  * `variant` selects a different screenshot, `t` (seconds) animates it.
  */
+const images = new Map<string, HTMLImageElement>();
+
+/** Returns the screenshot once it has loaded; starts loading it on first request. */
+function screenshot(src: string) {
+  let img = images.get(src);
+  if (!img) {
+    img = new Image();
+    img.src = src;
+    images.set(src, img);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 export function drawArt(ctx: Ctx, p: Project, x: number, y: number, w: number, h: number, variant = 0, t = 0) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
   ctx.translate(x, y);
+  const src = p.shots[variant]?.src;
+  const img = src ? screenshot(src) : null;
+  if (img) {
+    // cover-fit, anchored to the top so page headers stay visible
+    const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    ctx.drawImage(img, (w - img.naturalWidth * k) / 2, 0, img.naturalWidth * k, img.naturalHeight * k);
+    ctx.restore();
+    return;
+  }
   switch (p.id) {
-    case 'web-engine':
+    case 'octa-coach':
+      drawCyberOs(ctx, w, h, variant, t);
+      break;
+    case 'my-vsaa':
       drawWebEngine(ctx, w, h, variant, t);
       break;
-    case 'ai-assistant':
+    case 'timerr':
       drawAssistant(ctx, w, h, variant, t);
-      break;
-    case 'shader-lab':
-      drawShader(ctx, w, h, variant, t);
-      break;
-    case 'pixel-rpg':
-      drawRpg(ctx, w, h, variant, t);
-      break;
-    case 'synth-app':
-      drawSynth(ctx, w, h, variant, t);
-      break;
-    case 'cyber-os':
-      drawCyberOs(ctx, w, h, variant, t);
       break;
   }
   ctx.restore();

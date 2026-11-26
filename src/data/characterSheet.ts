@@ -17,10 +17,8 @@ export const career = {
     { start: '2026-07-01', end: '2026-08-31' },
     { start: '2026-08-01', end: null },
   ],
-  about:
-    'I’m interested in technology and enjoy learning how different solutions and digital tools work. I’m reliable, punctual, and quick to learn, and I’m looking for an opportunity to build my skills and gain hands-on experience.',
+  note: ['Artjoms, 19.', 'IT support at Swedbank.', 'Studying CS at TSI.', 'Gone for a quest, back soon.'],
   lore: 'A curious maker from Latvia, learning the craft of computer science and helping people navigate technology. From C# applications and Laravel websites to optical-network data and end-user support, every quest brings a new system to understand.',
-  downtime: 'Outside work, I enjoy videography, board games and D&D, collecting perfumes, and exploring unusual tech gadgets and handheld consoles.',
   recommendation: {
     quote: 'Responsible, precise and reliable. Particularly diligent with data, and able to handle most tasks independently after a short time.',
     author: 'Valdemārs Grimms',
@@ -28,23 +26,29 @@ export const career = {
   },
   languages: [
     { name: 'Russian', level: 'Native' },
-    { name: 'English', level: 'C1 / B2' },
+    { name: 'English', level: 'C1' },
     { name: 'Latvian', level: 'B2' },
   ],
+  // Spellbook, ordered by spell level: cantrips are what I cast every day at Swedbank.
   skills: [
-    { name: 'Helpdesk & technical support', evidence: 'Swedbank · hardware, software and network troubleshooting, remote user support and ticketing systems', tier: 'In practice', rank: 3, glyph: '✧' },
-    { name: 'Remote user support', evidence: 'Remote user support listed in the CV; Swedbank telephone support for internal employees', tier: 'In practice', rank: 3, glyph: '↗' },
-    { name: 'Hardware & software knowledge', evidence: 'Knowledge of computer hardware and software, advanced computer skills and troubleshooting listed in the CV', tier: 'In practice', rank: 3, glyph: '⌘' },
-    { name: 'Problem solving & troubleshooting', evidence: 'Swedbank hardware, software and network troubleshooting; the LMT recommendation highlights independent solutions and handling unfamiliar situations', tier: 'In practice', rank: 3, glyph: '◇' },
-    { name: 'Teamwork & communication', evidence: 'Technical guidance for colleagues at Swedbank, team investigation of issues, and customer service at Gongu', tier: 'In practice', rank: 3, glyph: '☷' },
-    { name: 'Time planning & reliability', evidence: 'Time planning listed in the CV; profile describes reliability and punctuality, supported by the LMT recommendation', tier: 'In practice', rank: 3, glyph: '◷' },
-    { name: 'Data entry & management', evidence: 'LMT · accurate data entry and verification, praised for diligence with data', tier: 'In practice', rank: 3, glyph: '▤' },
-    { name: 'Agile & team leadership', evidence: 'OCTA Tech Challenge · team captain, Kanban workflow, task prioritisation, coordinating people and AI agents', tier: 'Project experience', rank: 2, glyph: '⚑' },
-    { name: 'Network data & schematics', evidence: 'LMT · optical-network digital twin built from document schematics and tables', tier: 'Project experience', rank: 2, glyph: '⌘' },
-    { name: 'Technical documentation', evidence: 'Documented projects at OFFSEQ, AVBALTIC and Timerr; technical documentation analysis', tier: 'Project experience', rank: 2, glyph: '¶' },
-    { name: 'Modern AI tools', evidence: 'Listed CV skill; used in the Open Data & AI hackathon project', tier: 'Project experience', rank: 2, glyph: 'AI' },
-    { name: 'Active Directory', evidence: 'Listed in CV skills; no proficiency rating supplied', tier: 'Listed skill', rank: 1, glyph: '✦' },
-    { name: 'Office tools & digital literacy', evidence: 'Microsoft Office and advanced computer skills listed in the CV', tier: 'Listed skill', rank: 1, glyph: '▤' },
+    { name: 'Helpdesk', icon: 'headset', level: 0, cast: 'phone, tickets', detail: 'My day job at Swedbank. A colleague calls, I log the ticket, and we work out whether it’s the hardware, the software or the network.' },
+    { name: 'Identity & access', icon: 'key', level: 0, cast: 'AD, Entra, SailPoint', detail: 'Pretty much every day: Active Directory and Entra for accounts and groups, SailPoint for who gets access to what.' },
+    { name: 'Devices', icon: 'laptop', level: 0, cast: 'Azure, Intune', detail: 'Azure and Intune for the laptops and phones people actually work on.' },
+    { name: 'Reading schematics', icon: 'schematic', level: 1, cast: 'LMT', detail: 'At LMT I turned paper drawings of the optical network into data, line by line, then checked every connection against the original.' },
+    { name: 'Writing it down', icon: 'scroll', level: 1, cast: 'docs, defenses', detail: 'Every internship ended with documentation and a defense, so I write things so the next person can follow them.' },
+    { name: 'A bit of code', icon: 'code', level: 2, cast: 'school, internships', detail: 'School and internships had me building in Laravel (Timerr, AVBALTIC) and C# (OFFSEQ). I can find my way around a codebase, but I’m not a developer yet.' },
+    { name: 'Running a board', icon: 'kanban', level: 2, cast: 'Kanban', detail: 'At the OCTA Tech Challenge I kept the Kanban board for the whole team, people and AI agents alike, and still wrote code in between.' },
+  ],
+  personality: [
+    { label: 'Personality Trait', text: 'Patient and curious. Likes knowing how things work.' },
+    { label: 'Ideal', text: 'Learning. Every system is worth understanding.' },
+    { label: 'Bond', text: 'Tech gear, video and board games, fantasy and role-playing.' },
+    { label: 'Flaw', text: 'Still learning, and a little too careful.' },
+  ],
+  tools: ['Active Directory', 'Entra ID', 'Intune', 'Azure', 'SailPoint'],
+  equipment: [
+    { icon: 'handheld', name: 'Handheld consoles', detail: 'I like gear that does its own strange thing, not another phone or laptop. Handhelds most of all, which is why this site is a PSP.' },
+    { icon: 'camera', name: 'A pocket camera', detail: 'I film my life, mostly small moments that would otherwise slip by.' },
   ],
   quests: [
     { title: 'OCTA Coach', organization: 'OCTA Tech Challenge · Balcia Insurance SE & LTAB', period: 'Latest hackathon', award: true, detail: 'Team captain. We pitched OCTA Coach, a platform linking insurers and customers with a driver-scoring algorithm for more personalised motor insurance pricing. I coordinated the team and built an Agile Kanban workflow that combined people and AI agents, prioritising tasks and merging work from different areas into one product, while still helping with development.', link: 'https://lnkd.in/dv33vvyx' },
@@ -60,8 +64,15 @@ export const career = {
   ],
 };
 
-/** Only the standout projects and events stay in the Quest Log; jobs and internships belong on the Experience page. */
-export const questLog = career.quests.filter((q) => ['OCTA Coach', 'My VSAA', 'Timerr'].includes(q.title));
+/** Features & Traits shown on the sheet: strengths from the LMT recommendation, feats and background from the CV. Hobbies live in career.equipment and career.personality. */
+export const traits = [
+  { icon: 'question', title: 'Asks good questions', tag: 'Class feature', detail: 'At LMT my supervisor noted that when I needed help I asked specific, well-considered questions. The rest of the time I worked it out myself.' },
+  { icon: 'lens', title: 'Checks twice', tag: 'Class feature', detail: 'A digital twin is only useful if it matches the real network, so a lot of my LMT internship was finding the lines that didn’t and fixing them.' },
+  { icon: 'flag', title: 'Team captain', tag: 'Feat', detail: 'Captained our team at the OCTA Tech Challenge, running a Kanban board where some of the teammates were AI agents.' },
+  { icon: 'cup', title: 'Hackathon winner', tag: 'Feat', detail: 'Our BornDigital team won at the VARAM & LATA Open Data and AI hackathon with My VSAA.' },
+  { icon: 'tray', title: 'A year on the restaurant floor', tag: 'Background', detail: 'Waiting tables at Gongu taught me to stay calm when ten people need something at once. Helpdesk uses the same muscle.' },
+  { icon: 'book', title: 'Studies', tag: 'Training', detail: 'BSc Computer Science at TSI, after four years at Riga State Technical School.' },
+];
 
 /** CV skills mapped onto D&D skill lines. A tag means "proficient", with the real-world evidence. */
 export const dndSkills: Record<Ability, { name: string; tag?: string }[]> = {

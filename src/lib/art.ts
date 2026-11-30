@@ -503,6 +503,204 @@ function drawCyberOs(ctx: Ctx, w: number, h: number, v: number, t: number) {
 }
 
 /** Draws a realistic UMD optical disc label (artwork + silver outer rim + large white center hub with blue UMD logo + title banner). */
+/** Per-project key art for the disc, drawn in the ring between the hub and the rim. */
+function drawDiscMotif(ctx: Ctx, p: Project, c: number, r: number, hubR: number) {
+  const glow = (blur: number) => {
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = blur;
+  };
+  const polar = (a: number, rr: number): [number, number] => [c + Math.cos(a) * rr, c + Math.sin(a) * rr];
+
+  switch (p.id) {
+    case 'octa-coach': {
+      // Night road running into the hub, with light trails
+      const road = ctx.createLinearGradient(0, c, 0, c + r);
+      road.addColorStop(0, 'rgba(2, 6, 12, 0)');
+      road.addColorStop(1, 'rgba(2, 6, 12, 0.75)');
+      ctx.fillStyle = road;
+      ctx.beginPath();
+      ctx.moveTo(c - r * 0.12, c);
+      ctx.lineTo(c + r * 0.12, c);
+      ctx.lineTo(c + r * 0.95, c + r);
+      ctx.lineTo(c - r * 0.95, c + r);
+      ctx.closePath();
+      ctx.fill();
+      glow(r * 0.06);
+      ctx.lineCap = 'round';
+      for (const [side, col] of [[-1, '#ffffff'], [1, '#ff5a4f']] as const) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = r * 0.018;
+        ctx.beginPath();
+        ctx.moveTo(c + side * r * 0.08, c + r * 0.1);
+        ctx.quadraticCurveTo(c + side * r * 0.3, c + r * 0.6, c + side * r * 0.62, c + r);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = r * 0.012;
+      ctx.setLineDash([r * 0.05, r * 0.06]);
+      ctx.beginPath();
+      ctx.moveTo(c, c + r * 0.1);
+      ctx.lineTo(c, c + r);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Driver-score gauge over the top: ticks, then a lit arc up to 92%
+      const a0 = Math.PI * 0.8;
+      const a1 = Math.PI * 2.2;
+      const gr = r * 0.74;
+      for (let i = 0; i <= 40; i++) {
+        const a = a0 + ((a1 - a0) * i) / 40;
+        const long = i % 5 === 0;
+        ctx.strokeStyle = long ? '#ffffff' : 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = r * (long ? 0.016 : 0.008);
+        ctx.beginPath();
+        ctx.moveTo(...polar(a, gr + r * 0.06));
+        ctx.lineTo(...polar(a, gr + r * (long ? 0.16 : 0.12)));
+        ctx.stroke();
+      }
+      const arc = ctx.createLinearGradient(c - gr, 0, c + gr, 0);
+      arc.addColorStop(0, '#34d399');
+      arc.addColorStop(0.6, p.color);
+      arc.addColorStop(1, '#f97316');
+      glow(r * 0.08);
+      ctx.strokeStyle = arc;
+      ctx.lineWidth = r * 0.05;
+      ctx.beginPath();
+      ctx.arc(c, c, gr, a0, a0 + (a1 - a0) * 0.92);
+      ctx.stroke();
+      // Needle tip resting at the score
+      const an = a0 + (a1 - a0) * 0.92;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(...polar(an, gr), r * 0.04, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'my-vsaa': {
+      // Starry night sky
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 90; i++) {
+        const a = rnd() * Math.PI * 2;
+        const rr = hubR + rnd() * (r - hubR);
+        ctx.globalAlpha = 0.25 + rnd() * 0.6;
+        ctx.beginPath();
+        ctx.arc(...polar(a, rr), r * (0.004 + rnd() * 0.01), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Latvian folk belt borders (zigzag) inside the rim and around the hub
+      const zigzag = (rr: number, amp: number, n: number) => {
+        ctx.beginPath();
+        for (let i = 0; i <= n * 2; i++) {
+          const [x, y] = polar((Math.PI * i) / n, rr + (i % 2 ? amp : -amp));
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+        ctx.stroke();
+      };
+      ctx.strokeStyle = '#e9d5ff';
+      ctx.lineWidth = r * 0.012;
+      glow(r * 0.04);
+      zigzag(r * 0.9, r * 0.035, 48);
+      zigzag(hubR + r * 0.08, r * 0.025, 28);
+
+      // Ring of Auseklis (morning star) ornaments
+      const auseklis = (x: number, y: number, s: number, rot: number) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.lineWidth = s * 0.16;
+        ctx.lineJoin = 'miter';
+        for (let k = 0; k < 4; k++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.25, -s * 0.25);
+          ctx.lineTo(0, -s);
+          ctx.lineTo(s * 0.25, -s * 0.25);
+          ctx.stroke();
+        }
+        ctx.rotate(Math.PI / 4);
+        ctx.strokeRect(-s * 0.32, -s * 0.32, s * 0.64, s * 0.64);
+        ctx.restore();
+      };
+      ctx.strokeStyle = '#ffffff';
+      glow(r * 0.07);
+      for (let i = 0; i < 8; i++) {
+        const a = -Math.PI / 2 + (Math.PI * 2 * i) / 8;
+        auseklis(...polar(a, r * 0.68), r * (i === 0 ? 0.14 : 0.1), a);
+      }
+      break;
+    }
+    case 'timerr': {
+      // Clock dial: minute ticks and hour bars round the rim
+      for (let i = 0; i < 60; i++) {
+        const a = (Math.PI * 2 * i) / 60;
+        const hour = i % 5 === 0;
+        ctx.strokeStyle = hour ? '#ffffff' : 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = r * (hour ? 0.028 : 0.009);
+        ctx.beginPath();
+        ctx.moveTo(...polar(a, r * (hour ? 0.76 : 0.82)));
+        ctx.lineTo(...polar(a, r * 0.9));
+        ctx.stroke();
+      }
+
+      // Two arrows chasing each other round the hub: give an hour, get an hour back
+      glow(r * 0.07);
+      ctx.strokeStyle = '#bbf7d0';
+      ctx.fillStyle = '#bbf7d0';
+      ctx.lineWidth = r * 0.04;
+      ctx.lineCap = 'round';
+      const ar = r * 0.6;
+      for (const start of [-Math.PI * 0.95, Math.PI * 0.05]) {
+        const end = start + Math.PI * 0.72;
+        ctx.beginPath();
+        ctx.arc(c, c, ar, start, end);
+        ctx.stroke();
+        const [tx, ty] = polar(end, ar);
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(end + Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.07, 0);
+        ctx.lineTo(-r * 0.05, -r * 0.065);
+        ctx.lineTo(-r * 0.05, r * 0.065);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Time-credit coins riding the loop
+      for (const a of [-Math.PI * 0.18, Math.PI * 0.82]) {
+        const [x, y] = polar(a, ar);
+        ctx.fillStyle = '#facc15';
+        ctx.shadowColor = '#facc15';
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.075, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = r * 0.012;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.05, 0, Math.PI * 2);
+        ctx.stroke();
+        // tiny hourglass on the coin
+        ctx.fillStyle = '#a16207';
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.025, y - r * 0.03);
+        ctx.lineTo(x + r * 0.025, y - r * 0.03);
+        ctx.lineTo(x - r * 0.025, y + r * 0.03);
+        ctx.lineTo(x + r * 0.025, y + r * 0.03);
+        ctx.closePath();
+        ctx.fill();
+      }
+      break;
+    }
+  }
+}
+
 /**
  * Printed UMD disc as seen through the cartridge's round window: clear outer rim,
  * a printed project-colour gradient and the white centre hub with the UMD mark. The title lives
@@ -541,6 +739,11 @@ export function drawDiscLabel(ctx: Ctx, p: Project, size: number) {
     ctx.arc(c, c, rr, 0, Math.PI * 2);
     ctx.stroke();
   }
+
+  // Project key art in the ring between hub and rim
+  ctx.save();
+  drawDiscMotif(ctx, p, c, r, hubR);
+  ctx.restore();
 
   // Two light sweeps across the disc, like a real optical disc catching the light
   const sweep = ctx.createConicGradient(-Math.PI / 4, c, c);

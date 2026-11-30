@@ -39,69 +39,68 @@ function TableAndPaper() {
   </>;
 }
 
-/** Painted tavern walls standing on the table's level, the back one just behind its far edge. The camera looks down
- *  ~45°, so it sees only the bottom of that wall. The room is painted small, blurred and hazy so it reads as farther
- *  away: hearth left of the sheet, bottle shelves behind the header, a moonlit window on the right. Open from above. */
-const ROOM = { width: 26, height: 8, back: -6.3, front: 10.5, floor: -.5 };
-function tavernWallTexture() {
+/** A far-away tavern painted at eye level and drawn as the scene's screen background, so it shows past the table's far
+ *  edge as a distant room instead of a wall the camera looks down on. Fitted like CSS cover, anchored to the top. */
+function tavernBackdropTexture() {
   return canvasTexture(2048, 1024, (c, random) => {
     const glow = (x: number, y: number, r: number, color: string, alpha: number) => {
       const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color.replace('A', String(alpha))); g.addColorStop(1, color.replace('A', '0'));
       c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
     };
-    c.fillStyle = '#070504'; c.fillRect(0, 0, 2048, 1024);
-    for (const ox of [536, 1970, 3404]) { c.setTransform(-.7, 0, 0, .94, ox, 356); // mirrored: the wall is seen from inside the room
-    // plank wall with timber beams
-    for (let x = -40; x < 2100; x += 34) { const l = 26 + random() * 14; c.fillStyle = `rgb(${l + 16},${l},${l * .6})`; c.fillRect(x, 330, 32, 380); c.fillStyle = '#0b0604'; c.fillRect(x + 32, 330, 2, 380); }
-    c.fillStyle = '#140c07'; c.fillRect(-40, 318, 2140, 26); c.fillRect(-40, 470, 2140, 14);
-    for (let y = 710, h = 6; y < 760; y += h, h *= 1.18) { c.fillStyle = `rgb(${24 + random() * 6},${15 + random() * 4},9)`; c.fillRect(-40, y, 2140, h); c.fillStyle = '#080503'; c.fillRect(-40, y, 2140, 1.5); }
-    // hearth (only once around the room)
-    if (ox === 1970) {
-    c.fillStyle = '#2c2621'; c.fillRect(372, 440, 280, 270);
-    for (let y = 440; y < 710; y += 22) for (let x = 372 + (y / 22 % 2) * 18; x < 652; x += 38) { const l = 36 + random() * 18; c.fillStyle = `rgb(${l + 6},${l},${l - 6})`; c.fillRect(x, y, 34, 19); }
-    c.fillStyle = '#1b0f08'; c.fillRect(352, 456, 320, 22);
-    c.fillStyle = '#050302'; c.beginPath(); c.moveTo(422, 710); c.lineTo(422, 540); c.quadraticCurveTo(512, 480, 602, 540); c.lineTo(602, 710); c.fill();
-    for (let i = 0; i < 4; i++) { c.fillStyle = '#2a160b'; c.fillRect(440 + i * 8, 640 - i * 9, 150 - i * 16, 10); }
-    glow(512, 630, 110, 'rgba(255,120,30,A)', .95); glow(505, 612, 55, 'rgba(255,205,100,A)', .95); glow(512, 590, 330, 'rgba(255,110,30,A)', .3);
+    const floorY = 125, vp = [1024, 70];
+    c.fillStyle = '#0a0705'; c.fillRect(0, 0, 2048, 1024);
+    // back wall: planks, beams
+    for (let x = 0; x < 2048; x += 22) { const l = 30 + random() * 12; c.fillStyle = `rgb(${l + 16},${l},${l * .6})`; c.fillRect(x, 0, 21, floorY); }
+    c.fillStyle = '#150d07'; c.fillRect(0, 6, 2048, 10); c.fillRect(0, 60, 2048, 5);
+    // floor with boards running toward the vanishing point
+    const fg = c.createLinearGradient(0, floorY, 0, 600); fg.addColorStop(0, '#2a1a0e'); fg.addColorStop(1, '#120b06'); c.fillStyle = fg; c.fillRect(0, floorY, 2048, 1024 - floorY);
+    c.save(); c.beginPath(); c.rect(0, floorY, 2048, 1024 - floorY); c.clip(); c.strokeStyle = '#0c0704'; c.lineWidth = 1.5;
+    for (let x = -3000; x < 5000; x += 140) { c.beginPath(); c.moveTo(vp[0], vp[1]); c.lineTo(x, 1024); c.stroke(); }
+    c.restore();
+    // hearth
+    c.fillStyle = '#3a332c'; c.fillRect(560, 28, 120, floorY - 28);
+    for (let y = 28; y < floorY; y += 9) for (let x = 560 + (y / 9 % 2) * 7; x < 680; x += 15) { const l = 46 + random() * 18; c.fillStyle = `rgb(${l + 6},${l},${l - 6})`; c.fillRect(x, y, 14, 8); }
+    c.fillStyle = '#1b0f08'; c.fillRect(550, 34, 140, 8);
+    c.fillStyle = '#050302'; c.beginPath(); c.moveTo(585, floorY); c.lineTo(585, 78); c.quadraticCurveTo(620, 58, 655, 78); c.lineTo(655, floorY); c.fill();
+    glow(620, 115, 46, 'rgba(255,120,30,A)', .95); glow(618, 110, 20, 'rgba(255,210,110,A)', .95); glow(620, 100, 150, 'rgba(255,110,30,A)', .3);
+    // bar with bottle shelves
+    for (const sy of [48, 78]) {
+      c.fillStyle = '#1e130b'; c.fillRect(860, sy, 330, 3);
+      for (let x = 864; x < 1185; x += 6 + random() * 5) { const h = 9 + random() * 7; c.fillStyle = ['#2f5a34', '#7a4a1a', '#4d2e18', '#2d415a', '#8a5a1c', '#5e2228'][Math.floor(random() * 6)]; c.fillRect(x, sy - h, 4, h); c.fillRect(x + 1.2, sy - h - 4, 1.6, 4); }
     }
-    // shelves of bottles, bar counter under the left ones
-    for (const [x0, w] of [[800, 420], [40, 300]]) for (const sy of [540, 620]) {
-      c.fillStyle = '#1e130b'; c.fillRect(x0, sy, w, 9);
-      for (let x = x0 + 8; x < x0 + w - 20; x += 16 + random() * 14) {
-        const h = 30 + random() * 22; c.fillStyle = ['#1f3a22', '#4a2a10', '#2d1a0e', '#1c2836', '#5a3a12', '#3d1518'][Math.floor(random() * 6)];
-        c.fillRect(x, sy - h, 13, h); c.fillRect(x + 4, sy - h - 12, 5, 12); c.fillStyle = 'rgba(255,214,150,.26)'; c.fillRect(x + 2, sy - h + 4, 2, h - 8);
-      }
-    }
-    c.fillStyle = '#24160c'; c.fillRect(20, 660, 340, 50); c.fillStyle = '#3a2413'; c.fillRect(10, 652, 360, 10);
+    c.fillStyle = '#2a190d'; c.fillRect(840, 92, 370, floorY - 92); c.fillStyle = '#4a2e18'; c.fillRect(834, 89, 382, 5);
     // window with moonlight
-    c.fillStyle = '#120b06'; c.fillRect(1430, 360, 170, 190);
-    c.fillStyle = '#2e3d52'; for (const [x, y] of [[1442, 372], [1520, 372], [1442, 460], [1520, 460]]) c.fillRect(x, y, 68, 78);
-    glow(1515, 455, 220, 'rgba(110,140,190,A)', .2);
-    // barrels
-    for (const [x, y, k] of [[1760, 640, 1], [1880, 650, 1.1], [1820, 560, .9], [1290, 655, .9]]) {
-      c.fillStyle = '#3b2412'; c.beginPath(); c.ellipse(x, y, 52 * k, 62 * k, 0, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#151009'; c.lineWidth = 5 * k; for (const dy of [-34, 34]) { c.beginPath(); c.ellipse(x, y + dy * k, 46 * k, 12 * k, 0, 0, Math.PI * 2); c.stroke(); }
+    c.fillStyle = '#120b06'; c.fillRect(1392, 24, 76, 62);
+    c.fillStyle = '#3a4d68'; for (const [x, y] of [[1397, 29], [1432, 29], [1397, 57], [1432, 57]]) c.fillRect(x, y, 31, 25);
+    glow(1430, 55, 110, 'rgba(110,140,190,A)', .22);
+    // barrels against the wall
+    for (const [x, y] of [[1590, 108], [1628, 110], [1609, 86], [380, 108]]) { c.fillStyle = '#4a2d16'; c.beginPath(); c.ellipse(x, y, 17, 20, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#1a120a'; c.lineWidth = 2; for (const dy of [-10, 10]) { c.beginPath(); c.ellipse(x, y + dy, 15, 4, 0, 0, Math.PI * 2); c.stroke(); } }
+    // hanging lanterns
+    for (const x of [300, 470, 760, 1030, 1290, 1540, 1780]) { const y = 22 + random() * 10; c.strokeStyle = '#0a0604'; c.lineWidth = 1; c.beginPath(); c.moveTo(x, 16); c.lineTo(x, y); c.stroke(); c.fillStyle = '#1a120a'; c.fillRect(x - 4, y, 8, 10); glow(x, y + 5, 55, 'rgba(255,165,60,A)', .5); glow(x, y + 5, 8, 'rgba(255,225,150,A)', .95); }
+    // tables with candles, bigger as they come closer
+    for (let i = 0; i < 14; i++) {
+      const d = random(), y = floorY + 12 + d * 300, s = .35 + d * 1.6, x = 120 + random() * 1800;
+      c.fillStyle = '#1c1008'; c.fillRect(x - 6 * s, y, 3 * s, 22 * s); c.fillRect(x + 3 * s, y, 3 * s, 22 * s);
+      c.fillStyle = '#3a2413'; c.beginPath(); c.ellipse(x, y, 30 * s, 8 * s, 0, 0, Math.PI * 2); c.fill();
+      glow(x, y - 4 * s, 30 * s, 'rgba(255,170,70,A)', .7); glow(x, y - 4 * s, 4 * s, 'rgba(255,230,160,A)', .95);
     }
-    // distant tables with candles, hanging lanterns
-    for (const x of [760, 1080, 1640, 1990, 230]) { c.fillStyle = '#180e07'; c.fillRect(x - 70, 680, 140, 14); c.fillRect(x - 60, 694, 10, 40); c.fillRect(x + 50, 694, 10, 40); glow(x + random() * 30 - 15, 670, 60, 'rgba(255,170,70,A)', .7); }
-    for (const x of [160, 720, 1000, 1330, 1690, 1960]) { const y = 380 + random() * 40; c.strokeStyle = '#0a0604'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 330); c.lineTo(x, y); c.stroke(); c.fillStyle = '#1a120a'; c.fillRect(x - 10, y, 20, 26); glow(x, y + 13, 90, 'rgba(255,165,60,A)', .55); glow(x, y + 13, 18, 'rgba(255,225,150,A)', .9); }
-    }
-    // distance: soften and haze, then fade the unseen upper wall into the dark
-    c.setTransform(1, 0, 0, 1, 0, 0);
+    // distance: soften, warm haze, and let the near floor fall into the dark
     c.filter = 'blur(1.5px)'; c.drawImage(c.canvas, 0, 0); c.filter = 'none';
-    c.fillStyle = 'rgba(24,15,9,.3)'; c.fillRect(0, 0, 2048, 1024);
-    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#000'); v.addColorStop(.4, '#000000cc'); v.addColorStop(.6, '#00000000'); v.addColorStop(1, '#00000022'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
+    const haze = c.createLinearGradient(0, 0, 0, 300); haze.addColorStop(0, 'rgba(60,36,18,.35)'); haze.addColorStop(1, 'rgba(60,36,18,0)'); c.fillStyle = haze; c.fillRect(0, 0, 2048, 300);
+    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#00000066'); v.addColorStop(.06, '#00000000'); v.addColorStop(.25, '#00000000'); v.addColorStop(.6, '#000000ee'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
   }, 33);
 }
 
 function TavernBackdrop() {
-  const [wall, dark] = useMemo(() => [
-    new THREE.MeshBasicMaterial({ map: tavernWallTexture(), side: THREE.BackSide, fog: false, toneMapped: false }),
-    new THREE.MeshBasicMaterial({ color: '#1a110a', side: THREE.BackSide, fog: false, toneMapped: false }), // floor
-  ], []);
-  useEffect(() => () => { wall.map?.dispose(); wall.dispose(); dark.dispose(); }, [wall, dark]);
-  useFrame(({ clock }) => { const t = clock.elapsedTime; wall.color.setScalar(.85 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02); });
-  return <mesh position={[0, ROOM.floor + ROOM.height / 2, (ROOM.back + ROOM.front) / 2]} material={[wall, wall, dark, dark, wall, wall]}><boxGeometry args={[ROOM.width, ROOM.height, ROOM.front - ROOM.back]}/></mesh>;
+  const scene = useThree(s => s.scene); const size = useThree(s => s.size);
+  const tex = useMemo(() => tavernBackdropTexture(), []);
+  useEffect(() => { scene.background = tex; return () => { scene.background = null; tex.dispose(); }; }, [scene, tex]);
+  useEffect(() => {
+    const aspect = size.width / size.height;
+    if (aspect < 2) { tex.repeat.set(aspect / 2, 1); tex.offset.set((1 - aspect / 2) / 2, 0); } else { tex.repeat.set(1, 2 / aspect); tex.offset.set(0, 1 - 2 / aspect); }
+  }, [tex, size]);
+  useFrame(({ clock }) => { const t = clock.elapsedTime; scene.backgroundIntensity = .9 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02; });
+  return null;
 }
 
 function Candle({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
@@ -1105,7 +1104,7 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A player, between sessions.</small></div>
     <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 14.7, 6.5], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
-      <color attach="background" args={['#100c09']}/><TavernBackdrop/><fog attach="fog" args={['#100c09', 22, 40]}/>
+      <TavernBackdrop/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>

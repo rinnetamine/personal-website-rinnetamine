@@ -77,13 +77,13 @@ function noteTexture() {
     c.fillStyle = '#2b1a0e'; c.textBaseline = 'alphabetic';
     c.font = "500 104px Caveat, 'Bradley Hand', 'Segoe Print', cursive";
     career.note.forEach((line, i) => { const fit = Math.min(1, 840 / c.measureText(line).width); c.save(); c.translate(95 + (i % 2) * 14, 235 + i * 128); c.rotate(-.02 + (i % 3) * .012); c.scale(fit, fit); c.fillText(line, 0, 0); c.restore(); });
-    // Sketchy arrow on the left, pointing left away from "contact me", drawn twice with a little wobble.
+    // Sketchy arrow pointing left, off the note, at the red contact seals on the sheet.
     c.save(); c.translate(525, 612); c.rotate(-.02); c.font = "500 88px Caveat, 'Bradley Hand', 'Segoe Print', cursive"; c.fillText('contact me', 0, 0); c.restore();
     c.strokeStyle = '#2b1a0e'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) {
       const j = () => (random() - .5) * 10; c.lineWidth = 7 - pass * 2;
-      c.beginPath(); c.moveTo(110 + j() / 3, 588 + j() / 3); c.bezierCurveTo(220 + j(), 578 + j(), 360 + j(), 594 + j(), 495 + j() / 3, 582 + j() / 3); c.stroke();
-      c.beginPath(); c.moveTo(152 + j() / 2, 560 + j() / 2); c.lineTo(108 + j() / 3, 588 + j() / 3); c.lineTo(154 + j() / 2, 616 + j() / 2); c.stroke();
+      c.beginPath(); c.moveTo(40 + j() / 3, 535 + j() / 3); c.bezierCurveTo(170 + j(), 535 + j(), 330 + j(), 600 + j(), 495 + j() / 3, 588 + j() / 3); c.stroke();
+      c.beginPath(); c.moveTo(95 + j() / 2, 510 + j() / 2); c.lineTo(38 + j() / 3, 535 + j() / 3); c.lineTo(88 + j() / 2, 571 + j() / 2); c.stroke();
     }
     texture.needsUpdate = true;
   };
@@ -223,13 +223,11 @@ function HandModel() {
 // World-space centre of the note (the scene group is turned by -0.04 rad).
 const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 4.38);
 
-function PinnedNote({ onOpen, onContact }: { onOpen: () => void; onContact: () => void }) {
+function PinnedNote({ onOpen }: { onOpen: () => void }) {
   const texture = useMemo(noteTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   return <group position={[5.75, 0, 4.15]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .012, 0]} receiveShadow><planeGeometry args={[2.6, 1.88]}/><meshStandardMaterial map={texture} transparent alphaTest={.5} roughness={.95} side={THREE.DoubleSide}/></mesh>
-    {/* Invisible hit area over the "contact me" arrow (canvas x 80–980, y 530–710). */}
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[.046, .02, .635]} onClick={e => { e.stopPropagation(); onContact(); }} onPointerOver={onContact}><planeGeometry args={[2.29, .46]}/><meshBasicMaterial transparent opacity={0} depthWrite={false}/></mesh>
     <group position={[-.95, 0, -.72]} rotation={[-.6, 0, .5]}>
       <mesh castShadow position={[0, .32, 0]}><boxGeometry args={[.2, .64, .025]}/><meshStandardMaterial color="#b9bcc0" metalness={.9} roughness={.28}/></mesh>
       <mesh castShadow position={[0, .68, 0]}><boxGeometry args={[.46, .07, .1]}/><meshStandardMaterial color="#806132" metalness={.75} roughness={.35}/></mesh>
@@ -1027,7 +1025,6 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   const [drinkToken, setDrinkToken] = useState(0);
   const [quill, setQuill] = useState(false);
   const [noteFocus, setNoteFocus] = useState(false);
-  const [contactOpen, setContactOpen] = useState(false);
   const [ink, setInk] = useState<InkPoint[][]>([]);
   const [tip, setTip] = useState({x: 0, y: 0});
   const drawing = useRef(false);
@@ -1056,7 +1053,7 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>
         <group ref={sceneGroupRef} rotation={[0, -.04, 0]}>
-          <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/><HornedHelmet {...propDrag}/><WolfMedallion {...propDrag}/><BrimstoneSigil {...propDrag}/><EyeOfCthulhu {...propDrag}/><PinnedNote onOpen={() => { setReadMode(false); setNoteFocus(true); }} onContact={() => setContactOpen(true)}/>
+          <SurfaceInk strokes={ink} projectRef={inkProject} sceneGroupRef={sceneGroupRef}/><TableAndPaper/><Candle position={[-5.8, 0, -4.1]}/><Candle position={[4.8, 0, -4.6]} scale={1.25}/><Candle position={[6, 0, -4]} scale={.7}/><HornedHelmet {...propDrag}/><WolfMedallion {...propDrag}/><BrimstoneSigil {...propDrag}/><EyeOfCthulhu {...propDrag}/><PinnedNote onOpen={() => { setReadMode(false); setNoteFocus(true); }}/>
           <Mug footprintsRef={footprintsRef} sips={sips} drink={() => { setSips(v => Math.min(5, v + 1)); setDrinkToken(v => v + 1); }}/>{sips >= 5 && <RefillHand/>}<BeerContext.Provider value={{empty: sips >= 5, pay: () => setSips(0)}}><CoinsAndQuill quillHeld={quill} onPickQuill={() => setQuill(true)} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>{spawnedCoins.map((color,i) => <DraggableCoin key={`spawn-${i}`} index={20+i} color={color} initialPosition={[4.4 + (i % 5)*.38,.05, .4 + (Math.floor(i/5)%6)*.4]} initialRotationY={i} resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>)}</BeerContext.Provider>
           <NumberedDie footprintIndex={7} position={[-5.5, .5, .4]} sides={20} color="#33564e" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
           <NumberedDie footprintIndex={8} position={[-6.1, .46, 1.8]} sides={12} color="#5b2b2b" resetToken={reset} footprintsRef={footprintsRef} onDragChange={setDraggingProp} onHoverChange={onHoverChange}/>
@@ -1083,12 +1080,6 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
       <li><a href="https://sketchfab.com/3d-models/human-hand-with-peel-3d-fda46140e38747f3b69d4ad08f039c94" target="_blank" rel="noreferrer">Human hand</a> by peel-3d.com</li>
       <li>Licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, resized and restyled.</li>
     </ul></details>
-    {contactOpen && <nav className="note-contacts" aria-label="Contact">
-      <button className="note-contacts__close" onClick={() => setContactOpen(false)} aria-label="Close contact links">×</button>
-      <a href={`mailto:${career.email}`}>Email me</a>
-      <a href={career.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-      <a href={career.github} target="_blank" rel="noreferrer">GitHub</a>
-    </nav>}
     {!ready && <div className="scene-loading">Lighting the candles…</div>}
     <div className="tavern-scene-controls"><p>{readMode ? 'Reading mode · Camera locked' : 'Drag to look around · Scroll outside the sheet to zoom'}</p><div><button onClick={() => { setReadMode(false); setNoteFocus(false); setReset(n => n + 1); }} aria-label="Reset tavern camera">↺</button></div></div>
   </div>;

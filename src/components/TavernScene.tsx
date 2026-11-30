@@ -309,11 +309,10 @@ function Mug({ sips, drink, footprintsRef }: { sips: number; drink: () => void; 
     mug.current.rotation.x = .85 * tilt + gulp;
     mug.current.rotation.z = -.18 * progress;
     mug.current.updateMatrixWorld(true);
-    [[0,.3,0,.85],[0,.85,0,.9],[0,1.5,0,1],[1,.8,0,.55]].forEach(([x,y,z,r],i) => {
-      const center = new THREE.Vector3(x,y,z).applyMatrix4(mug.current!.matrixWorld);
-      mug.current!.parent?.worldToLocal(center);
-      footprintsRef.current[11+i] = { x:center.x, y:center.y, z:center.z, r };
-    });
+    // Mask the sheet with the mug's real outline so it still covers the text when lifted toward the camera.
+    const center = new THREE.Vector3(0,.8,0).applyMatrix4(mug.current.matrixWorld);
+    mug.current.parent?.worldToLocal(center);
+    footprintsRef.current[11] = { x:center.x, y:center.y, z:center.z, r:1, object: mug.current };
   });
   const wood = useMemo(() => surfaceTexture('wood'), []);
   const foamPuffs = useMemo(() => {

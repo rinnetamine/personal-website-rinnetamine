@@ -101,9 +101,7 @@ export function Binder({ inConsole, draggingId, returningId, busy, onQuickLoad, 
 
                   {/* Subtle woven label tag at the bottom of the mesh pocket */}
                   <span className="sleeve__meta">
-                    <span className="sleeve__title">
-                      {p.title} <span className="sleeve__cat">/ {loaded ? 'In console' : p.purpose}</span>
-                    </span>
+                    <span className="sleeve__title">{p.title}</span>
                   </span>
                 </button>
               </li>

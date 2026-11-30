@@ -39,9 +39,10 @@ function TableAndPaper() {
   </>;
 }
 
-/** Painted tavern walls around the table. The camera looks down ~50°, so past the table's far edge it only sees the
- *  lower part of the back wall: hearth left of the sheet, bottle shelves behind the header, a moonlit window on the right. */
-const ROOM_SIZE = 44, ROOM_HEIGHT = 22;
+/** Painted tavern walls standing on the table's level, the back one just behind its far edge. The camera looks down
+ *  ~50°, so it sees only the bottom of that wall (foreshortened, hence painted tall): hearth left of the sheet, bottle
+ *  shelves behind the header, a moonlit window on the right. The box is open from above. */
+const ROOM = { width: 26, height: 8, back: -6.3, front: 10.5, floor: -.5 };
 function tavernWallTexture() {
   return canvasTexture(2048, 1024, (c, random) => {
     const glow = (x: number, y: number, r: number, color: string, alpha: number) => {
@@ -49,7 +50,7 @@ function tavernWallTexture() {
       c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
     };
     c.fillStyle = '#070504'; c.fillRect(0, 0, 2048, 1024);
-    c.setTransform(-1, 0, 0, 1.08, 2073, 244); // mirrored: the wall is seen from inside the room
+    c.setTransform(-1, 0, 0, 1.32, 2124, 85.6); // mirrored: the wall is seen from inside the room
     // plank wall with timber beams
     for (let x = -40; x < 2100; x += 34) { const l = 26 + random() * 14; c.fillStyle = `rgb(${l + 16},${l},${l * .6})`; c.fillRect(x, 330, 32, 380); c.fillStyle = '#0b0604'; c.fillRect(x + 32, 330, 2, 380); }
     c.fillStyle = '#140c07'; c.fillRect(-40, 318, 2140, 26); c.fillRect(-40, 470, 2140, 14);
@@ -84,7 +85,7 @@ function tavernWallTexture() {
     for (const x of [160, 720, 1000, 1330, 1690, 1960]) { const y = 380 + random() * 40; c.strokeStyle = '#0a0604'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 330); c.lineTo(x, y); c.stroke(); c.fillStyle = '#1a120a'; c.fillRect(x - 10, y, 20, 26); glow(x, y + 13, 90, 'rgba(255,165,60,A)', .55); glow(x, y + 13, 18, 'rgba(255,225,150,A)', .9); }
     // fade the unseen upper wall into the dark
     c.setTransform(1, 0, 0, 1, 0, 0);
-    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#000'); v.addColorStop(.45, '#000000cc'); v.addColorStop(.6, '#00000000'); v.addColorStop(1, '#00000044'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
+    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#000'); v.addColorStop(.4, '#000000cc'); v.addColorStop(.58, '#00000000'); v.addColorStop(1, '#00000022'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
   }, 33);
 }
 
@@ -95,7 +96,7 @@ function TavernBackdrop() {
   ], []);
   useEffect(() => () => { wall.map?.dispose(); wall.dispose(); dark.dispose(); }, [wall, dark]);
   useFrame(({ clock }) => { const t = clock.elapsedTime; wall.color.setScalar(.95 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02); });
-  return <mesh position={[0, -2 - ROOM_HEIGHT / 2, 0]} material={[wall, wall, dark, dark, wall, wall]}><boxGeometry args={[ROOM_SIZE, ROOM_HEIGHT, ROOM_SIZE]}/></mesh>;
+  return <mesh position={[0, ROOM.floor + ROOM.height / 2, (ROOM.back + ROOM.front) / 2]} material={[wall, wall, dark, dark, wall, wall]}><boxGeometry args={[ROOM.width, ROOM.height, ROOM.front - ROOM.back]}/></mesh>;
 }
 
 function Candle({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {

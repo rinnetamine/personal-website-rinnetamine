@@ -503,122 +503,80 @@ function drawCyberOs(ctx: Ctx, w: number, h: number, v: number, t: number) {
 }
 
 /** Draws a realistic UMD optical disc label (artwork + silver outer rim + large white center hub with blue UMD logo + title banner). */
+/** Resolves once the disc's screenshot has loaded (or straight away if there is none), so callers can redraw. */
+export function discArtReady(p: Project): Promise<void> {
+  const src = p.shots[0]?.src;
+  if (!src || screenshot(src)) return Promise.resolve();
+  const img = images.get(src)!;
+  return new Promise((resolve) => {
+    img.addEventListener('load', () => resolve(), { once: true });
+  });
+}
+
+/**
+ * Printed UMD disc as seen through the cartridge's round window: clear outer rim,
+ * full-bleed project art and the white centre hub with the UMD mark. The title lives in the
+ * binder caption, so the disc carries no text of its own.
+ * Fills a `size` square; the window circle touches all four edges.
+ */
 export function drawDiscLabel(ctx: Ctx, p: Project, size: number) {
   const c = size / 2;
+  const r = c * 0.955; // printed area; the rest is the clear polycarbonate rim
+  const hubR = r * 0.43;
   ctx.clearRect(0, 0, size, size);
   ctx.save();
+
+  // Clear outer rim of the disc
   ctx.beginPath();
   ctx.arc(c, c, c, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(214, 222, 232, 0.9)';
+  ctx.fill();
+
+  // 1. Full-bleed project art, clipped to the printed circle
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.clip();
-
-  // 1. Project artwork background across the disc
-  drawArt(ctx, p, 0, 0, size, size, 0, 1.2);
-
-  // Subtle radial shading & optical sheen
-  const vg = ctx.createRadialGradient(c, c, size * 0.12, c, c, c);
-  vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(0.82, 'rgba(0,0,0,0.2)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.65)');
-  ctx.fillStyle = vg;
+  ctx.fillStyle = p.accent;
   ctx.fillRect(0, 0, size, size);
+  drawArt(ctx, p, c - r, c - r, r * 2, r * 2, 0, 1.2);
 
-  // Diagonal optical reflection streak
-  const sheen = ctx.createLinearGradient(0, 0, size, size);
-  sheen.addColorStop(0.35, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.48, 'rgba(255,255,255,0.18)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(0, 0, size, size);
-
-  // 2. Metallic silver outer disc rim + thin project accent ring
-  ctx.lineWidth = size * 0.045;
-  ctx.strokeStyle = '#d4dbe6';
-  ctx.beginPath();
-  ctx.arc(c, c, c - ctx.lineWidth / 2, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = size * 0.014;
-  ctx.strokeStyle = p.color;
-  ctx.beginPath();
-  ctx.arc(c, c, c - size * 0.052, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Curved legal micro-text along the top/bottom rim like real UMD discs
-  ctx.lineWidth = size * 0.008;
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
-  ctx.setLineDash([size * 0.018, size * 0.008]);
-  ctx.beginPath();
-  ctx.arc(c, c, c - size * 0.072, -Math.PI * 0.78, -Math.PI * 0.22);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 3. Prominent stylized title banner across the upper half of the disc (above the center hub)
-  const titleY = c - size * 0.27;
-  ctx.save();
-  ctx.font = `900 ${size * 0.088}px system-ui, -apple-system, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = size * 0.022;
-  ctx.strokeStyle = 'rgba(8, 12, 20, 0.92)';
-  ctx.strokeText(p.title.toUpperCase(), c, titleY);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(p.title.toUpperCase(), c, titleY);
-
-  // Category sub-banner
-  ctx.font = `700 ${size * 0.044}px system-ui, sans-serif`;
+  // Tint the art in the project colour so every disc reads as one printed label
+  ctx.globalCompositeOperation = 'multiply';
   ctx.fillStyle = p.color;
-  ctx.strokeStyle = 'rgba(8, 12, 20, 0.9)';
-  ctx.lineWidth = size * 0.014;
-  ctx.strokeText(p.category.toUpperCase(), c, titleY + size * 0.068);
-  ctx.fillText(p.category.toUpperCase(), c, titleY + size * 0.068);
-  ctx.restore();
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = 'source-over';
 
-  // 4. Authentic large white UMD center hub ring (like the discs in the case photo)
-  const hubR = size * 0.23;
-  ctx.fillStyle = '#f3f6fa';
+  // Soft shading toward the bottom edge
+  const shade = ctx.createLinearGradient(0, c - r, 0, c + r);
+  shade.addColorStop(0, 'rgba(8, 12, 20, 0.1)');
+  shade.addColorStop(1, 'rgba(8, 12, 20, 0.5)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, size, size);
+
+  // 2. White centre hub with the UMD mark
   ctx.beginPath();
   ctx.arc(c, c, hubR, 0, Math.PI * 2);
+  ctx.fillStyle = '#f4f6f9';
   ctx.fill();
-
-  ctx.lineWidth = size * 0.01;
-  ctx.strokeStyle = '#cbd4e1';
-  ctx.beginPath();
-  ctx.arc(c, c, hubR, 0, Math.PI * 2);
+  ctx.lineWidth = size * 0.006;
+  ctx.strokeStyle = '#cfd6e0';
   ctx.stroke();
 
-  // Blue "UMD" wordmark + "UNIVERSAL MEDIA DISC" inside the white hub
-  ctx.fillStyle = '#2563eb';
-  ctx.font = `800 ${size * 0.082}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('UMD', c, c - size * 0.095);
-
-  ctx.fillStyle = '#475569';
-  ctx.font = `700 ${size * 0.024}px system-ui, sans-serif`;
-  ctx.fillText('UNIVERSAL MEDIA DISC', c, c - size * 0.038);
-
-  // Inner metallic clamping spindle ring
-  ctx.fillStyle = '#d1d8e2';
-  ctx.beginPath();
-  ctx.arc(c, c + size * 0.055, size * 0.075, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#1e242d';
-  ctx.beginPath();
-  ctx.arc(c, c + size * 0.055, size * 0.036, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Bottom small rating/region badge on the lower label
-  ctx.fillStyle = 'rgba(10, 14, 22, 0.85)';
-  ctx.beginPath();
-  ctx.roundRect(c - size * 0.09, c + size * 0.28, size * 0.18, size * 0.065, size * 0.015);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-  ctx.lineWidth = size * 0.006;
-  ctx.stroke();
-  ctx.fillStyle = '#fff';
-  ctx.font = `700 ${size * 0.04}px system-ui, sans-serif`;
-  ctx.fillText(p.year, c, c + size * 0.314);
+  ctx.fillStyle = '#6b8fc7';
+  ctx.font = `400 ${size * 0.1}px system-ui, -apple-system, sans-serif`;
+  ctx.fillText('UMD', c, c - size * 0.012);
+  ctx.fillStyle = '#5b6678';
+  ctx.font = `600 ${size * 0.022}px system-ui, sans-serif`;
+  ctx.fillText('UNIVERSAL MEDIA DISC', c, c + size * 0.058);
 
   ctx.restore();
+
+  // Thin edge between print and clear rim
+  ctx.beginPath();
+  ctx.arc(c, c, r, 0, Math.PI * 2);
+  ctx.lineWidth = size * 0.004;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.stroke();
 }

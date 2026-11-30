@@ -305,10 +305,3 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 .tavern-credits[open] summary, .tavern-credits summary:hover { opacity: 1; }
 .tavern-credits ul { margin: 6px 0 0; padding: 8px 10px 8px 22px; background: #1a120dcc; border: 1px solid #5a432c; border-radius: 4px; }
 .tavern-credits a { color: #e8cf95; }
-.note-contacts { position: absolute; right: 16px; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 10px; animation: note-contacts-in .25s ease-out; }
-.note-contacts a { color: #2b1a0e; background: #e9d3a3; border: 1px solid #6e5232; padding: 6px 14px; font: 500 22px Caveat, 'Bradley Hand', cursive; text-decoration: none; box-shadow: 0 4px 10px #0008; transform: rotate(-2deg); }
-.note-contacts a:nth-of-type(2) { transform: rotate(1.5deg); }
-.note-contacts a:hover { background: #f3e2b9; transform: rotate(0) translateY(-2px); }
-.note-contacts__close { border: 0; background: none; color: #d6bd94; font: 20px/1 system-ui, sans-serif; cursor: pointer; text-shadow: 0 2px 5px #000; }
-@keyframes note-contacts-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .note-contacts { animation: none; } }

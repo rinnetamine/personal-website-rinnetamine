@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getProject, PROJECTS, type ProjectId } from '../data/projects';
-import { discArtReady, drawDiscLabel } from '../lib/art';
+import { drawDiscLabel } from '../lib/art';
 import { drawScreen, drawSymbol, SCREEN_H, SCREEN_W, type Region, type ScreenMode, type SymbolKind } from '../lib/screen';
 
 export type Phase = 'idle' | 'inserting' | 'loaded' | 'ejecting';
@@ -761,17 +761,6 @@ function UmdDisc3D({ projectId }: { projectId: ProjectId }) {
     return g;
   }, []);
   const labelTex = useCanvasTexture(512, 512, (ctx) => drawDiscLabel(ctx, project, 512), [projectId]);
-  useEffect(() => {
-    let live = true;
-    discArtReady(project).then(() => {
-      if (!live) return;
-      drawDiscLabel((labelTex.image as HTMLCanvasElement).getContext('2d')!, project, 512);
-      labelTex.needsUpdate = true;
-    });
-    return () => {
-      live = false;
-    };
-  }, [project, labelTex]);
   const k = UMD_R / 50;
   const winR = UMD_WINDOW.r * k;
   const winY = (50 - UMD_WINDOW.cy) * k;

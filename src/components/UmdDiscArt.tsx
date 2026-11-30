@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import type { Project } from '../data/projects';
-import { discArtReady, drawDiscLabel } from '../lib/art';
+import { drawDiscLabel } from '../lib/art';
 
 /**
  * PSP UMD (Universal Media Disc) cartridge, label side up:
@@ -17,13 +17,7 @@ export function UmdDiscArt({ project, size = 104 }: { project: Project; size?: n
     const px = Math.round(size * 0.86 * Math.min(2, window.devicePixelRatio || 1));
     c.width = px;
     c.height = px;
-    const draw = () => drawDiscLabel(c.getContext('2d')!, project, px);
-    draw();
-    let live = true;
-    discArtReady(project).then(() => live && draw());
-    return () => {
-      live = false;
-    };
+    drawDiscLabel(c.getContext('2d')!, project, px);
   }, [project, size]);
 
   return (
@@ -39,6 +33,15 @@ export function UmdDiscArt({ project, size = 104 }: { project: Project; size?: n
             <stop offset="55%" stopColor="#eef1f5" />
             <stop offset="100%" stopColor="#d3dae4" />
           </linearGradient>
+          {/* Recess around the window: shadowed at the top, catching light at the bottom */}
+          <linearGradient id={`${uid}-recess`} x1="0" y1="6" x2="0" y2="93" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#8492a6" />
+            <stop offset="100%" stopColor="#ffffff" />
+          </linearGradient>
+          <linearGradient id={`${uid}-edge`} x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
+            <stop offset="60%" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
         </defs>
 
         {/* Shell: semicircular top around the disc, straight sides, rounded square bottom */}
@@ -47,6 +50,12 @@ export function UmdDiscArt({ project, size = 104 }: { project: Project; size?: n
           fill={`url(#${uid}-shell)`}
           stroke="#b6c2d2"
           strokeWidth="0.8"
+        />
+        {/* Polished top edge highlight */}
+        <path
+          d="M 3.5 49.5 A 46.5 46.5 0 0 1 96.5 49.5"
+          stroke={`url(#${uid}-edge)`}
+          strokeWidth="1"
         />
 
         {/* Embossed PSP mark (bottom left) and handheld icon (bottom right) */}
@@ -64,7 +73,7 @@ export function UmdDiscArt({ project, size = 104 }: { project: Project; size?: n
         <rect x="85" y="92" width="8" height="4" rx="2" fill="#a3afc0" />
 
         {/* Recessed round window around the disc */}
-        <circle cx="50" cy="49.5" r="43.6" fill="#c9d1dc" stroke="#aab6c6" strokeWidth="0.8" />
+        <circle cx="50" cy="49.5" r="44.2" fill="#c9d1dc" stroke={`url(#${uid}-recess)`} strokeWidth="1.4" />
       </svg>
 
       {/* Printed disc seen through the window */}

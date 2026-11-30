@@ -503,20 +503,10 @@ function drawCyberOs(ctx: Ctx, w: number, h: number, v: number, t: number) {
 }
 
 /** Draws a realistic UMD optical disc label (artwork + silver outer rim + large white center hub with blue UMD logo + title banner). */
-/** Resolves once the disc's screenshot has loaded (or straight away if there is none), so callers can redraw. */
-export function discArtReady(p: Project): Promise<void> {
-  const src = p.shots[0]?.src;
-  if (!src || screenshot(src)) return Promise.resolve();
-  const img = images.get(src)!;
-  return new Promise((resolve) => {
-    img.addEventListener('load', () => resolve(), { once: true });
-  });
-}
-
 /**
  * Printed UMD disc as seen through the cartridge's round window: clear outer rim,
- * full-bleed project art and the white centre hub with the UMD mark. The title lives in the
- * binder caption, so the disc carries no text of its own.
+ * a printed project-colour gradient and the white centre hub with the UMD mark. The title lives
+ * in the binder caption, so the disc carries no text of its own.
  * Fills a `size` square; the window circle touches all four edges.
  */
 export function drawDiscLabel(ctx: Ctx, p: Project, size: number) {
@@ -526,40 +516,63 @@ export function drawDiscLabel(ctx: Ctx, p: Project, size: number) {
   ctx.clearRect(0, 0, size, size);
   ctx.save();
 
-  // Clear outer rim of the disc
+  // Clear polycarbonate rim
   ctx.beginPath();
   ctx.arc(c, c, c, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(214, 222, 232, 0.9)';
+  ctx.fillStyle = 'rgba(205, 214, 226, 0.92)';
   ctx.fill();
 
-  // 1. Full-bleed project art, clipped to the printed circle
+  // 1. Printed area: deep project-colour gradient, clipped to the printed circle
   ctx.beginPath();
   ctx.arc(c, c, r, 0, Math.PI * 2);
   ctx.clip();
-  ctx.fillStyle = p.accent;
-  ctx.fillRect(0, 0, size, size);
-  drawArt(ctx, p, c - r, c - r, r * 2, r * 2, 0, 1.2);
-
-  // Tint the art in the project colour so every disc reads as one printed label
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.fillStyle = p.color;
-  ctx.fillRect(0, 0, size, size);
-  ctx.globalCompositeOperation = 'source-over';
-
-  // Soft shading toward the bottom edge
-  const shade = ctx.createLinearGradient(0, c - r, 0, c + r);
-  shade.addColorStop(0, 'rgba(8, 12, 20, 0.1)');
-  shade.addColorStop(1, 'rgba(8, 12, 20, 0.5)');
-  ctx.fillStyle = shade;
+  const base = ctx.createRadialGradient(c * 0.62, c * 0.42, 0, c, c, r * 1.15);
+  base.addColorStop(0, p.color);
+  base.addColorStop(0.5, p.accent);
+  base.addColorStop(1, '#05070c');
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
 
-  // 2. White centre hub with the UMD mark
+  // Fine concentric pressing grooves
+  ctx.lineWidth = size * 0.002;
+  for (let rr = hubR; rr < r; rr += size * 0.007) {
+    ctx.strokeStyle = `rgba(255,255,255,${rr % 2 < 1 ? 0.05 : 0.025})`;
+    ctx.beginPath();
+    ctx.arc(c, c, rr, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Two light sweeps across the disc, like a real optical disc catching the light
+  const sweep = ctx.createConicGradient(-Math.PI / 4, c, c);
+  sweep.addColorStop(0, 'rgba(255,255,255,0)');
+  sweep.addColorStop(0.06, 'rgba(255,255,255,0.22)');
+  sweep.addColorStop(0.12, 'rgba(255,255,255,0)');
+  sweep.addColorStop(0.5, 'rgba(255,255,255,0)');
+  sweep.addColorStop(0.56, 'rgba(255,255,255,0.12)');
+  sweep.addColorStop(0.62, 'rgba(255,255,255,0)');
+  sweep.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sweep;
+  ctx.fillRect(0, 0, size, size);
+
+  // Thin project-colour ring near the edge of the print
+  ctx.lineWidth = size * 0.006;
+  ctx.strokeStyle = p.color;
+  ctx.globalAlpha = 0.7;
+  ctx.beginPath();
+  ctx.arc(c, c, r - size * 0.025, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // 2. White centre hub with a soft shade and the UMD mark
+  const hub = ctx.createRadialGradient(c - hubR * 0.3, c - hubR * 0.4, 0, c, c, hubR);
+  hub.addColorStop(0, '#ffffff');
+  hub.addColorStop(1, '#e3e8ef');
   ctx.beginPath();
   ctx.arc(c, c, hubR, 0, Math.PI * 2);
-  ctx.fillStyle = '#f4f6f9';
+  ctx.fillStyle = hub;
   ctx.fill();
-  ctx.lineWidth = size * 0.006;
-  ctx.strokeStyle = '#cfd6e0';
+  ctx.lineWidth = size * 0.008;
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
   ctx.stroke();
 
   ctx.textAlign = 'center';

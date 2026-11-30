@@ -4,8 +4,6 @@ export interface Project {
   id: ProjectId;
   title: string;
   category: string;
-  /** Why the project was made, shown after the title on the disc case caption. */
-  purpose: string;
   year: string;
   /** Primary label color */
   color: string;
@@ -27,7 +25,6 @@ export const PROJECTS: Project[] = [
     id: 'octa-coach',
     title: 'OCTA Coach',
     category: 'Hackathon / InsurTech',
-    purpose: 'Hackathon',
     year: 'Latest',
     color: '#22d3ee',
     accent: '#0e7490',
@@ -52,7 +49,6 @@ export const PROJECTS: Project[] = [
     id: 'my-vsaa',
     title: 'My VSAA',
     category: 'Hackathon / GovTech',
-    purpose: 'Hackathon',
     year: '2026',
     color: '#a78bfa',
     accent: '#5b21b6',
@@ -77,7 +73,6 @@ export const PROJECTS: Project[] = [
     id: 'timerr',
     title: 'Timerr',
     category: 'Web / Training project',
-    purpose: 'Exam project',
     year: '2026',
     color: '#4ade80',
     accent: '#166534',

@@ -77,13 +77,13 @@ function noteTexture() {
     c.fillStyle = '#2b1a0e'; c.textBaseline = 'alphabetic';
     c.font = "500 104px Caveat, 'Bradley Hand', 'Segoe Print', cursive";
     career.note.forEach((line, i) => { const fit = Math.min(1, 840 / c.measureText(line).width); c.save(); c.translate(95 + (i % 2) * 14, 235 + i * 128); c.rotate(-.02 + (i % 3) * .012); c.scale(fit, fit); c.fillText(line, 0, 0); c.restore(); });
-    // Sketchy arrow on the left pointing at "contact me", drawn twice with a little wobble.
+    // Sketchy arrow on the left, pointing left away from "contact me", drawn twice with a little wobble.
     c.save(); c.translate(540, 625); c.rotate(.03); c.font = "500 88px Caveat, 'Bradley Hand', 'Segoe Print', cursive"; c.fillText('contact me', 0, 0); c.restore();
     c.strokeStyle = '#2b1a0e'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) {
       const j = () => (random() - .5) * 10; c.lineWidth = 7 - pass * 2;
       c.beginPath(); c.moveTo(110 + j(), 590 + j()); c.bezierCurveTo(210 + j(), 540 + j(), 330 + j(), 650 + j(), 490 + j(), 600 + j()); c.stroke();
-      c.beginPath(); c.moveTo(430 + j(), 560 + j()); c.lineTo(492 + j(), 600 + j()); c.lineTo(435 + j(), 645 + j()); c.stroke();
+      c.beginPath(); c.moveTo(160 + j(), 548 + j()); c.lineTo(108 + j(), 590 + j()); c.lineTo(168 + j(), 628 + j()); c.stroke();
     }
     texture.needsUpdate = true;
   };

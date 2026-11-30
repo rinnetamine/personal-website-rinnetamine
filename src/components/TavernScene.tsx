@@ -39,10 +39,10 @@ function TableAndPaper() {
   </>;
 }
 
-/** Painted tavern walls standing on the table's level, the back one just behind its far edge. The camera looks down
- *  ~50°, so it sees only the bottom of that wall (foreshortened, hence painted tall): hearth left of the sheet, bottle
- *  shelves behind the header, a moonlit window on the right. The box is open from above. */
-const ROOM = { width: 26, height: 8, back: -6.3, front: 10.5, floor: -.5 };
+/** Painted tavern room: a floor below the table and a back wall a few steps behind it. The camera looks down ~50°,
+ *  so past the table's far edge it sees a strip of floor and the bottom of that wall (foreshortened, hence painted tall):
+ *  hearth left of the sheet, bottle shelves behind the header, a moonlit window on the right. The box is open from above. */
+const ROOM = { width: 32, height: 8, back: -11, front: 12, floor: -5 };
 function tavernWallTexture() {
   return canvasTexture(2048, 1024, (c, random) => {
     const glow = (x: number, y: number, r: number, color: string, alpha: number) => {
@@ -50,7 +50,7 @@ function tavernWallTexture() {
       c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
     };
     c.fillStyle = '#070504'; c.fillRect(0, 0, 2048, 1024);
-    c.setTransform(-1, 0, 0, 1.32, 2124, 85.6); // mirrored: the wall is seen from inside the room
+    c.setTransform(-1, 0, 0, 1.01, 2124, 307); // mirrored: the wall is seen from inside the room
     // plank wall with timber beams
     for (let x = -40; x < 2100; x += 34) { const l = 26 + random() * 14; c.fillStyle = `rgb(${l + 16},${l},${l * .6})`; c.fillRect(x, 330, 32, 380); c.fillStyle = '#0b0604'; c.fillRect(x + 32, 330, 2, 380); }
     c.fillStyle = '#140c07'; c.fillRect(-40, 318, 2140, 26); c.fillRect(-40, 470, 2140, 14);
@@ -85,17 +85,17 @@ function tavernWallTexture() {
     for (const x of [160, 720, 1000, 1330, 1690, 1960]) { const y = 380 + random() * 40; c.strokeStyle = '#0a0604'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, 330); c.lineTo(x, y); c.stroke(); c.fillStyle = '#1a120a'; c.fillRect(x - 10, y, 20, 26); glow(x, y + 13, 90, 'rgba(255,165,60,A)', .55); glow(x, y + 13, 18, 'rgba(255,225,150,A)', .9); }
     // fade the unseen upper wall into the dark
     c.setTransform(1, 0, 0, 1, 0, 0);
-    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#000'); v.addColorStop(.4, '#000000cc'); v.addColorStop(.58, '#00000000'); v.addColorStop(1, '#00000022'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
+    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#000'); v.addColorStop(.45, '#000000cc'); v.addColorStop(.62, '#00000000'); v.addColorStop(1, '#00000022'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
   }, 33);
 }
 
 function TavernBackdrop() {
   const [wall, dark] = useMemo(() => [
     new THREE.MeshBasicMaterial({ map: tavernWallTexture(), side: THREE.BackSide, fog: false, toneMapped: false }),
-    new THREE.MeshBasicMaterial({ color: '#1a110a', side: THREE.BackSide, fog: false, toneMapped: false }), // floor
+    new THREE.MeshBasicMaterial({ color: '#1e140b', side: THREE.BackSide, fog: false, toneMapped: false }), // floor
   ], []);
   useEffect(() => () => { wall.map?.dispose(); wall.dispose(); dark.dispose(); }, [wall, dark]);
-  useFrame(({ clock }) => { const t = clock.elapsedTime; wall.color.setScalar(.95 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02); });
+  useFrame(({ clock }) => { const t = clock.elapsedTime; wall.color.setScalar(.85 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02); });
   return <mesh position={[0, ROOM.floor + ROOM.height / 2, (ROOM.back + ROOM.front) / 2]} material={[wall, wall, dark, dark, wall, wall]}><boxGeometry args={[ROOM.width, ROOM.height, ROOM.front - ROOM.back]}/></mesh>;
 }
 
@@ -1049,7 +1049,7 @@ function CameraControls({ readMode, resetToken, enabled, wheelTarget, focus }: {
     element.addEventListener('wheel', zoom, { capture: true, passive: false });
     return () => element.removeEventListener('wheel', zoom, true);
   }, [readMode, enabled, camera, size.height, wheelTarget]);
-  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = focus ? focus.clone().add(new THREE.Vector3(0, 4.2, 1.3)) : readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 15.2, narrow ? 6 : 5.2); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); const aim = focus ?? new THREE.Vector3(0, 0, 0); controls.current.target.lerp(aim, focus ? (reduced ? 1 : 1 - Math.exp(-4 * dt)) : .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01 && controls.current.target.distanceTo(aim) < .01) settling.current = false; });
+  useFrame((_, dt) => { if (!controls.current || !settling.current) return; const narrow = size.width / size.height < 1; const fitDistance = Math.max(11.4, 7.8 / (size.width / size.height)) / (2 * Math.tan(22 * Math.PI / 180)); const dest = focus ? focus.clone().add(new THREE.Vector3(0, 4.2, 1.3)) : readMode ? new THREE.Vector3(0, fitDistance, .04) : new THREE.Vector3(0, narrow ? 21 : 14.7, narrow ? 6 : 6.5); const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; camera.position.lerp(dest, reduced ? 1 : 1 - Math.exp(-4 * dt)); const aim = focus ?? new THREE.Vector3(0, 0, 0); controls.current.target.lerp(aim, focus ? (reduced ? 1 : 1 - Math.exp(-4 * dt)) : .12); controls.current.update(); if (camera.position.distanceTo(dest) < .01 && controls.current.target.distanceTo(aim) < .01) settling.current = false; });
   return <OrbitControls ref={controls} makeDefault enabled={enabled} enableRotate={!readMode} enableZoom enableDamping dampingFactor={.08} minDistance={focus ? 3 : 7} maxDistance={25} minPolarAngle={.03} maxPolarAngle={.95} enablePan={false} onStart={() => { settling.current = false; }}/ >;
 }
 
@@ -1099,7 +1099,7 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A player, between sessions.</small></div>
-    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 15.2, 5.2], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
+    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 14.7, 6.5], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
       <color attach="background" args={['#100c09']}/><TavernBackdrop/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>

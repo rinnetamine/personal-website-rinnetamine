@@ -75,7 +75,7 @@ button {
   position: relative;
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 1fr;
   background:
     radial-gradient(ellipse 60% 55% at 62% 55%, rgba(34, 211, 238, 0.12), transparent 70%),
     radial-gradient(ellipse 40% 40% at 80% 80%, rgba(59, 130, 246, 0.1), transparent 70%),
@@ -92,55 +92,58 @@ button {
   background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55));
 }
 
-/* ---------- top nav ---------- */
+/* ---------- top nav: cloth bookmark ribbons hanging over the scene ---------- */
 .topbar {
-  position: relative;
+  position: absolute;
   z-index: 5;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   justify-content: center;
-  padding: 22px 32px 0;
+  pointer-events: none;
 }
 .nav ul {
   display: flex;
-  gap: 28px;
+  align-items: flex-start;
+  gap: 10px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+.nav li {
+  pointer-events: auto;
+  filter: drop-shadow(0 6px 6px rgba(0, 0, 0, 0.55));
+}
 .nav__tab {
-  padding: 4px 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 118px;
+  height: 66px;
+  padding: 0 0 22px;
   border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 14px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 14px), 0 100%);
+  background:
+    repeating-linear-gradient(90deg, transparent 0 2px, rgba(0, 0, 0, 0.06) 2px 3px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.2), transparent 20% 80%, rgba(0, 0, 0, 0.2)),
+    var(--ribbon);
+  color: #f1e2c0;
+  font: 15px/1 Georgia, 'Palatino Linotype', serif;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
+  transition: height 0.25s ease;
 }
+.nav li:nth-child(1) .nav__tab { --ribbon: #6e1f1b; }
+.nav li:nth-child(2) .nav__tab { --ribbon: #1e4848; }
+.nav li:nth-child(3) .nav__tab { --ribbon: #7d5a1d; }
+.nav li:nth-child(4) .nav__tab { --ribbon: #27304e; }
 .nav__tab:hover {
-  color: var(--text);
+  height: 74px;
 }
 .nav__tab.is-active {
-  color: var(--text);
-  border-bottom-color: var(--cyan);
-}
-
-/* Tavern: same layout, set in the sheet's serif and candle colours. */
-.app--tavern .topbar {
-  font-family: Georgia, 'Palatino Linotype', serif;
-}
-.app--tavern .nav__tab {
-  color: #a8916c;
-  font-size: 15px;
-}
-.app--tavern .nav__tab:hover,
-.app--tavern .nav__tab.is-active {
-  color: #ecd9b0;
-}
-.app--tavern .nav__tab.is-active {
-  border-bottom-color: #d4af37;
+  height: 86px;
 }
 
 /* ---------- 600ms Full-Scene Cross-Fade Stack ---------- */
@@ -193,7 +196,7 @@ button {
   display: grid;
   grid-template-columns: 314px 1fr;
   gap: 14px;
-  padding: 6px 24px 22px;
+  padding: 96px 24px 22px;
 }
 
 /* Zippered UMD Carrying Case (inspired by official PSP UMD disc wallet) */
@@ -1593,7 +1596,7 @@ kbd {
   .projects {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr auto;
-    padding: 4px 10px 10px;
+    padding: 70px 10px 10px;
   }
   .binder {
     order: 2;

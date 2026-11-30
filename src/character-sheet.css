@@ -2,8 +2,6 @@
 .app::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 600ms ease; background: radial-gradient(ellipse at 50% 0, #68451f, #24150d 65%, #100c09); }
 .app--tavern::before { opacity: 1; }
 .app--tavern .topbar { --cyan: #d4af37; }
-.topbar { min-height: 64px; }
-.nav__tab { transition: color 600ms ease, border-color 600ms ease; }
 .scene-layer { transform: none; transition: opacity 600ms ease, visibility 0s 600ms; visibility: hidden; will-change: opacity; }
 .scene-layer.is-active { transform: none; visibility: visible; transition-delay: 0s; }
 
@@ -134,7 +132,7 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .mobile-sheet-reader .sheet-a4 { margin: 0 auto; box-shadow: 0 25px 60px #000c; }
 .reader-close { position: sticky; top: 0; z-index: 3; display: block; margin: 0 auto 12px; border: 1px solid #b59559; border-radius: 5px; background: #322518; color: #f0d9ac; padding: 12px 16px; font: 12px system-ui, sans-serif; cursor: pointer; }
 .mobile-sheet-reader ~ .tavern-scene-controls { display: none; }
-@media (max-width: 760px) { .nav ul { gap: 20px; } .topbar { padding: 16px 12px 0; min-height: 52px; } }
+@media (max-width: 760px) { .nav ul { gap: 6px; } .nav .nav__tab { width: 84px; height: 50px; padding-bottom: 18px; font-size: 12px; } .nav .nav__tab:hover { height: 54px; } .nav .nav__tab.is-active { height: 64px; } }
 @media (prefers-reduced-motion: reduce) { .avatar-ink { animation: none; } .app::before, .scene-layer, .nav__tab, .roll-notice { transition: none; } }
 /* Let the modeled parchment provide the physical edges and paper color. */
 .physical-sheet .sheet-a4 { background: transparent; border-radius: 0; }

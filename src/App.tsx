@@ -71,7 +71,7 @@ export default function App() {
       </a>
       <header className="topbar">
         <span className="brand" aria-hidden="true">
-          <span className="brand__dot" /> {isTavern ? 'TAVERN.CHRONICLES' : 'PORTFOLIO.UMD'}
+          <span className="brand__dot" /> Artjoms Dvils
         </span>
         <nav aria-label="Primary" className="nav">
           <ul>

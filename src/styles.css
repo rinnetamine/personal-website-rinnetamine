@@ -97,95 +97,50 @@ button {
   position: relative;
   z-index: 5;
   display: flex;
-  align-items: center;
   justify-content: center;
-  padding: 18px 24px 8px;
-}
-.brand {
-  position: absolute;
-  left: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: var(--muted);
-}
-.brand__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 12px var(--cyan);
+  padding: 22px 32px 0;
 }
 .nav ul {
   display: flex;
-  gap: 4px;
+  gap: 28px;
   margin: 0;
-  padding: 6px;
+  padding: 0;
   list-style: none;
-  border-radius: 999px;
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4), 0 10px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
 }
 .nav__tab {
-  padding: 10px 22px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
   background: none;
   color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
   cursor: pointer;
-  transition: color 0.2s, background 0.2s, border-color 0.2s, box-shadow 0.2s;
+  transition: color 0.2s, border-color 0.2s;
 }
 .nav__tab:hover {
   color: var(--text);
 }
 .nav__tab.is-active {
-  color: #c9f6ff;
-  border-color: rgba(34, 211, 238, 0.65);
-  background: rgba(34, 211, 238, 0.1);
-  box-shadow: 0 0 18px rgba(34, 211, 238, 0.35), inset 0 0 12px rgba(34, 211, 238, 0.15);
+  color: var(--text);
+  border-bottom-color: var(--cyan);
 }
 
-/* Tavern Mode Header Adaptation (Warm Amber / Candlelight Gold #d4af37) */
-.app--tavern .brand {
-  display: none;
-}
-.app--tavern .nav ul {
-  border-radius: 10px;
-  padding: 6px 12px;
-  background: linear-gradient(180deg, rgba(24, 21, 18, 0.92), rgba(14, 12, 10, 0.95));
-  border: 1px solid rgba(180, 145, 95, 0.35);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.75),
-    inset 0 1px 0 rgba(255, 230, 180, 0.14);
+/* Tavern: same layout, set in the sheet's serif and candle colours. */
+.app--tavern .topbar {
+  font-family: Georgia, 'Palatino Linotype', serif;
 }
 .app--tavern .nav__tab {
-  border-radius: 7px;
-  color: #a89984;
-  font-family: var(--font);
-  font-weight: 600;
-  letter-spacing: 0.1em;
+  color: #a8916c;
+  font-size: 15px;
 }
-.app--tavern .nav__tab:hover {
-  color: #fde68a;
+.app--tavern .nav__tab:hover,
+.app--tavern .nav__tab.is-active {
+  color: #ecd9b0;
 }
 .app--tavern .nav__tab.is-active {
-  color: #fef3c7;
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
-  text-shadow:
-    0 0 10px rgba(245, 158, 11, 0.95),
-    0 0 22px rgba(245, 158, 11, 0.65);
+  border-bottom-color: #d4af37;
 }
 
 /* ---------- 600ms Full-Scene Cross-Fade Stack ---------- */
@@ -1635,14 +1590,6 @@ kbd {
 
 /* responsive */
 @media (max-width: 860px) {
-  .brand {
-    display: none;
-  }
-  .nav__tab {
-    padding: 8px 12px;
-    font-size: 11px;
-    letter-spacing: 0.08em;
-  }
   .projects {
     grid-template-columns: 1fr;
     grid-template-rows: 1fr auto;

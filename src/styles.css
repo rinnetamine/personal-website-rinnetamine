@@ -573,7 +573,7 @@ button {
   height: 86%;
   border-radius: 50%;
   background:
-    linear-gradient(130deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 32%, transparent 48%),
+    linear-gradient(130deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 32%, transparent 48%),
     radial-gradient(circle at 70% 75%, rgba(255, 255, 255, 0.12), transparent 45%);
   pointer-events: none;
 }

@@ -63,6 +63,7 @@ const INK_ICONS: Record<string, JSX.Element> = {
   heart: <><path d="M10 16.5Q3 12 3 7.5Q3 4 6.3 4Q8.6 4 10 6.4Q11.4 4 13.7 4Q17 4 17 7.5Q17 12 10 16.5Z" /><path d="M5.6 7.2Q5.8 5.9 7 5.7" /></>,
   linkedin: <><path d="M5 8V15M5 5V5.2M9 15V8M9 11Q9 8 12 8Q15 8 15 11V15" /></>,
   github: <><path d="M7 16Q3 17 3 13M7 18V15Q7 13.5 8 13Q4 12.5 4 8.5Q4 7 5 6Q4.6 4.5 5.2 3.5Q6.5 3.5 7.6 4.4Q10 3.8 12.4 4.4Q13.5 3.5 14.8 3.5Q15.4 4.5 15 6Q16 7 16 8.5Q16 12.5 12 13Q13 13.5 13 15V18" /></>,
+  team: <><circle cx="7" cy="6.5" r="2.3" /><circle cx="13.5" cy="7.5" r="1.9" /><path d="M2.5 16Q2.5 11 7 11Q11.5 11 11.5 16M12.2 11.2Q17.5 10.6 17.5 15.5" /></>,
   mail: <><rect x="2.5" y="5" width="15" height="10.5" rx="1" /><path d="M3 5.5L10 11L17 5.5" /></>,
   key: <><circle cx="6.5" cy="7.5" r="3.6" /><circle cx="6.5" cy="7.5" r="1" /><path d="M9.2 10L16 16.8M13 13.8L14.8 12M14.8 15.6L16.4 14" /></>,
 };
@@ -401,6 +402,7 @@ export function CharacterSheet({ active }: { active: boolean }) {
             <a href={career.linkedin} target="_blank" rel="noreferrer" title="LinkedIn" aria-label="LinkedIn"><span><svg viewBox="0 0 20 20" aria-hidden="true">{INK_ICONS.linkedin}</svg></span></a>
             <a href={career.github} target="_blank" rel="noreferrer" title="GitHub" aria-label="GitHub"><span><svg viewBox="0 0 20 20" aria-hidden="true">{INK_ICONS.github}</svg></span></a>
             <a href={`mailto:${career.email}`} title="Email" aria-label="Email"><span><svg viewBox="0 0 20 20" aria-hidden="true">{INK_ICONS.mail}</svg></span></a>
+            <a href={career.team} target="_blank" rel="noopener noreferrer" title="My team" aria-label="My team"><span><svg viewBox="0 0 20 20" aria-hidden="true">{INK_ICONS.team}</svg></span></a>
           </div>
         </div>
       </section>

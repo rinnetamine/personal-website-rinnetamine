@@ -242,7 +242,7 @@ function BeerCameraEffect({ token }: { token: number }) {
     const strength = t < 4 ? Math.sin(t / 4 * Math.PI) : 0;
     if (effect.current !== 1) camera.rotation.z += Math.sin(t * (effect.current === 2 ? 4 : 2)) * .025 * strength;
     if (camera instanceof THREE.PerspectiveCamera) { camera.fov = 44 + (effect.current === 0 ? 0 : Math.sin(t * 3) * 2 * strength); camera.updateProjectionMatrix(); }
-  });
+  }, -.5); // after OrbitControls (-1) but before the sheet's <Html> (0), so the sheet shakes with the camera
   return null;
 }
 function RefillHand() {

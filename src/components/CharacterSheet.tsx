@@ -44,7 +44,6 @@ const skillDescriptions: Record<string, string> = {
 };
 // Hand-drawn icons in the sheet's ink style, for traits and skills.
 const INK_ICONS: Record<string, JSX.Element> = {
-  question: <><path d="M3 4.5Q3 2.5 5 2.5H15Q17 2.5 17 4.5V11Q17 13 15 13H8L4.5 16.5V13Q3 13 3 11Z" /><path d="M8 6.2Q8 4.6 10 4.6Q12 4.6 12 6.2Q12 7.4 10 8.2V9.4" /><circle cx="10" cy="11" r=".4" /></>,
   lens: <><circle cx="8.5" cy="8.5" r="5" /><path d="M12.2 12.2L17 17" strokeWidth="2.2" /><path d="M6 7Q6.6 5.6 8 5.4" /></>,
   flag: <><path d="M4.5 2.5V17.5" /><path d="M4.5 3.5Q9 2 11 4T17 4.5L14.5 8L17 11.5Q13 12.5 11 10.8T4.5 11" /></>,
   cup: <><path d="M6 3H14V7.5Q14 11.5 10 11.5Q6 11.5 6 7.5Z" /><path d="M6 4.5Q3 4.5 3.5 7Q4 9 6.4 9M14 4.5Q17 4.5 16.5 7Q16 9 13.6 9" /><path d="M10 11.5V14.5M6.5 17H13.5L12.5 14.5H7.5Z" /></>,

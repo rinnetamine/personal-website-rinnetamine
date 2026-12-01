@@ -67,8 +67,7 @@ export const career = {
 
 /** Features & Traits shown on the sheet: strengths from the LMT recommendation, feats and background from the CV. Hobbies live in career.equipment and career.personality. */
 export const traits = [
-  { icon: 'question', title: 'Asks good questions', tag: 'Class feature', detail: 'At LMT my supervisor noted that when I needed help I asked specific, well-considered questions. The rest of the time I worked it out myself.' },
-  { icon: 'lens', title: 'Checks twice', tag: 'Class feature', detail: 'A digital twin is only useful if it matches the real network, so a lot of my LMT internship was finding the lines that didn’t and fixing them.' },
+  { icon: 'lens', title: 'Checks twice', tag: 'Class feature', detail: 'A digital twin is only useful if it matches the real network, so a lot of my LMT internship was finding the lines that didn’t and fixing them. When I needed help, my supervisor noted I asked specific, well-considered questions; the rest of the time I worked it out myself.' },
   { icon: 'flag', title: 'Team captain', tag: 'Feat', detail: 'Captained our team at the OCTA Tech Challenge, running a Kanban board where some of the teammates were AI agents.' },
   { icon: 'cup', title: 'Hackathon winner', tag: 'Feat', detail: 'Our BornDigital team won at the VARAM & LATA Open Data and AI hackathon with My VSAA.' },
   { icon: 'tray', title: 'A year on the restaurant floor', tag: 'Background', detail: 'Waiting tables at Gongu taught me to stay calm when ten people need something at once. Helpdesk uses the same muscle.' },

@@ -665,9 +665,16 @@ button {
   color: var(--muted);
   white-space: nowrap;
 }
-.stage__keys-reset .chip {
-  padding: 4px 10px;
-  font-size: 11px;
+.stage__keys-reset button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.stage__keys-reset button:hover {
+  color: #d5dde8;
 }
 kbd {
   display: inline-block;

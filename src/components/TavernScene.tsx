@@ -82,8 +82,8 @@ function noteTexture() {
     c.strokeStyle = '#2b1a0e'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) {
       const j = () => (random() - .5) * 10; c.lineWidth = 7 - pass * 2;
-      c.beginPath(); c.moveTo(40 + j() / 3, 665 + j() / 3); c.bezierCurveTo(170 + j(), 650 + j(), 330 + j(), 585 + j(), 495 + j() / 3, 585 + j() / 3); c.stroke();
-      c.beginPath(); c.moveTo(84 + j() / 2, 626 + j() / 2); c.lineTo(38 + j() / 3, 665 + j() / 3); c.lineTo(94 + j() / 2, 686 + j() / 2); c.stroke();
+      c.beginPath(); c.moveTo(40 + j() / 3, 600 + j() / 3); c.bezierCurveTo(170 + j(), 598 + j(), 330 + j(), 570 + j(), 495 + j() / 3, 585 + j() / 3); c.stroke();
+      c.beginPath(); c.moveTo(91 + j() / 2, 568 + j() / 2); c.lineTo(38 + j() / 3, 600 + j() / 3); c.lineTo(93 + j() / 2, 628 + j() / 2); c.stroke();
     }
     texture.needsUpdate = true;
   };

@@ -82,8 +82,8 @@ function noteTexture() {
     c.strokeStyle = '#2b1a0e'; c.lineCap = 'round'; c.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) {
       const j = () => (random() - .5) * 10; c.lineWidth = 7 - pass * 2;
-      c.beginPath(); c.moveTo(40 + j() / 3, 535 + j() / 3); c.bezierCurveTo(170 + j(), 535 + j(), 330 + j(), 600 + j(), 495 + j() / 3, 588 + j() / 3); c.stroke();
-      c.beginPath(); c.moveTo(95 + j() / 2, 510 + j() / 2); c.lineTo(38 + j() / 3, 535 + j() / 3); c.lineTo(88 + j() / 2, 571 + j() / 2); c.stroke();
+      c.beginPath(); c.moveTo(40 + j() / 3, 600 + j() / 3); c.bezierCurveTo(170 + j(), 598 + j(), 330 + j(), 570 + j(), 495 + j() / 3, 585 + j() / 3); c.stroke();
+      c.beginPath(); c.moveTo(91 + j() / 2, 568 + j() / 2); c.lineTo(38 + j() / 3, 600 + j() / 3); c.lineTo(93 + j() / 2, 628 + j() / 2); c.stroke();
     }
     texture.needsUpdate = true;
   };
@@ -221,12 +221,12 @@ function HandModel() {
 }
 
 // World-space centre of the note (the scene group is turned by -0.04 rad).
-const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 4.38);
+const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 4.08);
 
 function PinnedNote({ onOpen }: { onOpen: () => void }) {
   const texture = useMemo(noteTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
-  return <group position={[5.75, 0, 4.15]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
+  return <group position={[5.75, 0, 3.85]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .012, 0]} receiveShadow><planeGeometry args={[2.6, 1.88]}/><meshStandardMaterial map={texture} transparent alphaTest={.5} roughness={.95} side={THREE.DoubleSide}/></mesh>
     <group position={[-.95, 0, -.72]} rotation={[-.6, 0, .5]}>
       <mesh castShadow position={[0, .32, 0]}><boxGeometry args={[.2, .64, .025]}/><meshStandardMaterial color="#b9bcc0" metalness={.9} roughness={.28}/></mesh>

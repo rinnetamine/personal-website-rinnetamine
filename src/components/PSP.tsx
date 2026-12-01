@@ -160,25 +160,19 @@ function halfMoonShape(w: number, h: number) {
   return s;
 }
 
-/** Authentic UMD cartridge silhouette: circular body with angled top corner ears & squared lower flanges. */
-export function umdShape(R: number, _c = 0.36) {
+/** UMD cartridge silhouette: semicircular top around the disc, straight sides, rounded square bottom (matches UmdDiscArt's 100x100 casing). */
+const UMD_WINDOW = { cy: 49.5, r: 43.6 };
+export function umdShape(R: number) {
   const s = new THREE.Shape();
-  const k = R / 46;
-  // Trace in centered coordinates matching the 100x100 UMD casing
+  const k = R / 50;
   const pt = (x: number, y: number): [number, number] => [(x - 50) * k, (50 - y) * k];
-  s.moveTo(...pt(24, 6));
-  s.lineTo(...pt(76, 6));
-  s.quadraticCurveTo(...pt(84, 6), ...pt(89, 13));
-  s.lineTo(...pt(95, 23));
-  s.quadraticCurveTo(...pt(98, 50), ...pt(94, 76));
-  s.lineTo(...pt(92, 87));
-  s.quadraticCurveTo(...pt(90, 94), ...pt(82, 95));
-  s.lineTo(...pt(18, 95));
-  s.quadraticCurveTo(...pt(10, 94), ...pt(8, 87));
-  s.lineTo(...pt(6, 76));
-  s.quadraticCurveTo(...pt(2, 50), ...pt(5, 23));
-  s.lineTo(...pt(11, 13));
-  s.quadraticCurveTo(...pt(16, 6), ...pt(24, 6));
+  s.moveTo(...pt(98, 49.5));
+  s.absarc(0, (50 - 49.5) * k, 48 * k, 0, Math.PI, false);
+  s.lineTo(...pt(2, 91.5));
+  s.quadraticCurveTo(...pt(2, 99.5), ...pt(10, 99.5));
+  s.lineTo(...pt(90, 99.5));
+  s.quadraticCurveTo(...pt(98, 99.5), ...pt(98, 91.5));
+  s.lineTo(...pt(98, 49.5));
   return s;
 }
 
@@ -751,10 +745,11 @@ function BottomControlBar({ mats, flash, onAction, onHint }: { mats: Mats } & Pi
 }
 
 /* ---------- UMD disc mesh ---------- */
+const UMD_R = 1.1;
 function UmdDisc3D({ projectId }: { projectId: ProjectId }) {
   const project = getProject(projectId)!;
   const shellGeo = useMemo(() => {
-    const g = new THREE.ExtrudeGeometry(umdShape(1.1), {
+    const g = new THREE.ExtrudeGeometry(umdShape(UMD_R), {
       depth: 0.044,
       bevelEnabled: true,
       bevelSize: 0.014,
@@ -766,25 +761,23 @@ function UmdDisc3D({ projectId }: { projectId: ProjectId }) {
     return g;
   }, []);
   const labelTex = useCanvasTexture(512, 512, (ctx) => drawDiscLabel(ctx, project, 512), [projectId]);
+  const k = UMD_R / 50;
+  const winR = UMD_WINDOW.r * k;
+  const winY = (50 - UMD_WINDOW.cy) * k;
   return (
     <group>
       {/* White polycarbonate UMD outer cartridge shell */}
       <mesh geometry={shellGeo}>
         <meshPhysicalMaterial color="#eef2f7" roughness={0.28} metalness={0.02} clearcoat={0.7} clearcoatRoughness={0.2} />
       </mesh>
-      {/* Recessed circular bezel ring on back */}
-      <mesh position={[0, -0.02, -0.036]} rotation={[0, Math.PI, 0]}>
-        <ringGeometry args={[0.92, 0.98, 64]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.35} metalness={0.2} />
-      </mesh>
-      {/* Optical disc artwork inside the cartridge window */}
-      <mesh position={[0, -0.02, -0.037]} rotation={[0, Math.PI, 0]}>
-        <circleGeometry args={[0.92, 64]} />
-        <meshBasicMaterial map={labelTex} toneMapped={false} />
+      {/* Printed disc seen through the round window on the label side */}
+      <mesh position={[0, winY, -0.037]} rotation={[0, Math.PI, 0]}>
+        <circleGeometry args={[winR, 64]} />
+        <meshBasicMaterial map={labelTex} transparent toneMapped={false} />
       </mesh>
       {/* Front side laser-reading metallic window + white center hub */}
-      <mesh position={[0, -0.02, 0.037]}>
-        <ringGeometry args={[0.24, 0.92, 64]} />
+      <mesh position={[0, winY, 0.037]}>
+        <ringGeometry args={[0.24, winR * 0.95, 64]} />
         <meshPhysicalMaterial color="#d9dee6" metalness={1} roughness={0.12} iridescence={1} iridescenceIOR={1.6} />
       </mesh>
     </group>

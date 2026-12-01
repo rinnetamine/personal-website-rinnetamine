@@ -2,12 +2,6 @@
 .app::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 600ms ease; background: radial-gradient(ellipse at 50% 0, #68451f, #24150d 65%, #100c09); }
 .app--tavern::before { opacity: 1; }
 .app--tavern .topbar { --cyan: #d4af37; }
-.topbar { min-height: 76px; }
-.nav ul, .nav__tab, .brand, .brand__dot { transition: color 600ms ease, background-color 600ms ease, border-color 600ms ease, border-radius 600ms ease, box-shadow 600ms ease, text-shadow 600ms ease, opacity 600ms ease; }
-.app--tavern .brand { display: inline-flex; opacity: 0; }
-.app--tavern .nav ul { padding: 6px; background: #241d15e8; border-color: #ac89544d; }
-.app--tavern .nav__tab { letter-spacing: .14em; }
-.app--tavern .nav__tab.is-active { color: #f0d993; border-color: #d4af3755; background: #d4af3712; box-shadow: 0 0 18px #d4af3725, inset 0 0 12px #d4af3715; text-shadow: 0 0 14px #d4af37a0; }
 .scene-layer { transform: none; transition: opacity 600ms ease, visibility 0s 600ms; visibility: hidden; will-change: opacity; }
 .scene-layer.is-active { transform: none; visibility: visible; transition-delay: 0s; }
 
@@ -125,9 +119,6 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .roll-notice.is-visible { opacity: 1; padding: 15px 18px; border-color: #b89048; transform: translate(-50%, 0); pointer-events: auto; }
 .roll-notice button { font-size: 22px; color: #e2bd75; border: 0; background: none; cursor: pointer; }
 .character-table--3d .roll-notice { bottom: 100px; }
-.tavern-scene-label { position: absolute; z-index: 4; top: 20px; left: 28px; pointer-events: none; color: #dbc394; text-shadow: 0 2px 8px #000; }
-.tavern-scene-label > span { font: 10px/1.5 system-ui, sans-serif; letter-spacing: .24em; }
-.tavern-scene-label small { display: block; font: italic 13px/1.8 Georgia, serif; opacity: .65; }
 .physical-sheet { color-scheme: light; }
 .physical-sheet-scroll { width: 700px; height: 990px; overflow: hidden; }
 .tavern-scene-controls { position: absolute; z-index: 5; bottom: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); text-align: center; }
@@ -141,9 +132,8 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .mobile-sheet-reader .sheet-a4 { margin: 0 auto; box-shadow: 0 25px 60px #000c; }
 .reader-close { position: sticky; top: 0; z-index: 3; display: block; margin: 0 auto 12px; border: 1px solid #b59559; border-radius: 5px; background: #322518; color: #f0d9ac; padding: 12px 16px; font: 12px system-ui, sans-serif; cursor: pointer; }
 .mobile-sheet-reader ~ .tavern-scene-controls { display: none; }
-@media (max-width: 1200px) { .brand, .app--tavern .brand { display: none; } }
-@media (max-width: 760px) { .tavern-scene-label { top: 12px; left: 18px; } .tavern-scene-label small { font-size: 11px; } .nav__tab, .app--tavern .nav__tab { font-size: 9px; letter-spacing: .05em; padding: 10px 9px; } .topbar { padding: 12px 8px 8px; min-height: 65px; } }
-@media (prefers-reduced-motion: reduce) { .avatar-ink { animation: none; } .app::before, .scene-layer, .nav ul, .nav__tab, .roll-notice { transition: none; } }
+@media (max-width: 760px) { .nav ul { gap: 6px; } .nav .nav__tab { width: 84px; height: 50px; padding-bottom: 18px; font-size: 12px; } .nav .nav__tab:hover { height: 54px; } .nav .nav__tab.is-active { height: 64px; } }
+@media (prefers-reduced-motion: reduce) { .avatar-ink { animation: none; } .app::before, .scene-layer, .nav__tab, .roll-notice { transition: none; } }
 /* Let the modeled parchment provide the physical edges and paper color. */
 .physical-sheet .sheet-a4 { background: transparent; border-radius: 0; }
 

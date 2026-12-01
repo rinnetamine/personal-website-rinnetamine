@@ -77,6 +77,14 @@ function noteTexture() {
     c.fillStyle = '#2b1a0e'; c.textBaseline = 'alphabetic';
     c.font = "500 104px Caveat, 'Bradley Hand', 'Segoe Print', cursive";
     career.note.forEach((line, i) => { const fit = Math.min(1, 840 / c.measureText(line).width); c.save(); c.translate(95 + (i % 2) * 14, 235 + i * 128); c.rotate(-.02 + (i % 3) * .012); c.scale(fit, fit); c.fillText(line, 0, 0); c.restore(); });
+    // Sketchy arrow pointing left, off the note, at the red contact seals on the sheet.
+    c.save(); c.translate(565, 612); c.rotate(-.02); c.font = "500 88px Caveat, 'Bradley Hand', 'Segoe Print', cursive"; c.fillText('contact me', 0, 0); c.restore();
+    c.strokeStyle = '#2b1a0e'; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let pass = 0; pass < 2; pass++) {
+      const j = () => (random() - .5) * 10; c.lineWidth = 7 - pass * 2;
+      c.beginPath(); c.moveTo(80 + j() / 3, 600 + j() / 3); c.bezierCurveTo(210 + j(), 598 + j(), 370 + j(), 570 + j(), 535 + j() / 3, 585 + j() / 3); c.stroke();
+      c.beginPath(); c.moveTo(131 + j() / 2, 568 + j() / 2); c.lineTo(78 + j() / 3, 600 + j() / 3); c.lineTo(133 + j() / 2, 628 + j() / 2); c.stroke();
+    }
     texture.needsUpdate = true;
   };
   draw();
@@ -213,12 +221,12 @@ function HandModel() {
 }
 
 // World-space centre of the note (the scene group is turned by -0.04 rad).
-const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 4.38);
+const NOTE_FOCUS = new THREE.Vector3(5.58, 0, 3.78);
 
 function PinnedNote({ onOpen }: { onOpen: () => void }) {
   const texture = useMemo(noteTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
-  return <group position={[5.75, 0, 4.15]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
+  return <group position={[5.75, 0, 3.55]} rotation={[0, .16, 0]} onClick={e => { e.stopPropagation(); onOpen(); }} onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .012, 0]} receiveShadow><planeGeometry args={[2.6, 1.88]}/><meshStandardMaterial map={texture} transparent alphaTest={.5} roughness={.95} side={THREE.DoubleSide}/></mesh>
     <group position={[-.95, 0, -.72]} rotation={[-.6, 0, .5]}>
       <mesh castShadow position={[0, .32, 0]}><boxGeometry args={[.2, .64, .025]}/><meshStandardMaterial color="#b9bcc0" metalness={.9} roughness={.28}/></mesh>

@@ -10,11 +10,12 @@ import type { Phase } from './components/PSP';
 import { SECTIONS } from './lib/screen';
 
 type Tab = 'about' | 'projects' | 'experience' | 'contact';
-const TABS: { id: Tab; label: string }[] = [
+// Set `hidden: false` to bring a tab back.
+const TABS: { id: Tab; label: string; hidden?: boolean }[] = [
   { id: 'about', label: 'About Me' },
   { id: 'projects', label: 'Projects' },
-  { id: 'experience', label: 'Experience' },
-  { id: 'contact', label: 'Contact' },
+  { id: 'experience', label: 'Experience', hidden: true },
+  { id: 'contact', label: 'Contact', hidden: true },
 ];
 
 const INSERT_MS = 1500;
@@ -72,7 +73,7 @@ export default function App() {
       <header className="topbar">
         <nav aria-label="Primary" className="nav">
           <ul>
-            {TABS.map((t) => (
+            {TABS.filter((t) => !t.hidden).map((t) => (
               <li key={t.id}>
                 <button
                   type="button"

@@ -18,7 +18,7 @@ export const career = {
     { start: '2026-07-01', end: '2026-08-31' },
     { start: '2026-08-01', end: null },
   ],
-  note: ['Artjoms, 19.', 'IT support at Swedbank.', 'Studying CS at TSI.', 'Gone for a quest, back soon.'],
+  note: ['Artjoms, 19.', 'IT support at Swedbank.', 'Studying CS at TSI.'],
   lore: 'A curious maker from Latvia, learning the craft of computer science and helping people navigate technology. From C# applications and Laravel websites to optical-network data and end-user support, every quest brings a new system to understand.',
   recommendation: {
     quote: 'Responsible, precise and reliable. Particularly diligent with data, and able to handle most tasks independently after a short time.',

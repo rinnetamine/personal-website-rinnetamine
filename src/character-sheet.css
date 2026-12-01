@@ -153,8 +153,12 @@ button.crown__banner:hover:not(:disabled) { background: #f9ecd0; }
 .sheet-corner { display: none; }
 .tavern-ink { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .quill-drawing { position: absolute; inset: 0; z-index: 6; cursor: crosshair; touch-action: none; }
-.quill-tools { position: absolute; top: 12px; right: 12px; z-index: 7; display: flex; gap: 8px; }
-.quill-tools button { padding: 10px; background: #302319; color: #f5dfb3; border: 1px solid #b49459; border-radius: 5px; cursor: pointer; }
+.quill-tools { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; gap: 14px; max-width: calc(100% - 24px); filter: drop-shadow(0 4px 6px #0009); }
+.quill-tools button { padding: 9px 22px 7px; border: 0; cursor: pointer; color: #3a2412; font: 25px/1 'Pinyon Script', cursive; white-space: nowrap; background: radial-gradient(ellipse at 30% 20%, #fbf0d4, #ead3a2 70%, #d9b97f); clip-path: polygon(0 6%, 9% 0, 23% 4%, 41% 1%, 58% 5%, 76% 0, 91% 3%, 100% 0, 98% 30%, 100% 62%, 97% 100%, 80% 95%, 62% 100%, 44% 96%, 27% 100%, 11% 95%, 0 100%, 2% 68%, 0 36%); transform: rotate(-1.5deg); transition: transform .15s; }
+.quill-tools button:nth-child(2) { transform: rotate(1.8deg); }
+.quill-tools button:hover { transform: rotate(0) translateY(-3px); }
+.quill-drawing ~ .tavern-scene-controls { display: none; }
+@media (max-width: 760px) { .quill-tools { bottom: 40px; gap: 10px; } .quill-tools button { font-size: 21px; padding: 8px 16px 6px; } }
 
 /* Keep all ink inside the printed banners and panels. */
 .sheet-a4 { grid-template-rows: 84px 432px minmax(0, 1fr); }

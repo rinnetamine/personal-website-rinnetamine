@@ -39,11 +39,10 @@ function TableAndPaper() {
   </>;
 }
 
-/** A far-away tavern painted at eye level on a huge card placed ~80 units behind and below the table, facing the default
- *  camera. It sits in the world, so it moves with the scene when you orbit, and shows past the table's far edge. */
-const BACKDROP = { distance: 80, width: 230, height: 65, angle: Math.PI / 4 }; // angle: from straight down, toward the back
+/** A static full-screen tavern painting behind everything (the scene background), fitted like CSS cover and anchored
+ *  to the top, so the room shows past the table's far edge and stays still when the camera moves. */
 function tavernBackdropTexture() {
-  return canvasTexture(4096, 1024, (c, random) => {
+  return canvasTexture(2048, 1024, (c, random) => {
     const glow = (x: number, y: number, r: number, color: string, alpha: number) => {
       const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color.replace('A', String(alpha))); g.addColorStop(1, color.replace('A', '0'));
       c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); c.restore();
@@ -87,30 +86,27 @@ function tavernBackdropTexture() {
         glow(x, y - 4 * s, 30 * s, 'rgba(255,170,70,A)', .7); glow(x, y - 4 * s, 4 * s, 'rgba(255,230,160,A)', .95);
       }
     };
-    c.fillStyle = '#0a0705'; c.fillRect(0, 0, 4096, 1024);
-    // the room is painted small (far away) and repeated along the card, with one hearth in the middle;
-    // its floor line sits just above the table's far edge as seen from the default camera
-    for (let k = -2; k <= 2; k++) { c.save(); c.translate(2048 + k * 922, 610); c.scale(.45, .45); c.translate(-620, -floorY); room(k === 0); c.restore(); }
-    // distance: soften, haze, and fade every edge of the card into the dark
-    c.filter = 'blur(2.5px)'; c.drawImage(c.canvas, 0, 0); c.filter = 'none';
-    c.fillStyle = 'rgba(60,36,18,.18)'; c.fillRect(0, 0, 4096, 1024);
-    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#100c09'); v.addColorStop(.35, '#100c0900'); v.addColorStop(.75, '#100c0900'); v.addColorStop(1, '#100c09'); c.fillStyle = v; c.fillRect(0, 0, 4096, 1024);
-    const h = c.createLinearGradient(0, 0, 4096, 0); h.addColorStop(0, '#100c09'); h.addColorStop(.15, '#100c0900'); h.addColorStop(.85, '#100c0900'); h.addColorStop(1, '#100c09'); c.fillStyle = h; c.fillRect(0, 0, 4096, 1024);
+    c.fillStyle = '#0a0705'; c.fillRect(0, 0, 2048, 1024);
+    // the room is painted small (far away) and repeated across the frame, with one hearth in the middle;
+    // its floor line sits about where the table's far edge is on screen, so the wall shows above the table
+    for (let k = -1; k <= 1; k++) { c.save(); c.translate(1024 + k * 1229, 150); c.scale(.6, .6); c.translate(-620, -floorY); room(k === 0); c.restore(); }
+    // distance: soften, haze, and let the floor fall into the dark
+    c.filter = 'blur(2px)'; c.drawImage(c.canvas, 0, 0); c.filter = 'none';
+    c.fillStyle = 'rgba(60,36,18,.18)'; c.fillRect(0, 0, 2048, 1024);
+    const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#100c09aa'); v.addColorStop(.05, '#100c0900'); v.addColorStop(.3, '#100c0900'); v.addColorStop(.7, '#100c09'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
   }, 33);
 }
 
 function TavernBackdrop() {
+  const scene = useThree(s => s.scene); const size = useThree(s => s.size);
   const tex = useMemo(() => tavernBackdropTexture(), []);
-  const card = useRef<THREE.Mesh>(null);
-  const material = useRef<THREE.MeshBasicMaterial>(null);
-  useEffect(() => () => tex.dispose(), [tex]);
+  useEffect(() => { scene.background = tex; return () => { scene.background = null; tex.dispose(); }; }, [scene, tex]);
   useEffect(() => {
-    const camera = new THREE.Vector3(0, 14.7, 6.5);
-    card.current?.position.copy(camera).add(new THREE.Vector3(0, -Math.cos(BACKDROP.angle), -Math.sin(BACKDROP.angle)).multiplyScalar(BACKDROP.distance));
-    card.current?.lookAt(camera);
-  }, []);
-  useFrame(({ clock }) => { const t = clock.elapsedTime; material.current?.color.setScalar(.85 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02); });
-  return <mesh ref={card}><planeGeometry args={[BACKDROP.width, BACKDROP.height]}/><meshBasicMaterial ref={material} map={tex} fog={false} toneMapped={false}/></mesh>;
+    const aspect = size.width / size.height;
+    if (aspect < 2) { tex.repeat.set(aspect / 2, 1); tex.offset.set((1 - aspect / 2) / 2, 0); } else { tex.repeat.set(1, 2 / aspect); tex.offset.set(0, 1 - 2 / aspect); }
+  }, [tex, size]);
+  useFrame(({ clock }) => { const t = clock.elapsedTime; scene.backgroundIntensity = .85 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02; });
+  return null;
 }
 
 function Candle({ position, scale = 1 }: { position: [number, number, number]; scale?: number }) {
@@ -1113,8 +1109,8 @@ export function TavernScene({ spawnedCoins, children, rolling, result, onRoll, a
   useEffect(() => { const mq = window.matchMedia('(max-width: 760px)'); const update = () => setNarrow(mq.matches); mq.addEventListener('change', update); return () => mq.removeEventListener('change', update); }, []);
   return <div ref={containerRef} style={{ position: 'absolute', inset: 0 }}>
     <div className="tavern-scene-label"><span>THE WAYFARER’S REST</span><small>A player, between sessions.</small></div>
-    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 14.7, 6.5], fov: 44, near: .1, far: 150 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
-      <color attach="background" args={['#100c09']}/><TavernBackdrop/><fog attach="fog" args={['#100c09', 22, 40]}/>
+    <Canvas eventSource={containerRef as React.MutableRefObject<HTMLElement>} events={(state) => ({ ...events(state), compute: (event, current) => { const rect = current.gl.domElement.getBoundingClientRect(); current.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1); current.raycaster.setFromCamera(current.pointer, current.camera); } })} shadows dpr={[1, 1.25]} frameloop={active ? 'always' : 'never'} camera={{ position: [0, 14.7, 6.5], fov: 44, near: .1, far: 60 }} gl={{ antialias: true, alpha: false }} onCreated={({ gl }) => { gl.setClearColor('#100c09'); setReady(true); }}>
+      <TavernBackdrop/><fog attach="fog" args={['#100c09', 22, 40]}/>
       <ambientLight intensity={.55} color="#d6c9b0"/><directionalLight position={[-2, 8, 2]} intensity={1.6} color="#f8e3b8" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-.001}/>
       <Suspense fallback={null}>
         <Environment resolution={128} frames={1}><Lightformer intensity={1.2} color="#e7c493" position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[14, 14, 1]}/><Lightformer intensity={.5} color="#7595aa" position={[-8, 4, -4]} scale={[3, 6, 1]}/></Environment>

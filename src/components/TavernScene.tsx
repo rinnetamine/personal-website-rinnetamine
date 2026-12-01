@@ -610,7 +610,8 @@ function DraggableCoin({
     if (resetToken > 0) {
       target.current.set(...initialPosition);
     }
-  }, [resetToken, initialPosition]);
+    // only on a real reset: spawned coins get a fresh initialPosition array every render
+  }, [resetToken]);
 
   useEffect(() => {
     document.body.style.cursor = isDragging ? 'grabbing' : hovered ? 'grab' : '';

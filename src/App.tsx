@@ -115,9 +115,7 @@ export default function App() {
         )}
       </div>
 
-      <a className="team-link" href="https://solanaflippers.org/" target="_blank" rel="noopener noreferrer">
-        My team ↗
-      </a>
+
     </div>
   );
 }

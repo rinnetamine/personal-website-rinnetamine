@@ -437,17 +437,7 @@ function ProjectsPage({ active }: { active: boolean }) {
         )}
 
         <div className="stage__status">
-          <span className={`pill pill--${phase}`}>
-            <span className="pill__dot" />
-            {phase === 'idle' && 'No disc'}
-            {phase === 'inserting' && 'Reading UMD…'}
-            {phase === 'loaded' && project && `${project.title} · ${homeView ? 'XMB Home' : SECTIONS[section]}`}
-            {phase === 'ejecting' && 'Ejecting…'}
-          </span>
           <div className="stage__tools">
-            <button type="button" className="chip" onClick={() => setRecenterToken((n) => n + 1)}>
-              ◎ Reset view
-            </button>
             {phase === 'loaded' && (
               <button type="button" className="chip chip--warn" onClick={() => onAction('circle')}>
                 ⏏ Eject
@@ -468,6 +458,11 @@ function ProjectsPage({ active }: { active: boolean }) {
               <kbd>{l.k}</kbd> {l.label}
             </li>
           ))}
+          <li className="stage__keys-reset">
+            <button type="button" className="chip" onClick={() => setRecenterToken((n) => n + 1)}>
+              ◎ Reset view
+            </button>
+          </li>
         </ul>
 
         {toast && (

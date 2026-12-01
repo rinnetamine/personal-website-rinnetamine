@@ -443,9 +443,6 @@ button {
   opacity: 0;
   transform: translateY(-24px) scale(0.85);
 }
-.sleeve--empty .sleeve__cat {
-  color: var(--cyan);
-}
 .sleeve--return .sleeve__umd-wrap {
   animation: disc-return 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.3);
 }
@@ -459,15 +456,15 @@ button {
 /* Woven project name tag at the bottom edge of each pocket */
 .sleeve__meta {
   position: absolute;
-  left: 4px;
-  right: 4px;
+  left: 3px;
+  right: 3px;
   bottom: 3px;
   z-index: 3;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 4px;
-  padding: 2px 6px;
+  padding: 2px 4px;
   border-radius: 6px;
   background: rgba(10, 13, 18, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -476,19 +473,14 @@ button {
   pointer-events: none;
 }
 .sleeve__title {
-  font-size: 10.5px;
+  flex: 1;
+  font-size: 13px;
   font-weight: 700;
+  text-align: center;
   color: #f1f5f9;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.sleeve__cat {
-  font-size: 8.5px;
-  font-weight: 700;
-  color: #94a3b8;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
 }
 
 /* Authentic UMD cartridge (DOM) */
@@ -511,23 +503,22 @@ button {
   pointer-events: none;
 }
 .umd__label {
-  position: relative;
-  width: 78%;
-  height: 78%;
-  margin-top: 2%;
+  position: absolute;
+  left: 7%;
+  top: 6.5%;
+  width: 86%;
+  height: 86%;
   border-radius: 50%;
-  box-shadow:
-    0 0 0 1.5px rgba(15, 23, 42, 0.55),
-    inset 0 0 8px rgba(0, 0, 0, 0.45);
 }
 .umd__gloss {
   position: absolute;
-  width: 78%;
-  height: 78%;
-  margin-top: 2%;
+  left: 7%;
+  top: 6.5%;
+  width: 86%;
+  height: 86%;
   border-radius: 50%;
   background:
-    linear-gradient(130deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.08) 32%, transparent 48%),
+    linear-gradient(130deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 32%, transparent 48%),
     radial-gradient(circle at 70% 75%, rgba(255, 255, 255, 0.12), transparent 45%);
   pointer-events: none;
 }
@@ -609,43 +600,10 @@ button {
 .stage__status > * {
   pointer-events: auto;
 }
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  background: var(--glass);
-  border: 1px solid var(--glass-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.pill__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.pill--loaded .pill__dot {
-  background: #36f28a;
-  box-shadow: 0 0 8px #36f28a;
-}
-.pill--inserting .pill__dot,
-.pill--ejecting .pill__dot {
-  background: #ffb020;
-  animation: blink 0.5s steps(2) infinite;
-}
-@keyframes blink {
-  50% {
-    opacity: 0.2;
-  }
-}
 .stage__tools {
   display: flex;
   gap: 8px;
+  margin-left: auto;
 }
 .chip,
 .btn {
@@ -693,6 +651,8 @@ button {
   left: 50%;
   bottom: 14px;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -700,9 +660,14 @@ button {
   margin: 0;
   padding: 0;
   list-style: none;
+  align-items: center;
   font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
+}
+.stage__keys-reset .chip {
+  padding: 4px 10px;
+  font-size: 11px;
 }
 kbd {
   display: inline-block;
@@ -1619,8 +1584,10 @@ kbd {
   .sleeve__disc {
     height: 100px;
   }
-  .sleeve__cat,
-  .stage__keys {
+  .sleeve__title {
+    font-size: 11px;
+  }
+  .stage__keys li:not(.stage__keys-reset) {
     display: none;
   }
   .umd {

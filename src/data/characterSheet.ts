@@ -11,6 +11,7 @@ export const career = {
   email: 'artem.dvils@gmail.com',
   linkedin: 'https://www.linkedin.com/in/artjoms-dvils/',
   github: 'https://github.com/rinnetamine',
+  team: 'https://solanaflippers.org/',
   techRoles: [
     { start: '2024-04-09', end: '2024-05-09' },
     { start: '2025-11-28', end: '2026-05-01' },

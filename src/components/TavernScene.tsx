@@ -49,6 +49,7 @@ function tavernBackdropTexture() {
     };
     const floorY = 125, vp = [1024, 70];
     c.fillStyle = '#0a0705'; c.fillRect(0, 0, 2048, 1024);
+    c.save(); c.translate(1024, floorY); c.scale(.45, .45); c.translate(-1024, -floorY); // shrink the room far into the dark
     // back wall: planks, beams
     for (let x = 0; x < 2048; x += 22) { const l = 30 + random() * 12; c.fillStyle = `rgb(${l + 16},${l},${l * .6})`; c.fillRect(x, 0, 21, floorY); }
     c.fillStyle = '#150d07'; c.fillRect(0, 6, 2048, 10); c.fillRect(0, 60, 2048, 5);
@@ -84,9 +85,10 @@ function tavernBackdropTexture() {
       c.fillStyle = '#3a2413'; c.beginPath(); c.ellipse(x, y, 30 * s, 8 * s, 0, 0, Math.PI * 2); c.fill();
       glow(x, y - 4 * s, 30 * s, 'rgba(255,170,70,A)', .7); glow(x, y - 4 * s, 4 * s, 'rgba(255,230,160,A)', .95);
     }
+    c.restore();
     // distance: soften, warm haze, and let the near floor fall into the dark
-    c.filter = 'blur(1.5px)'; c.drawImage(c.canvas, 0, 0); c.filter = 'none';
-    const haze = c.createLinearGradient(0, 0, 0, 300); haze.addColorStop(0, 'rgba(60,36,18,.35)'); haze.addColorStop(1, 'rgba(60,36,18,0)'); c.fillStyle = haze; c.fillRect(0, 0, 2048, 300);
+    c.filter = 'blur(2.5px)'; c.drawImage(c.canvas, 0, 0); c.filter = 'none';
+    const haze = c.createLinearGradient(0, 0, 0, 300); haze.addColorStop(0, 'rgba(60,36,18,.5)'); haze.addColorStop(1, 'rgba(60,36,18,0)'); c.fillStyle = haze; c.fillRect(0, 0, 2048, 300);
     const v = c.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, '#00000066'); v.addColorStop(.06, '#00000000'); v.addColorStop(.25, '#00000000'); v.addColorStop(.6, '#000000ee'); c.fillStyle = v; c.fillRect(0, 0, 2048, 1024);
   }, 33);
 }
@@ -99,7 +101,7 @@ function TavernBackdrop() {
     const aspect = size.width / size.height;
     if (aspect < 2) { tex.repeat.set(aspect / 2, 1); tex.offset.set((1 - aspect / 2) / 2, 0); } else { tex.repeat.set(1, 2 / aspect); tex.offset.set(0, 1 - 2 / aspect); }
   }, [tex, size]);
-  useFrame(({ clock }) => { const t = clock.elapsedTime; scene.backgroundIntensity = .9 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02; });
+  useFrame(({ clock }) => { const t = clock.elapsedTime; scene.backgroundIntensity = .8 + Math.sin(t * 7.3) * .03 + Math.sin(t * 12.1) * .02; });
   return null;
 }
 

@@ -459,8 +459,8 @@ function ProjectsPage({ active }: { active: boolean }) {
             </li>
           ))}
           <li className="stage__keys-reset">
-            <button type="button" className="chip" onClick={() => setRecenterToken((n) => n + 1)}>
-              ◎ Reset view
+            <button type="button" onClick={() => setRecenterToken((n) => n + 1)}>
+              <kbd>◎</kbd> Reset view
             </button>
           </li>
         </ul>

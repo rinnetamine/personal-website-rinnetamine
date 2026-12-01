@@ -273,7 +273,7 @@ button.crown__banner:hover:not(:disabled) { background: none; filter: brightness
 
 /* Stat shields: wider so the full ability names fit on the banner. */
 .ability .crest { flex: 0 0 78px; width: 78px; height: 72px; }
-.crest small { top: 79.5%; width: 92%; font-size: 7px; letter-spacing: 0; overflow: visible; }
+.crest small { top: 86.5%; transform: translate(-50%, -50%); width: 92%; font-size: 7px; letter-spacing: 0; overflow: visible; }
 .medallion-zone { height: 432px; }
 
 /* Top-right column beside the ability arc: saving throws and tools. */

@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Environment,
@@ -6,6 +6,7 @@ import {
   MeshTransmissionMaterial,
   Scroll,
   ScrollControls,
+  useFBO,
   useProgress,
   useScroll,
   useTexture,
@@ -13,22 +14,15 @@ import {
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
-import '../intro.css';
+import { AsciiWorld } from './AsciiWorld';
+import { GLSL_GLYPH, GLSL_HASH, LOOKS, type Look, cellSize, glyphAtlas, readLook } from './ascii';
+import { LAST, SECTION_COUNT, camZAt, landAt, smooth } from './journey';
+import { Scramble } from './Scramble';
+import './intro.css';
 
 export type Destination = 'about' | 'projects';
 
-// Scroll sections: hero, note, one per project, the landing roll.
-const SECTION_COUNT = 3 + PROJECTS.length;
-const LAST = SECTION_COUNT - 1;
-const TRAVEL = 34; // how far the camera flies down -z over the whole scroll
-const camZAt = (t: number) => 6 - t * TRAVEL;
 const LEAVE_MS = 1100;
-
-// GLSL-style smoothstep: works with a > b too (fades out instead of in).
-const smooth = (a: number, b: number, x: number) => {
-  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /* ------------------------------------------------------------------ d20 */
 
@@ -94,13 +88,13 @@ type Key = [x: number, y: number, z: number, s: number];
 const DIE_WIDE: Key[] = [
   [1.25, 0.3, -6, 1],
   [-1.75, 0, -6, 1],
-  ...PROJECTS.map((): Key => [0, 4.6, -22, 0.9]),
+  ...PROJECTS.map((): Key => [0, 0.25, -12, 1]),
   [0, 0.42, -6, 0.9],
 ];
 const DIE_NARROW: Key[] = [
   [0, 0.75, -7.5, 0.8],
   [0, 1.0, -7.5, 0.72],
-  ...PROJECTS.map((): Key => [0, 5.2, -22, 0.8]),
+  ...PROJECTS.map((): Key => [0, 2.9, -12, 0.75]),
   [0, 0.85, -7, 0.75],
 ];
 
@@ -111,8 +105,20 @@ function sampleKeys(keys: Key[], t: number): Key {
   return keys[i].map((v, k) => v + (keys[i + 1][k] - v) * f) as Key;
 }
 
-function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
-  const group = useRef<THREE.Group>(null!);
+function D20({
+  group,
+  buffer,
+  narrow,
+  reduced,
+  ascii,
+}: {
+  group: React.MutableRefObject<THREE.Group>;
+  buffer: THREE.Texture;
+  narrow: boolean;
+  reduced: boolean;
+  /** Plain lit facets on layer 2, which the ASCII pass turns into glyphs. */
+  ascii: boolean;
+}) {
   const twenty = useRef<THREE.MeshBasicMaterial>(null!);
   const scroll = useScroll();
   const { geo, faces, landed, edges } = useMemo(buildD20, []);
@@ -139,6 +145,9 @@ function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
   );
   const { size } = useThree();
   const isMobile = size.width < 700;
+  useEffect(() => {
+    group.current.traverse((o) => o.layers.set(ascii ? 2 : 0));
+  }, [ascii, group]);
 
   useFrame((state, dt) => {
     const t = scroll.offset;
@@ -147,7 +156,7 @@ function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
     g.position.set(x, y, camZAt(t) + z);
     g.scale.setScalar(s);
 
-    const land = smooth(0.84, 0.985, t);
+    const land = landAt(t);
     if (!reduced) tmp.idle += dt * (1 - land);
     tmp.e.set(t * 7.3 + tmp.idle * 0.17, t * 5.1 + tmp.idle * 0.29, t * 2.7);
     tmp.tumble.setFromEuler(tmp.e).slerp(landed, land);
@@ -162,9 +171,13 @@ function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
   return (
     <group ref={group}>
       <mesh geometry={geo}>
+        {ascii ? (
+          <meshStandardMaterial color="#ffb877" emissive="#7a3a10" emissiveIntensity={0.5} roughness={0.3} metalness={0.2} flatShading envMapIntensity={2.5} />
+        ) : (
+        /* Refracts the ASCII ink behind it instead of rendering the scene again. */
         <MeshTransmissionMaterial
+          buffer={buffer}
           samples={isMobile ? 6 : 8}
-          resolution={isMobile ? 384 : 512}
           thickness={1.1}
           roughness={0.04}
           ior={1.45}
@@ -177,6 +190,7 @@ function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
           attenuationColor="#ffc890"
           attenuationDistance={4}
         />
+        )}
       </mesh>
       <lineSegments geometry={edges} scale={1.002}>
         <lineBasicMaterial color="#ffc97a" transparent opacity={0.5} toneMapped={false} />
@@ -193,122 +207,8 @@ function D20({ narrow, reduced }: { narrow: boolean; reduced: boolean }) {
           />
         </mesh>
       ))}
-      <Spark />
     </group>
   );
-}
-
-// A soft ember in the middle of the die, seen through the glass.
-function Spark() {
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, 'rgba(255,214,150,1)');
-    g.addColorStop(0.35, 'rgba(255,140,60,0.35)');
-    g.addColorStop(1, 'rgba(255,120,40,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  }, []);
-  return (
-    <sprite scale={0.75}>
-      <spriteMaterial map={tex} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-    </sprite>
-  );
-}
-
-/* --------------------------------------------------------------- world */
-
-const backdropShader = {
-  vertexShader: /* glsl */ `
-    varying vec3 vDir;
-    void main() {
-      vDir = normalize(position);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `
-    varying vec3 vDir;
-    void main() {
-      vec3 d = normalize(vDir);
-      float warm = pow(max(dot(d, normalize(vec3(-0.65, 0.55, -0.55))), 0.0), 3.0);
-      float cold = pow(max(dot(d, normalize(vec3(0.7, -0.5, -0.5))), 0.0), 4.0);
-      vec3 col = vec3(0.027, 0.031, 0.043);
-      col += vec3(1.0, 0.55, 0.22) * warm * 0.2;
-      col += vec3(0.13, 0.83, 0.93) * cold * 0.09;
-      gl_FragColor = vec4(col, 1.0);
-    }`,
-};
-
-function Backdrop() {
-  const ref = useRef<THREE.Mesh>(null!);
-  useFrame(({ camera }) => ref.current.position.copy(camera.position));
-  return (
-    <mesh ref={ref} renderOrder={-1}>
-      <sphereGeometry args={[80, 32, 16]} />
-      <shaderMaterial args={[backdropShader]} side={THREE.BackSide} depthWrite={false} />
-    </mesh>
-  );
-}
-
-const emberShader = {
-  vertexShader: /* glsl */ `
-    uniform float uTime;
-    uniform float uPixel;
-    attribute vec4 aSeed; // phase, rise speed, size, hue
-    varying float vAlpha;
-    varying float vHue;
-    void main() {
-      vec3 p = position;
-      p.y = mod(p.y + uTime * aSeed.y + 6.0, 12.0) - 6.0;
-      p.x += sin(uTime * 0.6 + aSeed.x * 6.283) * 0.25;
-      p.z += cos(uTime * 0.5 + aSeed.x * 4.0) * 0.25;
-      vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      gl_Position = projectionMatrix * mv;
-      float dist = -mv.z;
-      gl_PointSize = min(aSeed.z * uPixel * 14.0 / dist, 70.0 * uPixel);
-      float flicker = 0.6 + 0.4 * sin(uTime * (2.0 + aSeed.x * 3.0) + aSeed.x * 30.0);
-      vAlpha = flicker * smoothstep(38.0, 8.0, dist) * smoothstep(0.4, 2.0, dist);
-      vHue = aSeed.w;
-    }`,
-  fragmentShader: /* glsl */ `
-    varying float vAlpha;
-    varying float vHue;
-    void main() {
-      float r = length(gl_PointCoord - 0.5);
-      float a = smoothstep(0.5, 0.0, r);
-      a *= a;
-      vec3 col = mix(vec3(1.0, 0.6, 0.24), vec3(0.4, 0.86, 1.0), step(0.87, vHue));
-      gl_FragColor = vec4(col, a * vAlpha);
-    }`,
-};
-
-function Embers({ count, reduced }: { count: number; reduced: boolean }) {
-  const { gl } = useThree();
-  const [geometry, material] = useMemo(() => {
-    const pos = new Float32Array(count * 3);
-    const seed = new Float32Array(count * 4);
-    for (let i = 0; i < count; i++) {
-      pos.set([(Math.random() - 0.5) * 20, (Math.random() - 0.5) * 12, 10 - Math.random() * 56], i * 3);
-      seed.set([Math.random(), 0.08 + Math.random() * 0.25, 0.4 + Math.random() ** 3 * 2.6, Math.random()], i * 4);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-    const m = new THREE.ShaderMaterial({
-      ...emberShader,
-      uniforms: { uTime: { value: 0 }, uPixel: { value: gl.getPixelRatio() } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    return [g, m];
-  }, [count, gl]);
-  useFrame((_, dt) => {
-    if (!reduced) material.uniforms.uTime.value += dt;
-  });
-  return <points geometry={geometry} material={material} frustumCulled={false} />;
 }
 
 /* -------------------------------------------------------- project cards */
@@ -325,11 +225,15 @@ const cardShader = {
     }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D uMap;
+    uniform sampler2D uAtlas;
     uniform float uHover;
     uniform float uFade;
+    uniform float uResolve;
     uniform vec3 uTint;
     uniform vec2 uSize;
     varying vec2 vUv;
+    ${GLSL_HASH}
+    ${GLSL_GLYPH}
     float sdRound(vec2 p, vec2 b, float r) {
       vec2 q = abs(p) - b + r;
       return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
@@ -339,14 +243,24 @@ const cardShader = {
       float d = sdRound(p, uSize * 0.5 - 0.04, 0.1);
       float inside = smoothstep(0.006, -0.006, d);
       float rim = smoothstep(0.04, 0.0, abs(d));
+      // Until the card arrives, the screenshot is ASCII: brighter areas get denser glyphs.
+      vec2 grid = vec2(64.0, 64.0 * uSize.y / uSize.x);
+      vec2 cell = floor(vUv * grid);
+      vec3 src = texture2D(uMap, (cell + 0.5) / grid, 2.0).rgb;
+      float lum = dot(src, vec3(0.299, 0.587, 0.114));
+      float g = glyph(floor(clamp(lum * 0.95, 0.0, 0.999) * 9.0), fract(vUv * grid));
+      vec3 ascii = mix(vec3(0.03, 0.03, 0.045), mix(uTint, src, 0.35) * 0.95, g);
+
       float shift = 0.002 + 0.01 * uHover;
-      vec3 col = vec3(
+      vec3 img = vec3(
         texture2D(uMap, vUv + vec2(shift, 0.0)).r,
         texture2D(uMap, vUv).g,
         texture2D(uMap, vUv - vec2(shift, 0.0)).b
       );
-      col *= 0.93 + 0.07 * sin(vUv.y * 1600.0);
-      col *= mix(0.62, 1.0, uHover);
+      img *= 0.93 + 0.07 * sin(vUv.y * 1600.0);
+      img *= mix(0.72, 1.0, uHover);
+      // cells flip from ASCII to the picture in random order
+      vec3 col = mix(ascii, img, step(hash(cell), uResolve * 1.04 - 0.02));
       col = mix(col, uTint * rim * 1.4, rim * 0.85);
       gl_FragColor = vec4(col, max(inside, rim * 0.9) * uFade);
     }`,
@@ -368,8 +282,10 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
         ...cardShader,
         uniforms: {
           uMap: { value: map },
+          uAtlas: { value: glyphAtlas() },
           uHover: { value: 0 },
           uFade: { value: 0 },
+          uResolve: { value: 0 },
           uTint: { value: new THREE.Color(project.color) },
           uSize: { value: new THREE.Vector2(CARD_W, CARD_H) },
         },
@@ -396,6 +312,9 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     const u = material.uniforms;
     u.uFade.value = smooth(9.5, 7, ahead) * smooth(1.2, 3.6, ahead);
     u.uHover.value = THREE.MathUtils.damp(u.uHover.value, hovered ? 1 : 0, 6, dt);
+    // Decode into the picture once the card has arrived, or on hover.
+    const arrived = Math.abs(ahead - 5.5) < 1.3 || hovered;
+    u.uResolve.value = THREE.MathUtils.damp(u.uResolve.value, arrived ? 1 : 0, 3.5, dt);
 
     // Fit the card to the screen width on phones.
     const visW = viewport.getCurrentViewport(camera, [0, 0, z]).width;
@@ -441,9 +360,12 @@ const warpShader = {
     }`,
   fragmentShader: /* glsl */ `
     uniform float uP;
-    uniform vec2 uAspect;
-    varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    uniform vec2 uRes;
+    uniform float uCell;
+    uniform float uTime;
+    uniform sampler2D uAtlas;
+    ${GLSL_HASH}
+    ${GLSL_GLYPH}
     float noise(vec2 p) {
       vec2 i = floor(p), f = fract(p);
       vec2 u = f * f * (3.0 - 2.0 * f);
@@ -455,31 +377,37 @@ const warpShader = {
       return v;
     }
     void main() {
-      vec2 c = (vUv - 0.5) * uAspect;
-      // The screen burns in from the edges, like paper held to a candle.
+      // Burn cell by cell, like the ASCII ink: the screen chars in from the edges.
+      vec2 px = gl_FragCoord.xy;
+      vec2 cell = floor(px / uCell);
+      vec2 c = ((cell + 0.5) * uCell / uRes - 0.5) * vec2(uRes.x / uRes.y, 1.0);
       float field = length(c) * 0.85 + fbm(c * 3.0) * 0.45 + fbm(c * 16.0) * 0.1;
-      float d = field - (1.3 - uP * 1.6); // > 0: burnt
-      float burnt = smoothstep(-0.004, 0.004, d);
-      float glow = smoothstep(0.045, 0.0, abs(d));
-      float scorch = smoothstep(-0.16, 0.0, d) * (1.0 - burnt);
-      vec3 hot = mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.85, 0.6), glow * glow);
-      vec3 col = mix(vec3(0.03, 0.02, 0.015), hot * 1.5, glow);
-      col = mix(col, vec3(0.027, 0.027, 0.04), burnt * (1.0 - glow));
-      gl_FragColor = vec4(col, max(max(burnt, glow), scorch * 0.7));
+      float d = field - (1.3 - uP * 1.6) + (hash(cell + floor(uTime * 14.0)) - 0.5) * 0.03; // > 0: burnt
+      float burnt = step(0.0, d);
+      float edge = smoothstep(0.08, 0.0, abs(d));
+      float ember = smoothstep(0.22, 0.0, d) * burnt; // dying glyphs just behind the edge
+      float scorch = smoothstep(-0.2, 0.0, d) * (1.0 - burnt);
+      float heat = max(edge, max(ember * 0.55, scorch * 0.4));
+      float g = glyph(floor(clamp(heat, 0.0, 0.999) * 9.0), fract(px / uCell)) * step(0.05, heat);
+      vec3 hot = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.92, 0.78), edge * edge);
+      vec3 col = mix(vec3(0.027, 0.031, 0.043), hot, g);
+      gl_FragColor = vec4(col, max(max(burnt, edge * g), scorch * 0.75));
     }`,
 };
 
 function Rig({
   leaving,
   onLeft,
+  narrow,
   reduced,
 }: {
   leaving: { to: Destination; at: number } | null;
   onLeft: (to: Destination) => void;
+  narrow: boolean;
   reduced: boolean;
 }) {
   const scroll = useScroll();
-  const { camera, size } = useThree();
+  const { camera } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
   const veil = useRef<THREE.Mesh>(null!);
   const parallax = useMemo(() => new THREE.Vector2(), []);
@@ -488,7 +416,13 @@ function Rig({
     () =>
       new THREE.ShaderMaterial({
         ...warpShader,
-        uniforms: { uP: { value: 0 }, uAspect: { value: new THREE.Vector2(1, 1) } },
+        uniforms: {
+          uP: { value: 0 },
+          uRes: { value: new THREE.Vector2() },
+          uCell: { value: 7 },
+          uTime: { value: 0 },
+          uAtlas: { value: glyphAtlas() },
+        },
         transparent: true,
         depthTest: false,
         depthWrite: false,
@@ -512,8 +446,11 @@ function Rig({
     }
 
     veil.current.visible = p > 0;
-    material.uniforms.uP.value = p;
-    material.uniforms.uAspect.value.set(size.width / size.height, 1);
+    const u = material.uniforms;
+    u.uP.value = p;
+    u.uRes.value.set(state.size.width * state.viewport.dpr, state.size.height * state.viewport.dpr);
+    u.uCell.value = (cellSize(narrow) + 3) * state.viewport.dpr;
+    u.uTime.value = state.clock.elapsedTime;
 
     if (leaving && p >= 1 && !done.current) {
       done.current = true;
@@ -534,7 +471,7 @@ function usePrefersReducedMotion() {
   return useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 }
 
-function Loader() {
+function Loader({ onDone }: { onDone: () => void }) {
   const { active, progress } = useProgress();
   const [roll, setRoll] = useState(1);
   const [gone, setGone] = useState(false);
@@ -552,6 +489,9 @@ function Loader() {
     const id = window.setTimeout(() => setGone(true), 5000);
     return () => window.clearTimeout(id);
   }, []);
+  useEffect(() => {
+    if (gone) onDone();
+  }, [gone, onDone]);
   if (gone) return null;
   return (
     <div className={`intro-loader${ready ? ' is-done' : ''}`} aria-hidden="true">
@@ -570,6 +510,16 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
+
+  const [ready, setReady] = useState(false);
+  const [look, setLook] = useState(readLook);
+  const pickLook = (l: Look) => {
+    setLook(l);
+    const url = new URL(window.location.href);
+    url.searchParams.set('look', String(l));
+    history.replaceState(null, '', url);
+  };
+  const onLoaded = useCallback(() => setReady(true), []);
 
   const go = (to: Destination) => {
     if (leaving) return;
@@ -592,15 +542,10 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <Lightformer form="ring" intensity={2.5} color="#fff1dc" position={[0, 4, -4]} scale={2.5} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <Backdrop />
-            <Embers count={narrow ? 700 : 1500} reduced={reduced} />
-            <D20 narrow={narrow} reduced={reduced} />
-            {PROJECTS.map((p, i) => (
-              <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={() => go('projects')} />
-            ))}
-            <Rig leaving={leaving} onLeft={onEnter} reduced={reduced} />
+            <World narrow={narrow} reduced={reduced} look={look} onOpen={() => go('projects')} />
+            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} />
             <Scroll html style={{ width: '100%' }}>
-              <Sections onGo={go} />
+              <Sections onGo={go} ready={ready} />
             </Scroll>
           </ScrollControls>
         </Suspense>
@@ -612,49 +557,101 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
           <span className="intro-mono">{career.name}</span>
         </span>
         <nav className="intro-pill" aria-label="Primary">
-          <button type="button" onClick={() => go('about')}>
-            About
-          </button>
+          <HoverButton label="About" onClick={() => go('about')} />
           <span className="intro-pill__line" aria-hidden="true" />
-          <button type="button" onClick={() => go('projects')}>
-            Projects
-          </button>
+          <HoverButton label="Projects" onClick={() => go('projects')} />
         </nav>
       </header>
 
-      <div className="intro-grain" aria-hidden="true" />
       <div className="intro-vignette" aria-hidden="true" />
-      <Loader />
+      {/* Prototype only: switch between the looks to compare them. */}
+      <div className="intro-looks" role="group" aria-label="Look">
+        {(Object.keys(LOOKS) as unknown as Look[]).map((l) => (
+          <button key={l} type="button" aria-pressed={look === Number(l)} onClick={() => pickLook(Number(l) as Look)}>
+            {l} · {LOOKS[l].name}
+          </button>
+        ))}
+      </div>
+      <Loader onDone={onLoaded} />
     </div>
   );
 }
 
-function Sections({ onGo }: { onGo: (to: Destination) => void }) {
+// The ASCII ink behind everything, the glass die refracting it, the project cards.
+function World({ narrow, reduced, look, onOpen }: { narrow: boolean; reduced: boolean; look: Look; onOpen: () => void }) {
+  const ascii = useFBO({ depthBuffer: false });
+  const die = useRef<THREE.Group>(null!);
+  const { storm, asciiDie } = LOOKS[look];
+  return (
+    <>
+      <AsciiWorld target={ascii} die={die} narrow={narrow} reduced={reduced} storm={storm} asciiDie={asciiDie} />
+      <D20 group={die} buffer={ascii.texture} narrow={narrow} reduced={reduced} ascii={asciiDie} />
+      {PROJECTS.map((p, i) => (
+        <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
+      ))}
+    </>
+  );
+}
+
+function HoverButton({ label, onClick, className }: { label: string; onClick: () => void; className?: string }) {
+  const [replay, setReplay] = useState(0);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={onClick}
+      onPointerEnter={() => setReplay((r) => r + 1)}
+      onFocus={() => setReplay((r) => r + 1)}
+    >
+      <Scramble text={label} replay={replay} duration={380} />
+    </button>
+  );
+}
+
+// Which section the scroll is on: the one nearest the middle of the screen.
+function useActiveSection() {
+  const scroll = useScroll();
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      setActive(Math.round(scroll.offset * LAST));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [scroll]);
+  return active;
+}
+
+function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boolean }) {
+  const active = useActiveSection();
+  const on = (k: number) => ready && active === k;
+  const cls = (k: number, extra: string) => `intro-section ${extra}${on(k) ? ' is-active' : ''}`;
+  const end = LAST;
   return (
     <main className="intro-sections">
-      <section className="intro-section intro-section--hero">
-        <p className="intro-mono intro-eyebrow">{career.location}</p>
+      <section className={cls(0, 'intro-section--hero')}>
+        <Scramble as="p" className="intro-mono intro-eyebrow" text={career.location} on={on(0)} />
         <h1 className="intro-title">
-          Artjoms
-          <br />
-          Dvils
+          <Scramble className="intro-line" text="Artjoms" on={on(0)} duration={900} />
+          <Scramble className="intro-line" text="Dvils" on={on(0)} duration={900} />
         </h1>
         <p className="intro-mono intro-hero__side">
-          {career.title}
-          <br />
-          {career.background}
+          <Scramble className="intro-line" text={career.title} on={on(0)} />
+          <Scramble className="intro-line" text={career.background} on={on(0)} duration={1000} />
         </p>
         <p className="intro-mono intro-scroll" aria-hidden="true">
           Scroll to roll
         </p>
       </section>
 
-      <section className="intro-section intro-section--right">
+      <section className={cls(1, 'intro-section--right')}>
         <div className="intro-block">
-          <p className="intro-mono intro-eyebrow">Lv 19 · Tinkerer</p>
+          <Scramble as="p" className="intro-mono intro-eyebrow" text="Lv 19 · Tinkerer" on={on(1)} />
           <h2 className="intro-h2">
             {career.note.map((line) => (
-              <span key={line}>{line}</span>
+              <Scramble key={line} className="intro-line" text={line} on={on(1)} />
             ))}
           </h2>
           <button type="button" className="intro-link" onClick={() => onGo('about')}>
@@ -664,15 +661,18 @@ function Sections({ onGo }: { onGo: (to: Destination) => void }) {
       </section>
 
       {PROJECTS.map((p, i) => (
-        <section key={p.id} className={`intro-section ${i % 2 === 0 ? 'intro-section--left' : 'intro-section--right'}`}>
+        <section key={p.id} className={cls(2 + i, i % 2 === 0 ? 'intro-section--left' : 'intro-section--right')}>
           <div className="intro-block" style={{ '--tint': p.color } as React.CSSProperties}>
-            <p className="intro-mono intro-eyebrow">
-              Quest {String(i + 1).padStart(2, '0')} / {String(PROJECTS.length).padStart(2, '0')} · {p.category}
-            </p>
-            <h2 className="intro-h2 intro-h2--project">{p.title}</h2>
+            <Scramble
+              as="p"
+              className="intro-mono intro-eyebrow"
+              text={`Quest ${String(i + 1).padStart(2, '0')} / ${String(PROJECTS.length).padStart(2, '0')} · ${p.category}`}
+              on={on(2 + i)}
+            />
+            <Scramble as="h2" className="intro-h2 intro-h2--project" text={p.title} on={on(2 + i)} />
             <ul className="intro-mono intro-list">
               {p.highlights.map((h) => (
-                <li key={h}>{h}</li>
+                <Scramble as="li" key={h} text={h} on={on(2 + i)} duration={900} />
               ))}
             </ul>
             <button type="button" className="intro-link" onClick={() => onGo('projects')}>
@@ -682,9 +682,9 @@ function Sections({ onGo }: { onGo: (to: Destination) => void }) {
         </section>
       ))}
 
-      <section className="intro-section intro-section--end">
-        <p className="intro-mono intro-eyebrow">Natural 20</p>
-        <h2 className="intro-h2 intro-h2--end">Pick a door.</h2>
+      <section className={cls(end, 'intro-section--end')}>
+        <Scramble as="p" className="intro-mono intro-eyebrow" text="Natural 20" on={on(end)} />
+        <Scramble as="h2" className="intro-h2 intro-h2--end" text="Pick a door." on={on(end)} />
         <div className="intro-doors">
           <button type="button" className="intro-door" onClick={() => onGo('about')}>
             <span className="intro-mono">About me</span>

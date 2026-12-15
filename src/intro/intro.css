@@ -368,37 +368,3 @@
     animation: none;
   }
 }
-
-/* Prototype look switcher */
-.intro-looks {
-  position: fixed;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  z-index: 4;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid rgba(255, 201, 122, 0.22);
-  border-radius: 999px;
-  background: rgba(14, 12, 12, 0.6);
-  backdrop-filter: blur(10px);
-}
-
-.intro-looks button {
-  padding: 7px 12px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-dim);
-}
-
-.intro-looks button[aria-pressed='true'] {
-  background: rgba(255, 179, 102, 0.16);
-  color: var(--ember);
-}

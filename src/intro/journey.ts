@@ -15,3 +15,12 @@ export const smooth = (a: number, b: number, x: number) => {
 
 // How far the die has settled on its 20, from the scroll offset.
 export const landAt = (t: number) => smooth(0.84, 0.985, t);
+
+// Scroll-driven beats shared by the ink world, the die and the camera.
+export interface Fx {
+  at: number; // clock time of the last beat (a section change or the landing)
+  strength: number;
+  spin: number; // extra turn the die has been given, one step per section
+  vel: number; // smoothed scroll speed, in pages per second (signed)
+}
+export const newFx = (): Fx => ({ at: -100, strength: 1, spin: 0, vel: 0 });

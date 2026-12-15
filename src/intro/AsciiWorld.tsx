@@ -147,6 +147,10 @@ const DRAW = /* glsl */ `
       dot(inkAt(cuv + vec2(nb.x, 0.0)), vec2(1.0)) + dot(inkAt(cuv - vec2(nb.x, 0.0)), vec2(1.0)) +
       dot(inkAt(cuv + vec2(0.0, nb.y)), vec2(1.0)) + dot(inkAt(cuv - vec2(0.0, nb.y)), vec2(1.0)));
     halo = pow(clamp(halo, 0.0, 1.0), 1.35);
+    // Calm the ink around the die, so the die and its glow stand out from the smoke.
+    float calm = uDie.w > 0.5 ? smoothstep(2.1, 1.0, length(vec2((cuv.x - uDie.x) * aspect, cuv.y - uDie.y)) / uDie.z) : 0.0;
+    d *= 1.0 - 0.8 * calm;
+    halo *= 1.0 - 0.8 * calm;
     // ink fades geometrically, so map its log to the glyph ramp: every glyph
     // then lasts about equally long as a patch of ink dies away
     float life = clamp(1.0 - log(max(d, 1e-4)) / log(${FAINT.toFixed(2)}), 0.0, 1.0);
@@ -202,7 +206,7 @@ const DRAW = /* glsl */ `
           g1 += dieAt(cuv + dir * nb * 4.0);
           g2 += dieAt(cuv + dir * nb * 10.0);
         }
-        float glow = clamp(g1 * 0.09 + g2 * 0.07, 0.0, 1.0);
+        float glow = clamp(g1 * 0.11 + g2 * 0.09, 0.0, 1.0);
         glow *= 1.0 + 0.5 * pulse + 0.6 * uScroll.z + 0.12 * sin(uTime * 1.6);
         float gl = clamp(glow, 0.0, 1.0) * (1.0 - body);
         if (gl > 0.04) {

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { CHARSET, cellSize } from './ascii';
+import { PALETTES, readColor } from './variants';
 
 const DURATION = 1000;
 
 /** After the intro burns away, the page shows through a ring of ASCII embers growing from the centre. */
 export function AsciiReveal({ onDone }: { onDone: () => void }) {
+  const palette = PALETTES[readColor()];
   const ref = useRef<HTMLCanvasElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -71,7 +73,7 @@ export function AsciiReveal({ onDone }: { onDone: () => void }) {
         for (let x = 0; x < cols; x++) {
           const heat = 1 - Math.abs(field[x + y * cols] - front) / band;
           if (heat <= 0 || Math.random() > 0.85) continue;
-          ctx.fillStyle = heat > 0.75 ? '#ffe9c8' : '#ffa95a';
+          ctx.fillStyle = heat > 0.75 ? palette.ink : palette.asciiA;
           ctx.fillText(CHARSET[Math.min(CHARSET.length - 1, Math.floor(heat * CHARSET.length))], x * cell + cell / 2, y * cell + cell / 2);
         }
       if (p < 1) raf = requestAnimationFrame(frame);

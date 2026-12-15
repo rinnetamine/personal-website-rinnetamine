@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { Intro, type Destination } from './components/Intro';
+import { Intro, type Destination } from './intro/Intro';
+import { AsciiReveal } from './intro/AsciiReveal';
 import './styles.css';
 
 // No hash shows the intro; #about / #projects open the site on that tab.
@@ -32,7 +33,7 @@ function Root() {
   return (
     <>
       <App initialTab={dest} />
-      {reveal && <div className="intro-reveal" onAnimationEnd={() => setReveal(false)} />}
+      {reveal && <AsciiReveal onDone={() => setReveal(false)} />}
     </>
   );
 }

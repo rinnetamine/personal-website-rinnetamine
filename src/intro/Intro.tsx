@@ -13,205 +13,16 @@ import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
+import { Atmosphere } from './Atmosphere';
+import { Hero } from './Hero';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
-import { type Fx, LAST, SECTION_COUNT, camZAt, landAt, newFx, smooth } from './journey';
+import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
 import { Scramble } from './Scramble';
 import './intro.css';
 
 export type Destination = 'about' | 'projects';
 
 const LEAVE_MS = 1100;
-
-/* ------------------------------------------------------------------ d20 */
-
-interface Face {
-  center: THREE.Vector3;
-  normal: THREE.Vector3;
-  up: THREE.Vector3;
-  n: number;
-}
-
-function buildD20() {
-  const geo = new THREE.IcosahedronGeometry(1, 0);
-  const pos = geo.getAttribute('position');
-  const faces: Face[] = [];
-  for (let i = 0; i < pos.count; i += 3) {
-    const a = new THREE.Vector3().fromBufferAttribute(pos, i);
-    const b = new THREE.Vector3().fromBufferAttribute(pos, i + 1);
-    const c = new THREE.Vector3().fromBufferAttribute(pos, i + 2);
-    const center = a.clone().add(b).add(c).divideScalar(3);
-    const normal = center.clone().normalize();
-    const up = a.clone().sub(center);
-    up.sub(normal.clone().multiplyScalar(up.dot(normal))).normalize();
-    faces.push({ center, normal, up, n: 0 });
-  }
-  // Like a real d20: opposite faces add up to 21.
-  let next = 1;
-  for (const f of faces) {
-    if (f.n) continue;
-    const opposite = faces.find((g) => !g.n && g !== f && g.normal.dot(f.normal) < -0.99)!;
-    f.n = next;
-    opposite.n = 21 - next;
-    next++;
-  }
-  // Rotation that turns the 20 towards the camera, upright.
-  const f20 = faces.find((f) => f.n === 20)!;
-  const toCamera = new THREE.Quaternion().setFromUnitVectors(f20.normal, new THREE.Vector3(0, 0, 1));
-  const up = f20.up.clone().applyQuaternion(toCamera);
-  const landed = new THREE.Quaternion()
-    .setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(up.x, up.y))
-    .multiply(toCamera);
-  return { geo, faces, landed, edges: new THREE.EdgesGeometry(geo) };
-}
-
-function numberTexture(n: number) {
-  const size = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#ffe2b0';
-  ctx.font = `700 ${n > 9 ? 50 : 56}px Georgia, 'Times New Roman', serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(n), size / 2, size / 2 + 6);
-  if (n === 6 || n === 9) ctx.fillRect(size / 2 - 13, size / 2 + 32, 26, 4);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-// Die offset from the camera at each section, then scale.
-type Key = [x: number, y: number, z: number, s: number];
-const DIE_WIDE: Key[] = [
-  [1.4, 0.3, -6, 1.2],
-  [-1.85, 0, -6, 1.2],
-  ...PROJECTS.map((): Key => [0, 0.25, -12, 1.25]),
-  [0, 0.42, -6, 1.15],
-];
-const DIE_NARROW: Key[] = [
-  [0, 0.75, -7.5, 0.9],
-  [0, 1.0, -7.5, 0.82],
-  ...PROJECTS.map((): Key => [0, 2.9, -12, 0.85]),
-  [0, 0.85, -7, 0.85],
-];
-
-function sampleKeys(keys: Key[], t: number): Key {
-  const x = t * LAST;
-  const i = Math.min(Math.floor(x), LAST - 1);
-  const f = THREE.MathUtils.smootherstep(x - i, 0, 1);
-  return keys[i].map((v, k) => v + (keys[i + 1][k] - v) * f) as Key;
-}
-
-function D20({
-  group,
-  fx,
-  narrow,
-  reduced,
-}: {
-  group: React.MutableRefObject<THREE.Group>;
-  fx: Fx;
-  narrow: boolean;
-  reduced: boolean;
-}) {
-  const twenty = useRef<THREE.MeshBasicMaterial>(null!);
-  const scroll = useScroll();
-  const { geo, faces, landed, edges } = useMemo(buildD20, []);
-  const textures = useMemo(() => faces.map((f) => numberTexture(f.n)), [faces]);
-  const numberMatrices = useMemo(
-    () =>
-      faces.map((f) => {
-        const x = new THREE.Vector3().crossVectors(f.up, f.normal);
-        const m = new THREE.Matrix4().makeBasis(x, f.up, f.normal);
-        m.setPosition(f.center.clone().addScaledVector(f.normal, 0.004));
-        return m;
-      }),
-    [faces],
-  );
-  const tmp = useMemo(
-    () => ({
-      tumble: new THREE.Quaternion(),
-      tilt: new THREE.Quaternion(),
-      aim: new THREE.Quaternion(),
-      kick: new THREE.Quaternion(),
-      e: new THREE.Euler(),
-      axis: new THREE.Vector3(0.35, 1, 0.2).normalize(),
-      spin: 0,
-      idle: 0,
-    }),
-    [],
-  );
-  // The die lives on layer 2: the ASCII pass renders it alone and turns it into glyphs.
-  useEffect(() => {
-    group.current.traverse((o) => o.layers.set(2));
-  }, [group]);
-
-  useFrame((state, dt) => {
-    const t = scroll.offset;
-    const [x, y, z, s] = sampleKeys(narrow ? DIE_NARROW : DIE_WIDE, t);
-    const g = group.current;
-    g.position.set(x, y, camZAt(t) + z);
-    // Every beat punches the die up a little, then it settles.
-    const age = state.clock.elapsedTime - fx.at;
-    g.scale.setScalar(s * (1 + 0.16 * Math.min(fx.strength, 2) * Math.exp(-age * 5)));
-
-    const land = landAt(t);
-    if (!reduced) tmp.idle += dt * (1 - land);
-    tmp.e.set(t * 7.3 + tmp.idle * 0.17, t * 5.1 + tmp.idle * 0.29, t * 2.7);
-    tmp.tumble.setFromEuler(tmp.e);
-    // ...and gives it an extra turn, one more per section.
-    tmp.spin = THREE.MathUtils.damp(tmp.spin, reduced ? 0 : fx.spin, 3, dt);
-    tmp.tumble.multiply(tmp.kick.setFromAxisAngle(tmp.axis, tmp.spin)).slerp(landed, land);
-    tmp.e.set(-state.pointer.y * 0.22, state.pointer.x * 0.32, 0);
-    tmp.tilt.slerp(tmp.aim.setFromEuler(tmp.e), 1 - Math.exp(-dt * 4));
-    g.quaternion.copy(tmp.tilt).multiply(tmp.tumble);
-
-    // The 20 starts to glow as it lands.
-    twenty.current.color.setScalar(1 + land * 1.6 + Math.exp(-age * 3) * 0.5 * fx.strength * land);
-  });
-
-  return (
-    <group ref={group}>
-      <mesh geometry={geo}>
-        <meshStandardMaterial color="#ffb877" emissive="#7a3a10" emissiveIntensity={0.25} roughness={0.35} metalness={0.15} flatShading envMapIntensity={1.2} />
-      </mesh>
-      <lineSegments geometry={edges} scale={1.002}>
-        <lineBasicMaterial color="#ffd9a0" transparent opacity={0.95} toneMapped={false} />
-      </lineSegments>
-      {faces.map((f, i) => (
-        <mesh key={f.n} matrix={numberMatrices[i]} matrixAutoUpdate={false}>
-          <planeGeometry args={[0.36, 0.36]} />
-          <meshBasicMaterial
-            ref={f.n === 20 ? twenty : undefined}
-            map={textures[i]}
-            transparent
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-// Three lights only for the die (layer 2): a warm key, a cyan rim from behind, a soft fill.
-// Lit facets are what the ASCII pass reads, so contrast between them is what makes the die readable.
-function DieLights() {
-  const refs = useRef<THREE.DirectionalLight[]>([]);
-  useEffect(() => {
-    refs.current.forEach((l) => l.layers.set(2));
-  }, []);
-  const set = (i: number) => (l: THREE.DirectionalLight | null) => {
-    if (l) refs.current[i] = l;
-  };
-  return (
-    <>
-      <directionalLight ref={set(0)} position={[-3, 4, 5]} intensity={1.5} color="#ffb877" />
-      <directionalLight ref={set(1)} position={[4, -1.5, -3]} intensity={1.4} color="#6fdcff" />
-      <directionalLight ref={set(2)} position={[2, 1, 4]} intensity={0.25} color="#fff1dc" />
-    </>
-  );
-}
 
 /* -------------------------------------------------------- project cards */
 
@@ -545,10 +356,13 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
         className="intro-canvas"
       >
         <Suspense fallback={null}>
+          {/* Studio softboxes for the polished metal to reflect: warm top left, cool right, a white strip above. */}
           <Environment resolution={256}>
-            <Lightformer form="rect" intensity={4} color="#ffb366" position={[-4, 3, 3]} scale={[5, 2, 1]} target={[0, 0, 0]} />
-            <Lightformer form="rect" intensity={2} color="#22d3ee" position={[4, -2.5, 1]} scale={[4, 2, 1]} target={[0, 0, 0]} />
-            <Lightformer form="ring" intensity={2.5} color="#fff1dc" position={[0, 4, -4]} scale={2.5} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={5} color="#fff1dc" position={[0, 5, 3]} scale={[12, 2.5, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={7} color="#ffb366" position={[-5, 1, 3]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={6} color="#5fd8ff" position={[5, 0, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={2.5} color="#ffffff" position={[0, -4, 3]} scale={[9, 2, 1]} target={[0, 0, 0]} />
+            <Lightformer form="ring" intensity={3} color="#fff1dc" position={[0, 2, -5]} scale={3} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
             <World narrow={narrow} reduced={reduced} fx={fx} onOpen={() => go('projects')} />
@@ -578,14 +392,14 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   );
 }
 
-// The ASCII ink behind everything, the die drawn in glyphs on top of it, the project cards.
+// Quiet ASCII ink and glowing particles behind, the AD mark in its rings, the project cards.
 function World({ narrow, reduced, fx, onOpen }: { narrow: boolean; reduced: boolean; fx: Fx; onOpen: () => void }) {
-  const die = useRef<THREE.Group>(null!);
+  const hero = useRef<THREE.Group>(null!);
   return (
     <>
-      <AsciiWorld die={die} fx={fx} narrow={narrow} reduced={reduced} />
-      <DieLights />
-      <D20 group={die} fx={fx} narrow={narrow} reduced={reduced} />
+      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} />
+      <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} />
+      <Hero group={hero} fx={fx} narrow={narrow} reduced={reduced} />
       {PROJECTS.map((p, i) => (
         <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
       ))}
@@ -683,7 +497,7 @@ function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boo
       ))}
 
       <section className={cls(end, 'intro-section--end')}>
-        <Scramble as="p" className="intro-mono intro-eyebrow" text="Natural 20" on={on(end)} />
+        <Scramble as="p" className="intro-mono intro-eyebrow" text="Two ways in" on={on(end)} />
         <Scramble as="h2" className="intro-h2 intro-h2--end" text="Pick a door." on={on(end)} />
         <div className="intro-doors">
           <button type="button" className="intro-door" onClick={() => onGo('about')}>

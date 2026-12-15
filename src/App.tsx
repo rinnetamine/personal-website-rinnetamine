@@ -32,12 +32,17 @@ function usePrefersReducedMotion() {
   return reduced;
 }
 
-export default function App() {
+export default function App({ initialTab = 'about' }: { initialTab?: Tab }) {
   const reducedMotion = usePrefersReducedMotion();
-  const [tab, setTab] = useState<Tab>('about');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [matrixTrigger, setMatrixTrigger] = useState(0);
-  const pendingTabRef = useRef<Tab>('about');
+  const pendingTabRef = useRef<Tab>(initialTab);
   const isTavern = tab === 'about';
+
+  // Keep the address in step with the tab, so a reload lands on the same page.
+  useEffect(() => {
+    if (tab === 'about' || tab === 'projects') history.replaceState(null, '', `#${tab}`);
+  }, [tab]);
 
   const switchTab = useCallback(
     (next: Tab) => {

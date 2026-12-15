@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Environment,
   Lightformer,
+  PerformanceMonitor,
   Scroll,
   ScrollControls,
   useProgress,
@@ -14,10 +15,11 @@ import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
 import { Atmosphere } from './Atmosphere';
-import { Hero } from './Hero';
+import { Hero } from './hero';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
 import { Scramble } from './Scramble';
+import { MOTIONS, PALETTES, type Motion, type Palette, paletteVars, readColor, readMotion } from './variants';
 import './intro.css';
 
 export type Destination = 'about' | 'projects';
@@ -183,6 +185,9 @@ const warpShader = {
     uniform float uCell;
     uniform float uTime;
     uniform sampler2D uAtlas;
+    uniform vec3 uPaper;
+    uniform vec3 uHot;
+    uniform vec3 uHot2;
     ${GLSL_HASH}
     ${GLSL_GLYPH}
     float noise(vec2 p) {
@@ -208,8 +213,8 @@ const warpShader = {
       float scorch = smoothstep(-0.2, 0.0, d) * (1.0 - burnt);
       float heat = max(edge, max(ember * 0.55, scorch * 0.4));
       float g = glyph(floor(clamp(heat, 0.0, 0.999) * 9.0), fract(px / uCell)) * step(0.05, heat);
-      vec3 hot = mix(vec3(1.0, 0.5, 0.18), vec3(1.0, 0.92, 0.78), edge * edge);
-      vec3 col = mix(vec3(0.027, 0.031, 0.043), hot, g);
+      vec3 hot = mix(uHot, uHot2, edge * edge);
+      vec3 col = mix(uPaper, hot, g);
       gl_FragColor = vec4(col, max(max(burnt, edge * g), scorch * 0.75));
     }`,
 };
@@ -220,12 +225,14 @@ function Rig({
   narrow,
   reduced,
   fx,
+  palette,
 }: {
   leaving: { to: Destination; at: number } | null;
   onLeft: (to: Destination) => void;
   narrow: boolean;
   reduced: boolean;
   fx: Fx;
+  palette: Palette;
 }) {
   const scroll = useScroll();
   const { camera } = useThree();
@@ -243,6 +250,9 @@ function Rig({
           uCell: { value: 7 },
           uTime: { value: 0 },
           uAtlas: { value: glyphAtlas() },
+          uPaper: { value: new THREE.Color() },
+          uHot: { value: new THREE.Color() },
+          uHot2: { value: new THREE.Color() },
         },
         transparent: true,
         depthTest: false,
@@ -277,6 +287,9 @@ function Rig({
     u.uRes.value.set(state.size.width * state.viewport.dpr, state.size.height * state.viewport.dpr);
     u.uCell.value = (cellSize(narrow) + 3) * state.viewport.dpr;
     u.uTime.value = state.clock.elapsedTime;
+    u.uPaper.value.set(palette.bg);
+    u.uHot.value.set(palette.accent);
+    u.uHot2.value.set(palette.light ? palette.ink : '#fff3dc');
 
     if (leaving && p >= 1 && !done.current) {
       done.current = true;
@@ -338,6 +351,18 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   }, []);
 
   const [ready, setReady] = useState(false);
+  const [color, setColor] = useState(readColor);
+  const [motion, setMotion] = useState(readMotion);
+  // If frames get slow, the scene gets lighter by itself: fewer particles, then a lower pixel ratio.
+  const [quality, setQuality] = useState(0);
+  const palette = PALETTES[color];
+  const motionId = MOTIONS[motion].id;
+  const pick = (key: 'c' | 'm', i: number) => {
+    (key === 'c' ? setColor : setMotion)(i);
+    const url = new URL(window.location.href);
+    url.searchParams.set(key, String(i + 1));
+    history.replaceState(null, '', url);
+  };
   const fx = useMemo(newFx, []);
   const onLoaded = useCallback(() => setReady(true), []);
 
@@ -348,25 +373,26 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   };
 
   return (
-    <div className={`intro${leaving ? ' is-leaving' : ''}`}>
+    <div className={`intro intro--${motionId}${leaving ? ' is-leaving' : ''}`} style={paletteVars(palette)}>
       <Canvas
         camera={{ position: [0, 0, 6], fov: 40, near: 0.1, far: 200 }}
-        dpr={[1, 1.75]}
+        dpr={[1, quality === 0 ? 1.5 : 1]}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         className="intro-canvas"
       >
         <Suspense fallback={null}>
-          {/* Studio softboxes for the polished metal to reflect: warm top left, cool right, a white strip above. */}
-          <Environment resolution={256}>
-            <Lightformer form="rect" intensity={5} color="#fff1dc" position={[0, 5, 3]} scale={[12, 2.5, 1]} target={[0, 0, 0]} />
-            <Lightformer form="rect" intensity={7} color="#ffb366" position={[-5, 1, 3]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
-            <Lightformer form="rect" intensity={6} color="#5fd8ff" position={[5, 0, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+          <PerformanceMonitor onDecline={() => setQuality((q) => Math.min(2, q + 1))} />
+          {/* Studio softboxes for the polished metal to reflect, in the palette's colours. */}
+          <Environment key={palette.name} resolution={256}>
+            <Lightformer form="rect" intensity={5} color={palette.env[0]} position={[0, 5, 3]} scale={[12, 2.5, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={7} color={palette.env[1]} position={[-5, 1, 3]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={6} color={palette.env[2]} position={[5, 0, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
             <Lightformer form="rect" intensity={2.5} color="#ffffff" position={[0, -4, 3]} scale={[9, 2, 1]} target={[0, 0, 0]} />
-            <Lightformer form="ring" intensity={3} color="#fff1dc" position={[0, 2, -5]} scale={3} target={[0, 0, 0]} />
+            <Lightformer form="rect" intensity={3} color={palette.env[0]} position={[0, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <World narrow={narrow} reduced={reduced} fx={fx} onOpen={() => go('projects')} />
-            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} />
+            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} motion={motionId} quality={quality} onOpen={() => go('projects')} />
+            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} />
             <Scroll html style={{ width: '100%' }}>
               <Sections onGo={go} ready={ready} />
             </Scroll>
@@ -387,19 +413,55 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
       </header>
 
       <div className="intro-vignette" aria-hidden="true" />
+      {/* Prototype only: compare colours and motion styles. */}
+      <div className="intro-variants">
+        <div role="group" aria-label="Colour">
+          {PALETTES.map((p, i) => (
+            <button key={p.name} type="button" title={p.name} aria-label={p.name} aria-pressed={color === i} onClick={() => pick('c', i)}>
+              <span style={{ background: `linear-gradient(135deg, ${p.a} 50%, ${p.b} 50%)`, borderColor: p.light ? '#1f1b26' : '#ffffff' }} />
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Motion">
+          {MOTIONS.map((m, i) => (
+            <button key={m.id} type="button" aria-pressed={motion === i} onClick={() => pick('m', i)}>
+              {m.name}
+            </button>
+          ))}
+        </div>
+        <span className="intro-mono">
+          {palette.name} · {MOTIONS[motion].name}
+        </span>
+      </div>
       <Loader onDone={onLoaded} />
     </div>
   );
 }
 
-// Quiet ASCII ink and glowing particles behind, the AD mark in its rings, the project cards.
-function World({ narrow, reduced, fx, onOpen }: { narrow: boolean; reduced: boolean; fx: Fx; onOpen: () => void }) {
+// Quiet ASCII ink and glowing particles behind, the hero (one of five), the project cards.
+function World({
+  narrow,
+  reduced,
+  fx,
+  palette,
+  motion,
+  quality,
+  onOpen,
+}: {
+  narrow: boolean;
+  reduced: boolean;
+  fx: Fx;
+  palette: Palette;
+  motion: Motion;
+  quality: number;
+  onOpen: () => void;
+}) {
   const hero = useRef<THREE.Group>(null!);
   return (
     <>
-      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} />
-      <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} />
-      <Hero group={hero} fx={fx} narrow={narrow} reduced={reduced} />
+      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
+      <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       {PROJECTS.map((p, i) => (
         <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
       ))}

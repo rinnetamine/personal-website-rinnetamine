@@ -4,6 +4,7 @@ import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, GLSL_HASH, GLYPHS, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, landAt } from './journey';
+import { type Palette } from './variants';
 
 // The ASCII ink from the new tab prototype, kept quiet: a small stable-fluids simulation
 // (velocity + two inks, amber and cyan) on the GPU, drawn as a grid of glyphs picked from how
@@ -118,6 +119,8 @@ const DRAW = /* glsl */ `
   uniform float uCell;
   uniform float uTime;
   uniform float uJitter;
+  uniform vec3 uInkA;
+  uniform vec3 uInkB;
   varying vec2 vUv;
   ${GLSL_HASH}
   ${GLSL_GLYPH}
@@ -141,9 +144,7 @@ const DRAW = /* glsl */ `
     float idx = min(floor(life * (${GLYPHS}.0 - 0.001)), ${GLYPHS}.0 - 1.0);
     float g = glyph(idx, fract(px / uCell)) * smoothstep(0.02, 0.12, d);
 
-    vec3 amber = vec3(1.0, 0.66, 0.34);
-    vec3 cyan = vec3(0.45, 0.85, 1.0);
-    vec3 inkColor = mix(amber, cyan, ink.y / max(ink.x + ink.y, 1e-3));
+    vec3 inkColor = mix(uInkA, uInkB, ink.y / max(ink.x + ink.y, 1e-3));
     float a = clamp(max(g, halo * 0.18), 0.0, 1.0);
     gl_FragColor = vec4(inkColor * a, a); // premultiplied
   }`;
@@ -172,11 +173,13 @@ export function AsciiWorld({
   fx,
   narrow,
   reduced,
+  palette,
 }: {
   hero: React.RefObject<THREE.Group>;
   fx: Fx;
   narrow: boolean;
   reduced: boolean;
+  palette: Palette;
 }) {
   const scroll = useScroll();
   const gpu = useMemo(() => {
@@ -230,6 +233,8 @@ export function AsciiWorld({
         uCell: { value: 7 },
         uTime: { value: 0 },
         uJitter: { value: 1 },
+        uInkA: { value: new THREE.Color() },
+        uInkB: { value: new THREE.Color() },
       }),
     };
   }, []);
@@ -369,7 +374,6 @@ export function AsciiWorld({
     st.lastOffset = offset;
     sp.uStream.value.set(0, reduced ? 0 : THREE.MathUtils.clamp(scrollVel * 9, -4, 4) * UV_PER_SEC * frames);
 
-    if ((window as any).__off?.sim) { gl.autoClear = false; gl.setRenderTarget(null); gl.clear(); gl.render(state.scene, camera); gl.autoClear = true; return; }
     // ---- simulate ----
     const run = (material: THREE.ShaderMaterial, out: THREE.WebGLRenderTarget | null) => {
       gpu.quad.material = material;
@@ -431,10 +435,12 @@ export function AsciiWorld({
     dr.uCell.value = cellSize(narrow) * viewport.dpr;
     dr.uTime.value = st.time;
     dr.uJitter.value = reduced ? 0 : 1;
+    dr.uInkA.value.set(palette.asciiA);
+    dr.uInkB.value.set(palette.asciiB);
     gl.setClearColor(0x000000, 0);
     gl.setRenderTarget(null);
     gl.clear();
-    if (!(window as any).__off?.draw) run(gpu.draw, null);
+    run(gpu.draw, null);
 
     gl.autoClear = false;
     gl.clearDepth();

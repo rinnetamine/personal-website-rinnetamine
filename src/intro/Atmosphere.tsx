@@ -1,18 +1,18 @@
-import { useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 import { type Fx, LAST } from './journey';
+import { type Palette } from './variants';
 
 // Soft glowing particles the camera flies through: out-of-focus ones grow into dim round
 // discs, in-focus ones stay small and sharp. The pointer pushes them aside, and every beat
 // (a new section) sends a ring of them outwards from the hero. Their colour follows the
-// section: candle-amber, then each project's own colour, with a cyan second tone.
+// section: the palette's main tint, drifting towards each project's own colour, with the
+// palette's second tint as accent.
 
-const AMBER = new THREE.Color('#ffb066');
-const CYAN = new THREE.Color('#5fd8ff');
-const SECTION_COLORS = [AMBER, AMBER, ...PROJECTS.map((p) => new THREE.Color(p.color)), AMBER];
+const PROJECT_COLORS = PROJECTS.map((p) => new THREE.Color(p.color));
 
 const FOCUS = 8; // distance of the sharpest plane
 const Y_RANGE = 12;
@@ -28,6 +28,7 @@ const vertexShader = /* glsl */ `
   uniform vec2 uBeat;
   uniform vec3 uTintA;
   uniform vec3 uTintB;
+  uniform float uGain;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vCoc;
@@ -60,7 +61,7 @@ const vertexShader = /* glsl */ `
     float edge = smoothstep(-${(Y_RANGE / 2).toFixed(1)}, -${(Y_RANGE / 2 - 1.5).toFixed(1)}, p.y) * smoothstep(${(Y_RANGE / 2).toFixed(1)}, ${(Y_RANGE / 2 - 1.5).toFixed(1)}, p.y);
     float twinkle = 0.75 + 0.25 * sin(uTime * (0.6 + aSeed.x * 1.4) + aSeed.y * 40.0);
     vAlpha = fade * edge * twinkle * (0.35 + 0.65 * aSeed.z) / (1.0 + coc * coc * 3.0) * (1.0 + wave * 2.5);
-    vColor = aSeed.w < 0.62 ? uTintA : uTintB;
+    vColor = (aSeed.w < 0.62 ? uTintA : uTintB) * uGain;
     vCoc = clamp(coc, 0.0, 1.0);
   }`;
 
@@ -74,7 +75,7 @@ const fragmentShader = /* glsl */ `
     float disc = smoothstep(1.0, 1.0 - soft, r);
     float rim = smoothstep(0.55, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r)) * 0.5 * vCoc;
     float a = (disc * (0.55 - 0.3 * vCoc) + rim) * vAlpha;
-    gl_FragColor = vec4(vColor * 1.5, a);
+    gl_FragColor = vec4(vColor, a);
   }`;
 
 export function Atmosphere({
@@ -82,14 +83,18 @@ export function Atmosphere({
   reduced,
   fx,
   hero,
+  palette,
+  quality,
 }: {
   narrow: boolean;
   reduced: boolean;
   fx: Fx;
   hero: React.RefObject<THREE.Group>;
+  palette: Palette;
+  quality: number; // 0 full, 1 lighter, 2 lightest
 }) {
   const scroll = useScroll();
-  const count = narrow ? 2200 : 4200;
+  const count = Math.round((narrow ? 2000 : 3200) / (1 + quality));
   const { geometry, material } = useMemo(() => {
     const position = new Float32Array(count * 3);
     const seed = new Float32Array(count * 4);
@@ -114,21 +119,23 @@ export function Atmosphere({
         uCenter: { value: new THREE.Vector2() },
         uBeat: { value: new THREE.Vector2(100, 1) },
         uTintA: { value: new THREE.Color() },
-        uTintB: { value: CYAN.clone() },
+        uTintB: { value: new THREE.Color() },
+        uGain: { value: 1.5 },
       },
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
     });
     return { geometry: g, material: m };
   }, [count]);
 
   const v = useMemo(() => new THREE.Vector3(), []);
-  const pts = useRef<THREE.Points>(null!);
+  const [tint, base, at2] = useMemo(() => [new THREE.Color(), new THREE.Color(), new THREE.Color()], []);
   useFrame((state) => {
-    pts.current.visible = !(window as any).__off?.pts;
     const u = material.uniforms;
     const cam = state.camera as THREE.PerspectiveCamera;
+    material.blending = palette.light ? THREE.NormalBlending : THREE.AdditiveBlending;
+    u.uGain.value = palette.light ? 1 : 1.5;
+    u.uTintB.value.set(palette.b);
     u.uTime.value = reduced ? 0 : state.clock.elapsedTime;
     u.uScale.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
     u.uAspect.value = state.size.width / state.size.height;
@@ -138,11 +145,12 @@ export function Atmosphere({
       hero.current.getWorldPosition(v).project(cam);
       u.uCenter.value.set(v.x, v.y);
     }
-    // Colour follows the scroll: amber, each project's colour, amber again.
+    // Colour follows the scroll: the palette's tint, drifting towards each project's colour.
     const x = scroll.offset * LAST;
     const i = Math.min(Math.floor(x), LAST - 1);
-    u.uTintA.value.copy(SECTION_COLORS[i]).lerp(SECTION_COLORS[i + 1], THREE.MathUtils.smootherstep(x - i, 0, 1));
+    const at = (k: number) => (k >= 2 && k < LAST ? tint.copy(PROJECT_COLORS[k - 2]).lerp(base.set(palette.a), 0.55) : tint.set(palette.a));
+    u.uTintA.value.copy(at(i)).lerp(at2.copy(at(i + 1)), THREE.MathUtils.smootherstep(x - i, 0, 1));
   });
 
-  return <points ref={pts} geometry={geometry} material={material} frustumCulled={false} renderOrder={1} />;
+  return <points geometry={geometry} material={material} frustumCulled={false} renderOrder={1} />;
 }

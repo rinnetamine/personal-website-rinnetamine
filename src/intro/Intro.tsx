@@ -3,10 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Environment,
   Lightformer,
-  MeshTransmissionMaterial,
   Scroll,
   ScrollControls,
-  useFBO,
   useProgress,
   useScroll,
   useTexture,
@@ -15,8 +13,8 @@ import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
-import { GLSL_GLYPH, GLSL_HASH, LOOKS, type Look, cellSize, glyphAtlas, readLook } from './ascii';
-import { LAST, SECTION_COUNT, camZAt, landAt, smooth } from './journey';
+import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
+import { type Fx, LAST, SECTION_COUNT, camZAt, landAt, newFx, smooth } from './journey';
 import { Scramble } from './Scramble';
 import './intro.css';
 
@@ -86,16 +84,16 @@ function numberTexture(n: number) {
 // Die offset from the camera at each section, then scale.
 type Key = [x: number, y: number, z: number, s: number];
 const DIE_WIDE: Key[] = [
-  [1.25, 0.3, -6, 1],
-  [-1.75, 0, -6, 1],
-  ...PROJECTS.map((): Key => [0, 0.25, -12, 1]),
-  [0, 0.42, -6, 0.9],
+  [1.4, 0.3, -6, 1.2],
+  [-1.85, 0, -6, 1.2],
+  ...PROJECTS.map((): Key => [0, 0.25, -12, 1.25]),
+  [0, 0.42, -6, 1.15],
 ];
 const DIE_NARROW: Key[] = [
-  [0, 0.75, -7.5, 0.8],
-  [0, 1.0, -7.5, 0.72],
-  ...PROJECTS.map((): Key => [0, 2.9, -12, 0.75]),
-  [0, 0.85, -7, 0.75],
+  [0, 0.75, -7.5, 0.9],
+  [0, 1.0, -7.5, 0.82],
+  ...PROJECTS.map((): Key => [0, 2.9, -12, 0.85]),
+  [0, 0.85, -7, 0.85],
 ];
 
 function sampleKeys(keys: Key[], t: number): Key {
@@ -107,17 +105,14 @@ function sampleKeys(keys: Key[], t: number): Key {
 
 function D20({
   group,
-  buffer,
+  fx,
   narrow,
   reduced,
-  ascii,
 }: {
   group: React.MutableRefObject<THREE.Group>;
-  buffer: THREE.Texture;
+  fx: Fx;
   narrow: boolean;
   reduced: boolean;
-  /** Plain lit facets on layer 2, which the ASCII pass turns into glyphs. */
-  ascii: boolean;
 }) {
   const twenty = useRef<THREE.MeshBasicMaterial>(null!);
   const scroll = useScroll();
@@ -138,62 +133,50 @@ function D20({
       tumble: new THREE.Quaternion(),
       tilt: new THREE.Quaternion(),
       aim: new THREE.Quaternion(),
+      kick: new THREE.Quaternion(),
       e: new THREE.Euler(),
+      axis: new THREE.Vector3(0.35, 1, 0.2).normalize(),
+      spin: 0,
       idle: 0,
     }),
     [],
   );
-  const { size } = useThree();
-  const isMobile = size.width < 700;
+  // The die lives on layer 2: the ASCII pass renders it alone and turns it into glyphs.
   useEffect(() => {
-    group.current.traverse((o) => o.layers.set(ascii ? 2 : 0));
-  }, [ascii, group]);
+    group.current.traverse((o) => o.layers.set(2));
+  }, [group]);
 
   useFrame((state, dt) => {
     const t = scroll.offset;
     const [x, y, z, s] = sampleKeys(narrow ? DIE_NARROW : DIE_WIDE, t);
     const g = group.current;
     g.position.set(x, y, camZAt(t) + z);
-    g.scale.setScalar(s);
+    // Every beat punches the die up a little, then it settles.
+    const age = state.clock.elapsedTime - fx.at;
+    g.scale.setScalar(s * (1 + 0.16 * Math.min(fx.strength, 2) * Math.exp(-age * 5)));
 
     const land = landAt(t);
     if (!reduced) tmp.idle += dt * (1 - land);
     tmp.e.set(t * 7.3 + tmp.idle * 0.17, t * 5.1 + tmp.idle * 0.29, t * 2.7);
-    tmp.tumble.setFromEuler(tmp.e).slerp(landed, land);
+    tmp.tumble.setFromEuler(tmp.e);
+    // ...and gives it an extra turn, one more per section.
+    tmp.spin = THREE.MathUtils.damp(tmp.spin, reduced ? 0 : fx.spin, 3, dt);
+    tmp.tumble.multiply(tmp.kick.setFromAxisAngle(tmp.axis, tmp.spin)).slerp(landed, land);
     tmp.e.set(-state.pointer.y * 0.22, state.pointer.x * 0.32, 0);
     tmp.tilt.slerp(tmp.aim.setFromEuler(tmp.e), 1 - Math.exp(-dt * 4));
     g.quaternion.copy(tmp.tilt).multiply(tmp.tumble);
 
     // The 20 starts to glow as it lands.
-    twenty.current.color.setScalar(1 + land * 1.6);
+    twenty.current.color.setScalar(1 + land * 1.6 + Math.exp(-age * 3) * 0.5 * fx.strength * land);
   });
 
   return (
     <group ref={group}>
       <mesh geometry={geo}>
-        {ascii ? (
-          <meshStandardMaterial color="#ffb877" emissive="#7a3a10" emissiveIntensity={0.5} roughness={0.3} metalness={0.2} flatShading envMapIntensity={2.5} />
-        ) : (
-        /* Refracts the ASCII ink behind it instead of rendering the scene again. */
-        <MeshTransmissionMaterial
-          buffer={buffer}
-          samples={isMobile ? 6 : 8}
-          thickness={1.1}
-          roughness={0.04}
-          ior={1.45}
-          chromaticAberration={0.4}
-          anisotropicBlur={0.1}
-          distortion={0.25}
-          distortionScale={0.4}
-          temporalDistortion={reduced ? 0 : 0.08}
-          color="#fff1dc"
-          attenuationColor="#ffc890"
-          attenuationDistance={4}
-        />
-        )}
+        <meshStandardMaterial color="#ffb877" emissive="#7a3a10" emissiveIntensity={0.25} roughness={0.35} metalness={0.15} flatShading envMapIntensity={1.2} />
       </mesh>
       <lineSegments geometry={edges} scale={1.002}>
-        <lineBasicMaterial color="#ffc97a" transparent opacity={0.5} toneMapped={false} />
+        <lineBasicMaterial color="#ffd9a0" transparent opacity={0.95} toneMapped={false} />
       </lineSegments>
       {faces.map((f, i) => (
         <mesh key={f.n} matrix={numberMatrices[i]} matrixAutoUpdate={false}>
@@ -208,6 +191,25 @@ function D20({
         </mesh>
       ))}
     </group>
+  );
+}
+
+// Three lights only for the die (layer 2): a warm key, a cyan rim from behind, a soft fill.
+// Lit facets are what the ASCII pass reads, so contrast between them is what makes the die readable.
+function DieLights() {
+  const refs = useRef<THREE.DirectionalLight[]>([]);
+  useEffect(() => {
+    refs.current.forEach((l) => l.layers.set(2));
+  }, []);
+  const set = (i: number) => (l: THREE.DirectionalLight | null) => {
+    if (l) refs.current[i] = l;
+  };
+  return (
+    <>
+      <directionalLight ref={set(0)} position={[-3, 4, 5]} intensity={1.5} color="#ffb877" />
+      <directionalLight ref={set(1)} position={[4, -1.5, -3]} intensity={1.4} color="#6fdcff" />
+      <directionalLight ref={set(2)} position={[2, 1, 4]} intensity={0.25} color="#fff1dc" />
+    </>
   );
 }
 
@@ -320,12 +322,18 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     const visW = viewport.getCurrentViewport(camera, [0, 0, z]).width;
     const s = narrow ? Math.min(1, (visW * 0.88) / CARD_W) : 1;
     m.scale.setScalar(s);
-    m.position.set(narrow ? 0 : side * 1.55, narrow ? 0.55 : 0.05 + Math.sin(state.clock.elapsedTime * 0.7 + index) * 0.06, z);
+    // The card slides in from the side (from below on phones) while it decodes, and swings flat as it settles.
+    const enter = smooth(5.5, 9, ahead);
+    m.position.set(
+      narrow ? 0 : side * (1.55 + 3.4 * enter),
+      narrow ? 0.55 - 2.6 * enter : 0.05 + Math.sin(state.clock.elapsedTime * 0.7 + index) * 0.06,
+      z,
+    );
     const h = u.uHover.value;
     m.rotation.set(
       -state.pointer.y * 0.18 * h,
-      (narrow ? 0 : -side * 0.22) + state.pointer.x * 0.25 * h,
-      0,
+      (narrow ? 0 : -side * (0.22 + 0.7 * enter)) + state.pointer.x * 0.25 * h,
+      side * enter * 0.3,
     );
   });
 
@@ -400,11 +408,13 @@ function Rig({
   onLeft,
   narrow,
   reduced,
+  fx,
 }: {
   leaving: { to: Destination; at: number } | null;
   onLeft: (to: Destination) => void;
   narrow: boolean;
   reduced: boolean;
+  fx: Fx;
 }) {
   const scroll = useScroll();
   const { camera } = useThree();
@@ -437,9 +447,14 @@ function Rig({
 
     parallax.lerp(state.pointer, 1 - Math.exp(-dt * (reduced ? 1 : 3)));
     const z = camZAt(t) - dive * 4.5;
-    cam.position.set(parallax.x * 0.28, parallax.y * 0.16, z);
+    // Scrolling fast stretches the view and rolls it; every beat gives it a short shake.
+    const speed = reduced ? 0 : Math.min(1, Math.abs(fx.vel) * 14);
+    const age = state.clock.elapsedTime - fx.at;
+    const shake = reduced ? 0 : Math.exp(-age * 8) * 0.05 * fx.strength;
+    cam.position.set(parallax.x * 0.28 + Math.sin(age * 70) * shake, parallax.y * 0.16 + Math.cos(age * 63) * shake, z);
     cam.lookAt(parallax.x * 0.08, parallax.y * 0.05, z - 10);
-    const fov = 40 + dive * 30;
+    cam.rotateZ(THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05));
+    const fov = 40 + dive * 30 + speed * 7;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -512,13 +527,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   }, []);
 
   const [ready, setReady] = useState(false);
-  const [look, setLook] = useState(readLook);
-  const pickLook = (l: Look) => {
-    setLook(l);
-    const url = new URL(window.location.href);
-    url.searchParams.set('look', String(l));
-    history.replaceState(null, '', url);
-  };
+  const fx = useMemo(newFx, []);
   const onLoaded = useCallback(() => setReady(true), []);
 
   const go = (to: Destination) => {
@@ -542,8 +551,8 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <Lightformer form="ring" intensity={2.5} color="#fff1dc" position={[0, 4, -4]} scale={2.5} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <World narrow={narrow} reduced={reduced} look={look} onOpen={() => go('projects')} />
-            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} />
+            <World narrow={narrow} reduced={reduced} fx={fx} onOpen={() => go('projects')} />
+            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} />
             <Scroll html style={{ width: '100%' }}>
               <Sections onGo={go} ready={ready} />
             </Scroll>
@@ -564,28 +573,19 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
       </header>
 
       <div className="intro-vignette" aria-hidden="true" />
-      {/* Prototype only: switch between the looks to compare them. */}
-      <div className="intro-looks" role="group" aria-label="Look">
-        {(Object.keys(LOOKS) as unknown as Look[]).map((l) => (
-          <button key={l} type="button" aria-pressed={look === Number(l)} onClick={() => pickLook(Number(l) as Look)}>
-            {l} · {LOOKS[l].name}
-          </button>
-        ))}
-      </div>
       <Loader onDone={onLoaded} />
     </div>
   );
 }
 
-// The ASCII ink behind everything, the glass die refracting it, the project cards.
-function World({ narrow, reduced, look, onOpen }: { narrow: boolean; reduced: boolean; look: Look; onOpen: () => void }) {
-  const ascii = useFBO({ depthBuffer: false });
+// The ASCII ink behind everything, the die drawn in glyphs on top of it, the project cards.
+function World({ narrow, reduced, fx, onOpen }: { narrow: boolean; reduced: boolean; fx: Fx; onOpen: () => void }) {
   const die = useRef<THREE.Group>(null!);
-  const { storm, asciiDie } = LOOKS[look];
   return (
     <>
-      <AsciiWorld target={ascii} die={die} narrow={narrow} reduced={reduced} storm={storm} asciiDie={asciiDie} />
-      <D20 group={die} buffer={ascii.texture} narrow={narrow} reduced={reduced} ascii={asciiDie} />
+      <AsciiWorld die={die} fx={fx} narrow={narrow} reduced={reduced} />
+      <DieLights />
+      <D20 group={die} fx={fx} narrow={narrow} reduced={reduced} />
       {PROJECTS.map((p, i) => (
         <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
       ))}

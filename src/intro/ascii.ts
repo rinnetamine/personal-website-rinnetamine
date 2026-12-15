@@ -41,15 +41,3 @@ export const GLSL_GLYPH = /* glsl */ `
   float glyph(float idx, vec2 local) {
     return texture2D(uAtlas, vec2((idx + local.x) / ${GLYPHS}.0, local.y)).r;
   }`;
-
-// Three looks to compare on the preview: ?look=1, 2 or 3.
-export const LOOKS = {
-  1: { name: 'Ink', storm: false, asciiDie: false },
-  2: { name: 'Storm', storm: true, asciiDie: false },
-  3: { name: 'All ASCII', storm: true, asciiDie: true },
-} as const;
-export type Look = keyof typeof LOOKS;
-export const readLook = (): Look => {
-  const n = Number(new URLSearchParams(window.location.search).get('look'));
-  return n === 2 || n === 3 ? n : 1;
-};

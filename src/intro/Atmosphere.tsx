@@ -126,6 +126,7 @@ export function Atmosphere({
   const v = useMemo(() => new THREE.Vector3(), []);
   const pts = useRef<THREE.Points>(null!);
   useFrame((state) => {
+    pts.current.visible = !(window as any).__off?.pts;
     const u = material.uniforms;
     const cam = state.camera as THREE.PerspectiveCamera;
     u.uTime.value = reduced ? 0 : state.clock.elapsedTime;

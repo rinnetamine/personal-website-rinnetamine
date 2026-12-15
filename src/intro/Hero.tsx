@@ -178,6 +178,9 @@ export function Hero({
     const t = scroll.offset;
     const [x, y, z, s] = sampleKeys(narrow ? NARROW : WIDE, t);
     const g = group.current;
+    g.visible = !(window as any).__off?.hero;
+    mark.current.visible = !(window as any).__off?.mark;
+    ringA.current.visible = ringB.current.visible = !(window as any).__off?.rings;
     g.position.set(x, y, camZAt(t) + z);
     // Every beat punches the hero up a little, then it settles.
     const age = state.clock.elapsedTime - fx.at;

@@ -369,6 +369,7 @@ export function AsciiWorld({
     st.lastOffset = offset;
     sp.uStream.value.set(0, reduced ? 0 : THREE.MathUtils.clamp(scrollVel * 9, -4, 4) * UV_PER_SEC * frames);
 
+    if ((window as any).__off?.sim) { gl.autoClear = false; gl.setRenderTarget(null); gl.clear(); gl.render(state.scene, camera); gl.autoClear = true; return; }
     // ---- simulate ----
     const run = (material: THREE.ShaderMaterial, out: THREE.WebGLRenderTarget | null) => {
       gpu.quad.material = material;
@@ -433,7 +434,7 @@ export function AsciiWorld({
     gl.setClearColor(0x000000, 0);
     gl.setRenderTarget(null);
     gl.clear();
-    run(gpu.draw, null);
+    if (!(window as any).__off?.draw) run(gpu.draw, null);
 
     gl.autoClear = false;
     gl.clearDepth();

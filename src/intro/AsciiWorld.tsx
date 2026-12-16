@@ -4,6 +4,7 @@ import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, GLSL_HASH, GLYPHS, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, landAt } from './journey';
+import { type Split } from './Split';
 import { type Palette } from './variants';
 
 // The ASCII ink from the new tab prototype, kept quiet: a small stable-fluids simulation
@@ -181,8 +182,10 @@ export function AsciiWorld({
   reduced,
   palette,
   grid = false,
+  split,
 }: {
   grid?: boolean;
+  split?: Split;
   hero: React.RefObject<THREE.Group>;
   fx: Fx;
   narrow: boolean;
@@ -450,14 +453,24 @@ export function AsciiWorld({
     dr.uInkA.value.set(palette.asciiA);
     dr.uInkB.value.set(palette.asciiB);
     gl.setClearColor(0x000000, 0);
-    gl.setRenderTarget(null);
-    gl.clear();
-    run(gpu.draw, null);
-
-    gl.autoClear = false;
-    gl.clearDepth();
-    gl.render(state.scene, camera);
-    gl.autoClear = true;
+    const frame = (cam: THREE.Camera) => {
+      gl.setRenderTarget(null);
+      gl.clear();
+      run(gpu.draw, null);
+      gl.autoClear = false;
+      gl.clearDepth();
+      gl.render(state.scene, cam);
+      gl.autoClear = true;
+    };
+    // Between two stops: the outgoing one is drawn first and kept for the slab, then the next one,
+    // then the slab on top of it.
+    const between = !!split && split.active;
+    if (between) {
+      frame(split.camA);
+      split.capture(gl);
+    }
+    frame(camera);
+    if (between) split.draw(gl, aspect, palette.bg, palette.a);
   }, 1);
 
   return null;

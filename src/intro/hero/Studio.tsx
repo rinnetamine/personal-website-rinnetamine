@@ -68,6 +68,7 @@ const fieldVertex = /* glsl */ `
   uniform vec2 uPointer;
   uniform float uAspect;
   uniform vec3 uTrail[24]; // where the pointer has been: ndc x, ndc y, seconds ago
+  uniform vec4 uDrift; // sprung drift of the whole field (xy) and its speed (zw)
   varying float vLevel;
   varying float vMix;
   varying float vA;
@@ -88,6 +89,11 @@ const fieldVertex = /* glsl */ `
     vec3 dir = normalize(vec3(aSeed.y - 0.5, aSeed.z - 0.5, aSeed.w - 0.5) + 1e-3);
     float br = smoothstep(0.0, 1.0, clamp(uBreak * 1.6 - aSeed.w * 0.6, 0.0, 1.0));
     q += dir * br * (4.0 + aSeed.x * 14.0);
+    // momentum: the outer glyphs trail behind the pointer on a spring, light ones the most,
+    // and stretch a little along the way it is going
+    float outer = smoothstep(1.5, 9.0, length(q.xy));
+    float light = 0.45 + aSeed.w * 0.9;
+    q.xy += (uDrift.xy * 3.2 + uDrift.zw * 0.9) * outer * light * (1.0 - m * 0.7);
     vec4 mv = modelViewMatrix * vec4(q, 1.0);
     vec4 clip = projectionMatrix * mv;
     vec2 ndc = clip.xy / clip.w;
@@ -147,6 +153,7 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
         uBreak: { value: 0 },
         uAspect: { value: 1 },
         uPointer: { value: new THREE.Vector2(9, 9) },
+        uDrift: { value: new THREE.Vector4() },
         uTrail: { value: Array.from({ length: 24 }, () => new THREE.Vector3(9, 9, 99)) },
         uA: { value: new THREE.Color() },
         uB: { value: new THREE.Color() },
@@ -157,13 +164,21 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
     return { geometry: g, material: m };
   }, [n]);
 
-  const trail = useMemo(() => ({ last: new THREE.Vector2(9, 9), head: 0, acc: 0 }), []);
+  const trail = useMemo(() => ({ last: new THREE.Vector2(9, 9), head: 0, pos: new THREE.Vector2(), vel: new THREE.Vector2() }), []);
   useFrame((state, dt) => {
     const t = scroll.offset;
     const u = material.uniforms;
     // age the pointer trail, and drop a new point whenever the pointer has moved far enough
     const pts = u.uTrail.value as THREE.Vector3[];
     pts.forEach((v) => (v.z += dt));
+    // a loose spring: the field follows the pointer late, overshoots a little, and settles
+    const step = Math.min(dt, 0.05);
+    const px = state.pointer.x < 5 ? state.pointer.x : 0;
+    const py = state.pointer.x < 5 ? state.pointer.y : 0;
+    trail.vel.x += ((px - trail.pos.x) * 9 - trail.vel.x * 2.6) * step;
+    trail.vel.y += ((py - trail.pos.y) * 9 - trail.vel.y * 2.6) * step;
+    trail.pos.addScaledVector(trail.vel, step);
+    u.uDrift.value.set(trail.pos.x, trail.pos.y, trail.vel.x, trail.vel.y);
     const moved = trail.last.distanceTo(state.pointer);
     if (moved > 0.035 && state.pointer.x < 5) {
       trail.head = (trail.head + 1) % 24;
@@ -374,8 +389,8 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
     const camZ = zAt(t);
     // the mark: swells in as the glyphs break up, goes once the camera has passed
     const aheadLogo = camZ - zLogo;
-    logo.current.visible = aheadLogo > -2;
-    logo.current.scale.setScalar(narrow ? 1.2 : 1.9 * smooth(16, 8, aheadLogo) * smooth(2, 5, aheadLogo));
+    logo.current.visible = aheadLogo < 11 && aheadLogo > -2;
+    logo.current.scale.setScalar(narrow ? 1.2 : 1.9 * smooth(11, 7, aheadLogo) * smooth(2, 5, aheadLogo));
     logo.current.rotation.y = Math.sin(idle.current * 0.3) * 0.25 - state.pointer.x * 0.15;
     // the sword rises into view and then turns slowly
     const aheadSword = camZ - zSword;

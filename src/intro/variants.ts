@@ -106,7 +106,7 @@ const pick = (key: string, count: number, fallback = 0) => {
   return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : fallback;
 };
 export const readColor = () => pick('c', PALETTES.length);
-export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'worlds'));
+export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'wire'));
 
 export const paletteVars = (p: Palette) =>
   ({

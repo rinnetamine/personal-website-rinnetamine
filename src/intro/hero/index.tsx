@@ -5,9 +5,10 @@ import { GlassDie } from './GlassDie';
 import { Orbit } from './Orbit';
 import { type HeroProps } from './place';
 import { Wire } from './Wire';
+import { Studio } from './Studio';
 import { Worlds } from './Worlds';
 
-const HEROES = { orbit: Orbit, glass: GlassDie, blob: Blob, forms: Forms, wire: Wire, worlds: Worlds } as const;
+const HEROES = { orbit: Orbit, glass: GlassDie, blob: Blob, forms: Forms, wire: Wire, worlds: Worlds, studio: Studio } as const;
 
 export function Hero({ motion, ...props }: HeroProps & { motion: Motion }) {
   const Component = HEROES[motion];

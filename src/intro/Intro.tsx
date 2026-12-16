@@ -419,7 +419,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} motion={motionId} quality={quality} onOpen={() => go('projects')} />
             <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} />
             <Scroll html style={{ width: '100%' }}>
-              <Sections onGo={go} ready={ready} />
+              <Sections onGo={go} ready={ready} studio={motionId === 'studio'} />
             </Scroll>
           </ScrollControls>
         </Suspense>
@@ -480,10 +480,8 @@ function World({
       <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
       <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
-      <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />
-      {PROJECTS.map((p, i) => (
-        <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
-      ))}
+      {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
+      {motion !== 'studio' && PROJECTS.map((p, i) => <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />)}
     </>
   );
 }
@@ -542,11 +540,46 @@ function Rail({ active }: { active: number }) {
   );
 }
 
-function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boolean }) {
+function Sections({ onGo, ready, studio }: { onGo: (to: Destination) => void; ready: boolean; studio: boolean }) {
   const active = useActiveSection();
   const on = (k: number) => ready && active === k;
   const cls = (k: number, extra: string) => `intro-section ${extra}${on(k) ? ' is-active' : ''}`;
   const end = LAST;
+  if (studio) {
+    // No project text at all: the scenes speak, and the name arrives with the big mark.
+    return (
+      <main className="intro-sections">
+        <Rail active={active} />
+        {Array.from({ length: SECTION_COUNT }, (_, k) => (
+          <section key={k} className={cls(k, k === 3 ? 'intro-section--name' : k === end ? 'intro-section--end' : 'intro-section--blank')}>
+            {k === 0 && (
+              <p className="intro-mono intro-scroll" aria-hidden="true">
+                Scroll to roll
+              </p>
+            )}
+            {k === 3 && (
+              <h1 className="intro-title intro-title--name">
+                <Scramble className="intro-line" text="Artjoms" on={on(3)} duration={800} />
+                <Scramble className="intro-line" text="Dvils" on={on(3)} duration={800} />
+              </h1>
+            )}
+            {k === end && (
+              <div className="intro-doors">
+                <button type="button" className="intro-door" onClick={() => onGo('about')}>
+                  <span className="intro-mono">About me</span>
+                  The tavern
+                </button>
+                <button type="button" className="intro-door" onClick={() => onGo('projects')}>
+                  <span className="intro-mono">Projects</span>
+                  The console
+                </button>
+              </div>
+            )}
+          </section>
+        ))}
+      </main>
+    );
+  }
   return (
     <main className="intro-sections">
       <Rail active={active} />

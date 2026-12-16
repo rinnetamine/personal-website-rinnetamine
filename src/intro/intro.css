@@ -552,3 +552,23 @@
 @media (max-width: 760px) {
   .intro-rail { display: none; }
 }
+
+/* studio: no project text, the name comes with the big mark */
+.intro-section--blank {
+  pointer-events: none;
+}
+.intro-section--name {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.intro-title--name {
+  font-size: clamp(64px, 15vw, 240px);
+  mix-blend-mode: normal;
+}
+.intro--studio .intro-title {
+  font-family: 'Chakra Petch', 'Space Grotesk', system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}

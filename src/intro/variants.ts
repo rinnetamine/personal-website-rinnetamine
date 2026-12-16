@@ -91,7 +91,7 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-export type Motion = 'orbit' | 'glass' | 'blob' | 'forms' | 'wire' | 'worlds';
+export type Motion = 'orbit' | 'glass' | 'blob' | 'forms' | 'wire' | 'worlds' | 'studio';
 export const MOTIONS: { id: Motion; name: string }[] = [
   { id: 'orbit', name: 'Orbit' },
   { id: 'glass', name: 'Glass die' },
@@ -99,6 +99,7 @@ export const MOTIONS: { id: Motion; name: string }[] = [
   { id: 'forms', name: 'Particle forms' },
   { id: 'wire', name: 'Wire die' },
   { id: 'worlds', name: 'Worlds' },
+  { id: 'studio', name: 'Studio' },
 ];
 
 const pick = (key: string, count: number, fallback = 0) => {
@@ -106,7 +107,7 @@ const pick = (key: string, count: number, fallback = 0) => {
   return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : fallback;
 };
 export const readColor = () => pick('c', PALETTES.length);
-export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'wire'));
+export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'studio'));
 
 export const paletteVars = (p: Palette) =>
   ({

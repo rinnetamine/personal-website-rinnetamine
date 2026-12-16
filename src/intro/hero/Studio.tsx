@@ -67,16 +67,19 @@ const fieldVertex = /* glsl */ `
   uniform float uBreak;
   uniform vec2 uPointer;
   uniform float uAspect;
+  uniform vec3 uTrail[24]; // where the pointer has been: ndc x, ndc y, seconds ago
   varying float vLevel;
   varying float vMix;
   varying float vA;
   void main() {
     float s = aSeed.x;
-    // drifting field: slow swirl, each glyph on its own path
+    // drifting field: a slow liquid swirl, neighbours move together, each glyph also on its own path
     vec3 p = position;
-    p.x += sin(uTime * 0.2 + s * 40.0) * 0.9 + uTime * 0.0;
-    p.y += cos(uTime * 0.17 + aSeed.y * 40.0) * 0.8;
-    p.z += sin(uTime * 0.13 + aSeed.z * 40.0) * 0.8;
+    float w1 = sin(p.x * 0.45 + uTime * 0.35) + sin(p.y * 0.6 - uTime * 0.28);
+    float w2 = cos(p.y * 0.5 + uTime * 0.3) + sin(p.z * 0.4 + p.x * 0.3 - uTime * 0.22);
+    p.x += w1 * 0.55 + sin(uTime * 0.2 + s * 40.0) * 0.35;
+    p.y += w2 * 0.5 + cos(uTime * 0.17 + aSeed.y * 40.0) * 0.3;
+    p.z += sin(uTime * 0.13 + aSeed.z * 40.0) * 0.6 + w1 * 0.25;
     // settle into the towers, each glyph a little late
     float m = smoothstep(0.0, 1.0, clamp(uCity * 1.8 - s * 0.8, 0.0, 1.0));
     vec3 q = mix(p, aB, m);
@@ -88,15 +91,28 @@ const fieldVertex = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(q, 1.0);
     vec4 clip = projectionMatrix * mv;
     vec2 ndc = clip.xy / clip.w;
-    vec2 d = (ndc - uPointer) * vec2(uAspect, 1.0);
-    float dl = length(d) + 1e-4;
-    clip.xy += d / dl * exp(-dl * dl * 12.0) * 0.06 * vec2(1.0 / uAspect, 1.0) * clip.w;
+    // the pointer leaves ripples: every point of its trail sends a ring outwards that fades
+    // away, and the glyphs ahead of it are shoved aside and spring back
+    vec2 push = vec2(0.0);
+    float lit = 0.0;
+    for (int i = 0; i < 24; i++) {
+      vec3 tp = uTrail[i];
+      vec2 d = (ndc - tp.xy) * vec2(uAspect, 1.0);
+      float dl = length(d) + 1e-4;
+      float age = tp.z;
+      float life = exp(-age * 1.6) * step(age, 3.5);
+      float ring = sin(dl * 22.0 - age * 9.0) * exp(-dl * 2.4) * life;
+      float shove = exp(-dl * dl * 26.0) * life;
+      push += d / dl * (ring * 0.05 + shove * 0.16);
+      lit += abs(ring) * 0.6 + shove;
+    }
+    clip.xy += push * vec2(1.0 / uAspect, 1.0) * clip.w * (1.0 - br);
     gl_Position = clip;
     float near = smoothstep(0.5, 3.0, -mv.z);
-    gl_PointSize = clamp((0.16 + aSeed.y * 0.12) * uScale / -mv.z, 3.0, 26.0);
-    vLevel = clamp(0.25 + 0.75 * fract(aSeed.z * 7.0 + uTime * 0.15 * (1.0 - m) + m * (q.y + 3.0) * 0.05), 0.0, 0.999);
+    gl_PointSize = clamp((0.11 + aSeed.y * 0.08) * uScale / -mv.z, 3.0, 17.0);
+    vLevel = clamp(0.25 + lit * 0.35 + 0.75 * fract(aSeed.z * 7.0 + uTime * 0.15 * (1.0 - m) + m * (q.y + 3.0) * 0.05), 0.0, 0.999);
     vMix = aSeed.y;
-    vA = near * (1.0 - br) * (0.5 + 0.5 * aSeed.z);
+    vA = near * (1.0 - br) * clamp(0.5 + 0.5 * aSeed.z + lit * 0.6, 0.0, 1.4);
   }`;
 
 const fieldFragment = /* glsl */ `
@@ -131,6 +147,7 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
         uBreak: { value: 0 },
         uAspect: { value: 1 },
         uPointer: { value: new THREE.Vector2(9, 9) },
+        uTrail: { value: Array.from({ length: 24 }, () => new THREE.Vector3(9, 9, 99)) },
         uA: { value: new THREE.Color() },
         uB: { value: new THREE.Color() },
       },
@@ -140,9 +157,19 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
     return { geometry: g, material: m };
   }, [n]);
 
-  useFrame((state) => {
+  const trail = useMemo(() => ({ last: new THREE.Vector2(9, 9), head: 0, acc: 0 }), []);
+  useFrame((state, dt) => {
     const t = scroll.offset;
     const u = material.uniforms;
+    // age the pointer trail, and drop a new point whenever the pointer has moved far enough
+    const pts = u.uTrail.value as THREE.Vector3[];
+    pts.forEach((v) => (v.z += dt));
+    const moved = trail.last.distanceTo(state.pointer);
+    if (moved > 0.035 && state.pointer.x < 5) {
+      trail.head = (trail.head + 1) % 24;
+      pts[trail.head].set(state.pointer.x, state.pointer.y, 0);
+      trail.last.copy(state.pointer);
+    }
     u.uTime.value = state.clock.elapsedTime;
     u.uCity.value = smooth(T_CITY[0], T_CITY[1], t);
     u.uBreak.value = smooth(T_BREAK[0], T_BREAK[1], t);

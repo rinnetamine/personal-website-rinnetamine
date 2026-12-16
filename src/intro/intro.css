@@ -421,18 +421,10 @@
   }
 }
 
-/* Each motion style has its own title face. */
-.intro--blob {
-  --title: 'Syne', 'Cinzel', Georgia, sans-serif;
-}
-.intro--forms {
-  --title: 'Space Grotesk', 'Cinzel', Georgia, sans-serif;
-}
+/* The title face. */
 .intro--wire {
   --title: 'Chakra Petch', 'Cinzel', Georgia, sans-serif;
 }
-.intro--blob .intro-title,
-.intro--forms .intro-title,
 .intro--wire .intro-title {
   font-weight: 600;
   letter-spacing: 0;
@@ -556,45 +548,6 @@
   height: 28px;
   background: var(--ember);
 }
-/* scene change: a torn diagonal band sweeps over the screen and away again */
-.intro-tear {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  z-index: 3;
-  width: 320vmax;
-  height: 100vmax;
-  margin: -50vmax 0 0 -160vmax;
-  pointer-events: none;
-  background: var(--bg);
-  clip-path: polygon(0.0% 1.94%, 2.78% 0.91%, 5.56% 3.91%, 8.33% 0.43%, 11.11% 3.22%, 13.89% 2.19%, 16.67% 0.35%, 19.44% 3.04%, 22.22% 0.22%, 25.0% 2.6%, 27.78% 0.42%, 30.56% 0.54%, 33.33% 2.55%, 36.11% 4.96%, 38.89% 0.74%, 41.67% 1.34%, 44.44% 3.76%, 47.22% 5.69%, 50.0% 3.46%, 52.78% 2.38%, 55.56% 5.86%, 58.33% 0.28%, 61.11% 5.15%, 63.89% 1.74%, 66.67% 0.87%, 69.44% 0.71%, 72.22% 1.85%, 75.0% 4.9%, 77.78% 1.08%, 80.56% 3.49%, 83.33% 3.83%, 86.11% 2.23%, 88.89% 3.29%, 91.67% 0.38%, 94.44% 0.36%, 97.22% 1.24%, 100.0% 4.08%, 100.0% 99.96%, 97.22% 97.88%, 94.44% 98.21%, 91.67% 94.36%, 88.89% 97.98%, 86.11% 96.84%, 83.33% 99.67%, 80.56% 99.04%, 77.78% 96.74%, 75.0% 97.48%, 72.22% 97.57%, 69.44% 98.17%, 66.67% 95.88%, 63.89% 99.25%, 61.11% 97.44%, 58.33% 98.59%, 55.56% 98.01%, 52.78% 94.24%, 50.0% 96.93%, 47.22% 94.91%, 44.44% 98.54%, 41.67% 96.51%, 38.89% 94.71%, 36.11% 99.88%, 33.33% 95.73%, 30.56% 98.38%, 27.78% 99.25%, 25.0% 97.15%, 22.22% 97.45%, 19.44% 95.46%, 16.67% 98.19%, 13.89% 98.77%, 11.11% 95.8%, 8.33% 96.72%, 5.56% 97.51%, 2.78% 95.88%, 0.0% 96.57%);
-  transform: rotate(-14deg) translateY(-112vmax);
-  animation: intro-tear 1.25s cubic-bezier(0.65, 0, 0.35, 1) both;
-}
-@keyframes intro-tear {
-  from { transform: rotate(-14deg) translateY(-112vmax); }
-  to { transform: rotate(-14deg) translateY(112vmax); }
-}
 @media (max-width: 760px) {
   .intro-rail { display: none; }
-}
-
-/* studio: no project text, the name comes with the big mark */
-.intro-section--blank {
-  pointer-events: none;
-}
-.intro-section--name {
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  pointer-events: none;
-}
-.intro-title--name {
-  font-size: clamp(64px, 15vw, 240px);
-  mix-blend-mode: normal;
-}
-.intro--studio .intro-title {
-  font-family: 'Chakra Petch', 'Space Grotesk', system-ui, sans-serif;
-  font-weight: 600;
-  letter-spacing: 0.02em;
 }

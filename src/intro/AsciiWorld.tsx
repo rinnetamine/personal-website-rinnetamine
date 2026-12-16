@@ -3,8 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, GLSL_HASH, GLYPHS, cellSize, glyphAtlas } from './ascii';
-import { type Fx, LAST, landAt } from './journey';
-import { type Split, type WorldView } from './Split';
+import { PROJECTS } from '../data/projects';
+import { type Fx, LAST, SWORD_STOP, landAt, stageAt } from './journey';
+import { type Split } from './Split';
 import { type Palette } from './variants';
 
 // The ASCII ink from the new tab prototype, kept quiet: a small stable-fluids simulation
@@ -185,7 +186,7 @@ export function AsciiWorld({
   split,
 }: {
   grid?: boolean;
-  split?: Split;
+  split: Split;
   hero: React.RefObject<THREE.Group>;
   fx: Fx;
   narrow: boolean;
@@ -193,6 +194,15 @@ export function AsciiWorld({
   palette: Palette;
 }) {
   const scroll = useScroll();
+  // Each stop's world has a faint tint of its own: the sword's pink, each project's colour,
+  // the palette's main tint at the landing; the home stop has none.
+  const tint = useMemo(() => Object.assign(new THREE.Color(), { alpha: 0 }), []);
+  const tintAt = (t: number, out: THREE.Color & { alpha: number }) => {
+    const k = Math.round(t * LAST);
+    const c = k === 0 ? null : k === SWORD_STOP ? '#ff9fbf' : k === LAST ? palette.a : (PROJECTS[k - 2]?.color ?? palette.b);
+    out.set(c ?? palette.bg);
+    out.alpha = c ? (palette.light ? 0.1 : 0.13) : 0;
+  };
   const gpu = useMemo(() => {
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
@@ -453,43 +463,34 @@ export function AsciiWorld({
     dr.uInkA.value.set(palette.asciiA);
     dr.uInkB.value.set(palette.asciiB);
     gl.setClearColor(0x000000, 0);
-    if (split) {
-      // Separate worlds: one on screen, or two put together along the glass cut while the scroll
-      // crosses from one to the next. The ink is part of the water world only.
-      const drawWorld = (w: WorldView | undefined, target: THREE.WebGLRenderTarget | null) => {
-        gl.setRenderTarget(target);
-        if (w?.bg) gl.setClearColor(w.bg, 1);
-        else gl.setClearColor(0x000000, 0);
-        gl.clear();
-        if (!w) return;
-        if (w.ink) run(gpu.draw, target);
-        gl.autoClear = false;
-        gl.clearDepth();
-        gl.render(w.scene, w.camera);
-        gl.autoClear = true;
-      };
-      if (split.active) {
-        drawWorld(split.worlds[split.a], split.target(gl, 'a'));
-        drawWorld(split.worlds[split.b], split.target(gl, 'b'));
-        split.draw(gl, aspect, palette.bg, st.time);
-      } else {
-        drawWorld(split.worlds[split.shown], null);
-      }
-      gl.setClearColor(0x000000, 0);
-      // the page's own scene only holds the veil for leaving
+    // One stop's world, or (between two stops) both, each drawn as it looks from its own camera
+    // into an off-screen picture, then joined along the glass cut or through the portal.
+    const drawStop = (t: number, cam: THREE.Camera, target: THREE.WebGLRenderTarget | null) => {
+      stageAt(fx, t);
+      tintAt(t, tint);
+      gl.setRenderTarget(target);
+      gl.setClearColor(tint, tint.alpha);
+      gl.clear();
+      run(gpu.draw, target);
       gl.autoClear = false;
       gl.clearDepth();
-      gl.render(state.scene, camera);
+      gl.render(state.scene, cam);
       gl.autoClear = true;
-      return;
+    };
+    if (split.active) {
+      drawStop(split.tA, split.camA, split.target(gl, 'a'));
+      if (split.portal) {
+        // where the tip of the blade is, as the outgoing camera sees it
+        st.v.copy(fx.tip).project(split.camA);
+        split.portal.set((st.v.x + 1) / 2, (st.v.y + 1) / 2);
+      }
+      drawStop(split.tB, camera, split.target(gl, 'b'));
+      gl.setClearColor(0x000000, 0);
+      split.draw(gl, aspect, st.time);
+    } else {
+      drawStop(fx.camT, camera, null);
     }
-    gl.setRenderTarget(null);
-    gl.clear();
-    run(gpu.draw, null);
-    gl.autoClear = false;
-    gl.clearDepth();
-    gl.render(state.scene, camera);
-    gl.autoClear = true;
+    gl.setClearColor(0x000000, 0);
   }, 1);
 
   return null;

@@ -1,13 +1,11 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
-import { type Fx, LAST } from './journey';
+import { type Fx, LAST, useStage } from './journey';
 import { type Palette } from './variants';
 
-// Soft glowing particles the camera flies through: out-of-focus ones grow into dim round
-// discs, in-focus ones stay small and sharp. The pointer pushes them aside, and every beat
+// Small glowing motes the camera flies through, dimmer away from the focus plane. The pointer pushes them aside, and every beat
 // (a new section) sends a ring of them outwards from the hero. Their colour follows the
 // section: the palette's main tint, drifting towards each project's own colour, with the
 // palette's second tint as accent.
@@ -56,7 +54,7 @@ const vertexShader = /* glsl */ `
     gl_Position = clip;
 
     float coc = abs(dist - ${FOCUS.toFixed(1)}) / ${FOCUS.toFixed(1)};
-    gl_PointSize = clamp(aSize * uScale / dist * (1.0 + coc * 2.5), 1.0, 90.0);
+    gl_PointSize = clamp(aSize * uScale / dist * 0.8, 1.0, 5.0); // small sharp motes, never discs
     float fade = smoothstep(0.4, 2.5, dist) * smoothstep(46.0, 30.0, dist);
     float edge = smoothstep(-${(Y_RANGE / 2).toFixed(1)}, -${(Y_RANGE / 2 - 1.5).toFixed(1)}, p.y) * smoothstep(${(Y_RANGE / 2).toFixed(1)}, ${(Y_RANGE / 2 - 1.5).toFixed(1)}, p.y);
     float twinkle = 0.75 + 0.25 * sin(uTime * (0.6 + aSeed.x * 1.4) + aSeed.y * 40.0);
@@ -71,10 +69,7 @@ const fragmentShader = /* glsl */ `
   varying float vCoc;
   void main() {
     float r = length(gl_PointCoord * 2.0 - 1.0);
-    float soft = mix(0.15, 0.75, clamp(vCoc * 1.5, 0.0, 1.0));
-    float disc = smoothstep(1.0, 1.0 - soft, r);
-    float rim = smoothstep(0.55, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r)) * 0.5 * vCoc;
-    float a = (disc * (0.55 - 0.3 * vCoc) + rim) * vAlpha;
+    float a = smoothstep(1.0, 0.2, r) * (0.8 - 0.5 * vCoc) * vAlpha;
     gl_FragColor = vec4(vColor, a);
   }`;
 
@@ -93,7 +88,6 @@ export function Atmosphere({
   palette: Palette;
   quality: number; // 0 full, 1 lighter, 2 lightest
 }) {
-  const scroll = useScroll();
   const count = Math.round((narrow ? 2000 : 3200) / (1 + quality));
   const { geometry, material } = useMemo(() => {
     const position = new Float32Array(count * 3);
@@ -145,11 +139,13 @@ export function Atmosphere({
       hero.current.getWorldPosition(v).project(cam);
       u.uCenter.value.set(v.x, v.y);
     }
-    // Colour follows the scroll: the palette's tint, drifting towards each project's colour.
-    const x = scroll.offset * LAST;
+  });
+  // Colour follows the stop: the palette's tint, drifting towards each project's colour.
+  useStage(fx, (t) => {
+    const x = t * LAST;
     const i = Math.min(Math.floor(x), LAST - 1);
     const at = (k: number) => (k >= 2 && k < LAST ? tint.copy(PROJECT_COLORS[k - 2]).lerp(base.set(palette.a), 0.55) : tint.set(palette.a));
-    u.uTintA.value.copy(at(i)).lerp(at2.copy(at(i + 1)), THREE.MathUtils.smootherstep(x - i, 0, 1));
+    material.uniforms.uTintA.value.copy(at(i)).lerp(at2.copy(at(i + 1)), THREE.MathUtils.smootherstep(x - i, 0, 1));
   });
 
   return <points geometry={geometry} material={material} frustumCulled={false} renderOrder={1} />;

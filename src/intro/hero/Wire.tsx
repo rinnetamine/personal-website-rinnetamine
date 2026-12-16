@@ -1,10 +1,9 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { PROJECTS } from '../../data/projects';
-import { LAST } from '../journey';
-import { type HeroProps, place } from './place';
+import { LAST, SWORD_STOP, useStage } from '../journey';
+import { type HeroProps, clockAt, place } from './place';
 
 // Every stop of the scroll is its own scene drawn with the same few hundred glowing lines: a
 // d20, a ring of octahedra, a knot, a fractal of tetrahedra, a tunnel, a double helix, a cube
@@ -99,7 +98,7 @@ const scenes: (() => Edge[])[] = [
 const SCENE_ORDER = [0, 1, 2, 4, 5, 3, 6, 7];
 // scene for each scroll section; the landing is the d20 again
 const ORDER = Array.from({ length: LAST + 1 }, (_, i) => (i === LAST ? 0 : SCENE_ORDER[i % SCENE_ORDER.length]));
-const MODES = 5; // how the change into section i + 1 plays out
+const MODES = 5; // how the lines gather into the shape of stop k
 void PROJECTS;
 
 // Spread exactly SEG segments over a scene's edges, cutting long edges into pieces.
@@ -139,7 +138,6 @@ const glowTexture = (() => {
 })();
 
 export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
-  const scroll = useScroll();
   const outer = useRef<THREE.Group>(null!);
   const inner = useRef<THREE.Group>(null!);
   const sparks = useRef<THREE.Points>(null!);
@@ -165,51 +163,60 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
   const dotSpark = useMemo(() => new THREE.PointsMaterial({ color: palette.b, size: 0.09, map: glowTexture(), transparent: true, blending, depthWrite: false }), [palette, blending]);
   const tmp = useMemo(() => ({ idle: 0, spin: 0 }), []);
 
+  const live = useMemo(() => ({ time: 0, px: 0, py: 0 }), []);
   useFrame((state, dt) => {
-    const { t, land, age } = place(group.current, state.clock, scroll.offset, fx, narrow, 1.1);
     if (!reduced) tmp.idle += dt;
     tmp.spin = THREE.MathUtils.damp(tmp.spin, reduced ? 0 : fx.spin, 3, dt);
+    live.time = state.clock.elapsedTime;
+    live.px = state.pointer.x;
+    live.py = state.pointer.y;
+  });
+
+  // Each stop has its own shape. Near the edges of a stop (while its world is coming in or
+  // going out) the lines are scattered in that stop's own way, and they gather into the shape
+  // as the camera settles: at random, in a wave from the centre, in a sweep from the top,
+  // twisting round the axis, or out of the middle.
+  useStage(fx, (t) => {
+    const { land, age } = place(group.current, clockAt(live.time), t, fx, narrow, 1.1);
     const x = t * LAST;
-    const i = Math.min(Math.floor(x), LAST - 1);
-    const f = x - i;
-    const A = shapes[ORDER[i]];
-    const B = shapes[ORDER[i + 1]];
-    const mode = (i + 1) % MODES;
+    const k = Math.round(x);
+    // the sword takes the die's place at its stop
+    group.current.visible = k !== SWORD_STOP;
+    const scatter = reduced ? 0 : THREE.MathUtils.smoothstep(Math.abs(x - k), 0.02, 0.32);
+    const S = shapes[ORDER[k]];
+    const mode = k % MODES;
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const arr = pos.array as Float32Array;
-    const swirl = ORDER[i] === ORDER[i + 1] ? 0 : 1;
     for (let s = 0; s < SEG; s++) {
       const k0 = s * 6;
-      const bx = (B[k0] + B[k0 + 3]) / 2;
-      const by = (B[k0 + 1] + B[k0 + 4]) / 2;
-      const bz = (B[k0 + 2] + B[k0 + 5]) / 2;
-      // when a line leaves: at random, in a wave from the centre, in a sweep from the top
+      const bx = (S[k0] + S[k0 + 3]) / 2;
+      const by = (S[k0 + 1] + S[k0 + 4]) / 2;
+      const bz = (S[k0 + 2] + S[k0 + 5]) / 2;
       const d = mode === 1 ? Math.min(1, Math.hypot(bx, by, bz) / 2.4) : mode === 2 ? THREE.MathUtils.clamp(0.5 - by / 3, 0, 1) : delay[s];
-      const m = swirl * THREE.MathUtils.smootherstep(f * 1.8 - d * 0.8, 0, 1);
-      const bell = Math.sin(m * Math.PI);
+      const bell = THREE.MathUtils.smootherstep(scatter * 1.6 - d * 0.6, 0, 1);
       const l = Math.hypot(bx, by, bz) + 1e-4;
       for (let v = 0; v < 6; v += 3) {
-        const k = k0 + v;
-        let x = A[k] + (B[k] - A[k]) * m;
-        let y = A[k + 1] + (B[k + 1] - A[k + 1]) * m;
-        let z = A[k + 2] + (B[k + 2] - A[k + 2]) * m;
-        if (mode === 0) { x += jitter[s * 3] * bell * 1.4; y += jitter[s * 3 + 1] * bell * 1.4; z += jitter[s * 3 + 2] * bell * 1.4; }
-        else if (mode === 1) { x += (bx / l) * bell * 2.2; y += (by / l) * bell * 2.2; z += (bz / l) * bell * 2.2; }
-        else if (mode === 2) { y += bell * 2.4; x += jitter[s * 3] * bell * 0.4; }
+        const q = k0 + v;
+        let px = S[q];
+        let py = S[q + 1];
+        let pz = S[q + 2];
+        if (mode === 0) { px += jitter[s * 3] * bell * 1.4; py += jitter[s * 3 + 1] * bell * 1.4; pz += jitter[s * 3 + 2] * bell * 1.4; }
+        else if (mode === 1) { px += (bx / l) * bell * 2.2; py += (by / l) * bell * 2.2; pz += (bz / l) * bell * 2.2; }
+        else if (mode === 2) { py += bell * 2.4; px += jitter[s * 3] * bell * 0.4; }
         else if (mode === 3) {
           const a = bell * 2.6;
           const c = Math.cos(a);
           const sn = Math.sin(a);
-          [x, z] = [x * c - z * sn, x * sn + z * c];
-        } else { const sc = 1 - bell * 0.92; x *= sc; y *= sc; z *= sc; }
-        arr[k] = x; arr[k + 1] = y; arr[k + 2] = z;
+          [px, pz] = [px * c - pz * sn, px * sn + pz * c];
+        } else { const sc = 1 - bell * 0.92; px *= sc; py *= sc; pz *= sc; }
+        arr[q] = px; arr[q + 1] = py; arr[q + 2] = pz;
       }
     }
     pos.needsUpdate = true;
     const flare = Math.exp(-age * 3) * Math.min(fx.strength, 2);
-    lineA.opacity = 0.75 + 0.25 * flare;
+    lineA.opacity = (0.75 + 0.25 * flare) * (1 - scatter * 0.5);
     dotA.size = (0.14 + 0.16 * flare + 0.06 * land) * (narrow ? 0.8 : 1);
-    outer.current.rotation.set(0.5 + t * 4 + tmp.idle * 0.08 + tmp.spin * 0.4, t * 6 + tmp.idle * 0.12 - state.pointer.x * 0.3, -state.pointer.y * 0.2);
+    outer.current.rotation.set(0.5 + t * 4 + tmp.idle * 0.08 + tmp.spin * 0.4, t * 6 + tmp.idle * 0.12 - live.px * 0.3, -live.py * 0.2);
     inner.current.rotation.set(-t * 6 - tmp.idle * 0.15, -t * 4 - tmp.idle * 0.1 - tmp.spin * 0.6, 0.3);
     inner.current.scale.setScalar(0.5 + 0.12 * flare - 0.08 * land);
     sparks.current.rotation.y = tmp.idle * 0.2 + t * 5;

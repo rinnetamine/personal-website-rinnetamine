@@ -17,12 +17,13 @@ import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
 import { Atmosphere } from './Atmosphere';
 import { CardClouds } from './CardClouds';
-import { Hero } from './hero';
+import { Sword } from './hero/Sword';
+import { Wire } from './hero/Wire';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
-import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
+import { type Fx, LAST, SECTION_COUNT, SWORD_STOP, camZAt, newFx, smooth, useStage } from './journey';
 import { Scramble } from './Scramble';
-import { Split, worldOf } from './Split';
-import { MOTIONS, PALETTES, type Motion, type Palette, paletteVars, readColor, readMotion } from './variants';
+import { Split } from './Split';
+import { PALETTES, type Palette, paletteVars, readColor } from './variants';
 import './intro.css';
 
 export type Destination = 'about' | 'projects';
@@ -87,7 +88,7 @@ const cardShader = {
 const CARD_W = 2.9;
 const CARD_H = CARD_W * (540 / 960);
 
-function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean; onOpen: () => void }) {
+function ProjectCard({ index, narrow, fx, onOpen }: { index: number; narrow: boolean; fx: Fx; onOpen: () => void }) {
   const project = PROJECTS[index];
   const map = useTexture(project.shots[0].src!);
   const ref = useRef<THREE.Mesh>(null!);
@@ -124,15 +125,23 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     };
   }, [hovered]);
 
+  const live = useMemo(() => ({ time: 0, px: 0, py: 0 }), []);
   useFrame((state, dt) => {
+    const u = material.uniforms;
+    u.uHover.value = THREE.MathUtils.damp(u.uHover.value, hovered ? 1 : 0, 6, dt);
+    live.time = state.clock.elapsedTime;
+    live.px = state.pointer.x;
+    live.py = state.pointer.y;
+  });
+  useStage(fx, (t) => {
     const m = ref.current;
-    const ahead = camZAt(scroll.offset) - z;
+    const ahead = camZAt(t) - z;
+    // each card belongs to its own stop's world
+    m.visible = Math.round(t * LAST) === section;
     const u = material.uniforms;
     u.uFade.value = (0.12 + 0.88 * smooth(11, 7, ahead)) * smooth(22, 14, -ahead + 22) * smooth(1.2, 3.6, ahead);
-    u.uHover.value = THREE.MathUtils.damp(u.uHover.value, hovered ? 1 : 0, 6, dt);
-    // Decode into the picture once the card has arrived, or on hover.
-    const arrived = (ahead < 9 && ahead > 3) || hovered;
-    u.uResolve.value = THREE.MathUtils.damp(u.uResolve.value, arrived ? 1 : 0, 3.5, dt);
+    // Decoded into the picture once the card has arrived, or on hover.
+    u.uResolve.value = Math.max(u.uHover.value, smooth(10, 7.5, ahead) * smooth(2.5, 4, ahead));
 
     // Fit the card to the screen width on phones.
     const visW = viewport.getCurrentViewport(camera, [0, 0, z]).width;
@@ -142,13 +151,13 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     const enter = smooth(5.5, 17, ahead);
     m.position.set(
       narrow ? 0 : side * (1.55 + 3.4 * enter),
-      narrow ? 0.55 - 2.6 * enter : 0.05 + Math.sin(state.clock.elapsedTime * 0.7 + index) * 0.06,
+      narrow ? 0.55 - 2.6 * enter : 0.05 + Math.sin(live.time * 0.7 + index) * 0.06,
       z,
     );
     const h = u.uHover.value;
     m.rotation.set(
-      -state.pointer.y * 0.18 * h,
-      (narrow ? 0 : -side * (0.22 + 0.7 * enter)) + state.pointer.x * 0.25 * h,
+      -live.py * 0.18 * h,
+      (narrow ? 0 : -side * (0.22 + 0.7 * enter)) + live.px * 0.25 * h,
       side * enter * 0.3,
     );
   });
@@ -247,7 +256,7 @@ function Rig({
   reduced: boolean;
   fx: Fx;
   palette: Palette;
-  split?: Split;
+  split: Split;
 }) {
   const scroll = useScroll();
   const { camera } = useThree();
@@ -255,7 +264,7 @@ function Rig({
   const veil = useRef<THREE.Mesh>(null!);
   const parallax = useMemo(() => new THREE.Vector2(), []);
   const view = useMemo(() => new THREE.Vector3(), []);
-  const want = useMemo(() => new THREE.Vector3(), []);
+  const portalAt = useMemo(() => new THREE.Vector2(0.5, 0.5), []); // filled in by AsciiWorld
   const done = useRef(false);
   const material = useMemo(
     () =>
@@ -284,7 +293,6 @@ function Rig({
     const dive = p * p;
 
     parallax.lerp(state.pointer, 1 - Math.exp(-dt * (reduced ? 1 : 3)));
-    const z = camZAt(t) - dive * 4.5;
     // Scrolling fast stretches the view and rolls it; every beat gives it a short shake.
     const speed = reduced ? 0 : Math.min(1, Math.abs(fx.vel) * 14);
     const age = state.clock.elapsedTime - fx.at;
@@ -310,40 +318,25 @@ function Rig({
     };
     const fov = 34 + dive * 36 + speed * 7;
 
-    if (split) {
-      // Separate worlds (see Split): inside one, its camera follows the scroll; across the stop
-      // where one world ends and the next begins, both are on screen, each camera gliding a little.
-      split.parallax.copy(parallax);
-      split.shake.set(Math.sin(age * 70) * shake, Math.cos(age * 63) * shake);
-      split.roll = THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05);
-      split.fov = fov;
-      split.dive = dive;
-      split.aspect = cam.aspect;
-      split.velocity = speed;
-      const x = t * LAST;
-      const i = Math.min(Math.floor(x), LAST - 1);
-      const f = x - i;
-      const wa = worldOf(i, LAST);
-      const wb = worldOf(i + 1, LAST);
-      split.a = wa;
-      split.b = wb;
-      if (wa !== wb) {
-        const GLIDE = 0.3;
-        split.progress = reduced ? (f < 0.5 ? 0 : 1) : THREE.MathUtils.smoothstep(f, 0.08, 0.92);
-        split.side = wa % 2 === 0 ? 1 : -1;
-        split.x[wa] = i + GLIDE * f;
-        split.x[wb] = i + 1 - GLIDE * (1 - f);
-      } else {
-        split.progress = 0;
-        split.x[wa] = x;
-      }
-    } else {
-      frameAt(t, want);
-      view.x = THREE.MathUtils.damp(view.x, want.x, 2.2, dt);
-      view.y = THREE.MathUtils.damp(view.y, want.y, 2.2, dt);
-      view.z = THREE.MathUtils.damp(view.z, want.z, 2.2, dt);
-      aim(cam, view, z, fov);
-    }
+    // Every stop is its own world (see Split). Between two stops there are two cameras: one
+    // glides a little out of the stop being left, the other a little into the next one.
+    const x = t * LAST;
+    const i = Math.min(Math.floor(x), LAST - 1);
+    const f = x - i;
+    const GLIDE = 0.3;
+    const s = reduced ? (f < 0.5 ? 0 : 1) : THREE.MathUtils.smoothstep(f, 0.08, 0.92);
+    split.progress = s;
+    split.side = i % 2 === 0 ? 1 : -1;
+    split.velocity = speed;
+    split.tA = reduced ? i / LAST : (i + GLIDE * f) / LAST;
+    split.tB = reduced ? (i + 1) / LAST : (i + 1 - GLIDE * (1 - f)) / LAST;
+    // out of the sword's world the next stop opens from the tip of the blade
+    split.portal = i === SWORD_STOP ? portalAt : null;
+    fx.camT = s < 0.5 ? split.tA : split.tB;
+    frameAt(split.tA, view);
+    aim(split.camA, view, camZAt(split.tA) - dive * 4.5, fov);
+    frameAt(fx.camT, view);
+    aim(cam, view, camZAt(fx.camT) - dive * 4.5, fov);
     veil.current.visible = p > 0;
     const u = material.uniforms;
     u.uP.value = p;
@@ -443,11 +436,9 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
 
   const [ready, setReady] = useState(false);
   const [color, setColor] = useState(readColor);
-  const [motion] = useState(readMotion); // the motion is fixed; ?m= only for development
   // If frames get slow, the scene gets lighter by itself: fewer particles, then a lower pixel ratio.
   const [quality, setQuality] = useState(0);
   const palette = PALETTES[color];
-  const motionId = MOTIONS[motion].id;
   const pick = (i: number) => {
     setColor(i);
     const url = new URL(window.location.href);
@@ -455,8 +446,8 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
     history.replaceState(null, '', url);
   };
   const fx = useMemo(newFx, []);
-  // Studio changes scenes by dividing the screen between two cameras.
-  const split = useMemo(() => (motionId === 'studio' ? new Split() : undefined), [motionId]);
+  // Every stop is its own world; Split joins two of them while the scroll crosses between.
+  const split = useMemo(() => new Split(), []);
   useEffect(() => () => split?.dispose(), [split]);
   const onLoaded = useCallback(() => setReady(true), []);
 
@@ -467,7 +458,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   };
 
   return (
-    <div className={`intro intro--${motionId}${leaving ? ' is-leaving' : ''}`} style={paletteVars(palette)}>
+    <div className={`intro intro--wire${leaving ? ' is-leaving' : ''}`} style={paletteVars(palette)}>
       <Canvas
         camera={{ position: [0, 0, 6], fov: 40, near: 0.1, far: 200 }}
         dpr={[1, quality === 0 ? 1.5 : 1]}
@@ -485,10 +476,10 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <Lightformer form="rect" intensity={3} color={palette.env[0]} position={[0, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} motion={motionId} quality={quality} split={split} onOpen={() => go('projects')} />
+            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} quality={quality} split={split} onOpen={() => go('projects')} />
             <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} split={split} />
             <Scroll html style={{ width: '100%' }}>
-              <Sections onGo={go} ready={ready} studio={motionId === 'studio'} />
+              <Sections onGo={go} ready={ready} />
             </Scroll>
           </ScrollControls>
         </Suspense>
@@ -525,13 +516,12 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   );
 }
 
-// Quiet ASCII ink and glowing particles behind, the hero (one of five), the project cards.
+// The ASCII ink and glowing particles, the wire die, the sword with its tree, the project cards.
 function World({
   narrow,
   reduced,
   fx,
   palette,
-  motion,
   quality,
   split,
   onOpen,
@@ -540,19 +530,21 @@ function World({
   reduced: boolean;
   fx: Fx;
   palette: Palette;
-  motion: Motion;
   quality: number;
-  split?: Split;
+  split: Split;
   onOpen: () => void;
 }) {
   const hero = useRef<THREE.Group>(null!);
   return (
     <>
-      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid={motion === 'studio'} split={split} />
-      {motion !== 'studio' && <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />}
-      <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} split={split} />
-      {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
-      {motion !== 'studio' && PROJECTS.map((p, i) => <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />)}
+      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid split={split} />
+      <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
+      <Wire group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <Sword fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} fx={fx} />
+      {PROJECTS.map((p, i) => (
+        <ProjectCard key={p.id} index={i} narrow={narrow} fx={fx} onOpen={onOpen} />
+      ))}
     </>
   );
 }
@@ -588,10 +580,8 @@ function useActiveSection() {
   return active;
 }
 
-// Fixed to the page, outside the scrolling layer: a bracketed counter, ticks, and a line that
-// sweeps across the screen each time the scroll crosses into a new section.
-function Rail({ active, tear }: { active: number; tear: boolean }) {
-  const first = useRef(active);
+// Fixed to the page, outside the scrolling layer: a bracketed counter and ticks.
+function Rail({ active }: { active: number }) {
   const root = document.querySelector('.intro');
   if (!root) return null;
   const num = (n: number) => String(n + 1).padStart(2, '0');
@@ -606,55 +596,19 @@ function Rail({ active, tear }: { active: number; tear: boolean }) {
         </span>
         <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
       </div>
-      {tear && active !== first.current && <div key={active} className="intro-tear" aria-hidden="true" />}
     </>,
     root,
   );
 }
 
-function Sections({ onGo, ready, studio }: { onGo: (to: Destination) => void; ready: boolean; studio: boolean }) {
+function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boolean }) {
   const active = useActiveSection();
   const on = (k: number) => ready && active === k;
   const cls = (k: number, extra: string) => `intro-section ${extra}${on(k) ? ' is-active' : ''}`;
   const end = LAST;
-  if (studio) {
-    // No project text at all: the scenes speak, and the name arrives with the big mark.
-    return (
-      <main className="intro-sections">
-        <Rail active={active} tear={false} />
-        {Array.from({ length: SECTION_COUNT }, (_, k) => (
-          <section key={k} className={cls(k, k === 3 ? 'intro-section--name' : k === end ? 'intro-section--end' : 'intro-section--blank')}>
-            {k === 0 && (
-              <p className="intro-mono intro-scroll" aria-hidden="true">
-                Scroll to roll
-              </p>
-            )}
-            {k === 3 && (
-              <h1 className="intro-title intro-title--name">
-                <Scramble className="intro-line" text="Artjoms" on={on(3)} duration={800} />
-                <Scramble className="intro-line" text="Dvils" on={on(3)} duration={800} />
-              </h1>
-            )}
-            {k === end && (
-              <div className="intro-doors">
-                <button type="button" className="intro-door" onClick={() => onGo('about')}>
-                  <span className="intro-mono">About me</span>
-                  The tavern
-                </button>
-                <button type="button" className="intro-door" onClick={() => onGo('projects')}>
-                  <span className="intro-mono">Projects</span>
-                  The console
-                </button>
-              </div>
-            )}
-          </section>
-        ))}
-      </main>
-    );
-  }
   return (
     <main className="intro-sections">
-      <Rail active={active} tear />
+      <Rail active={active} />
       <section className={cls(0, 'intro-section--hero')}>
         <Scramble as="p" className="intro-mono intro-eyebrow" text={career.location} on={on(0)} />
         <h1 className="intro-title">

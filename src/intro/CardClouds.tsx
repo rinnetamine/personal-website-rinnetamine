@@ -1,9 +1,8 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
-import { LAST, camZAt, smooth } from './journey';
+import { type Fx, LAST, camZAt, smooth, useStage } from './journey';
 
 // A cloud of coloured light around each project card, in that project's colour. It swells as
 // the camera approaches, drifts slowly, and thins out once the camera has gone past.
@@ -35,8 +34,7 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(mix(uColor, uColor2, gl_PointCoord.y) * 1.3, a * a * vA);
   }`;
 
-function Cloud({ index, narrow, light, tint2 }: { index: number; narrow: boolean; light: boolean; tint2: string }) {
-  const scroll = useScroll();
+function Cloud({ index, narrow, light, tint2, fx }: { index: number; narrow: boolean; light: boolean; tint2: string; fx: Fx }) {
   const n = narrow ? 500 : 1100;
   const z = camZAt((2 + index) / LAST) - 5.5;
   const side = index % 2 === 0 ? 1 : -1;
@@ -71,11 +69,13 @@ function Cloud({ index, narrow, light, tint2 }: { index: number; narrow: boolean
   }, [n, index, tint2]);
   material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
 
+  useStage(fx, (t) => {
+    const ahead = camZAt(t) - z;
+    material.uniforms.uFade.value = Math.round(t * LAST) === 2 + index ? smooth(26, 12, ahead) * smooth(-2, 4, ahead) : 0;
+  });
   useFrame((state) => {
-    const ahead = camZAt(scroll.offset) - z;
     const u = material.uniforms;
     u.uTime.value = state.clock.elapsedTime;
-    u.uFade.value = smooth(26, 12, ahead) * smooth(-2, 4, ahead);
     const cam = state.camera as THREE.PerspectiveCamera;
     u.uScale.value = (state.size.height * state.viewport.dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2));
   });
@@ -84,11 +84,11 @@ function Cloud({ index, narrow, light, tint2 }: { index: number; narrow: boolean
   return <points geometry={geometry} material={material} position={[side * 1.2, 0, z - 1.2]} frustumCulled={false} />;
 }
 
-export function CardClouds({ narrow, light, tint2 }: { narrow: boolean; light: boolean; tint2: string }) {
+export function CardClouds({ narrow, light, tint2, fx }: { narrow: boolean; light: boolean; tint2: string; fx: Fx }) {
   return (
     <>
       {PROJECTS.map((p, i) => (
-        <Cloud key={p.id} index={i} narrow={narrow} light={light} tint2={tint2} />
+        <Cloud key={p.id} index={i} narrow={narrow} light={light} tint2={tint2} fx={fx} />
       ))}
     </>
   );

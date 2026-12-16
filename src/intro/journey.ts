@@ -1,9 +1,11 @@
+import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 
 // Scroll sections: hero, note, one per project, the landing roll.
 export const SECTION_COUNT = 3 + PROJECTS.length;
 export const LAST = SECTION_COUNT - 1;
+export const SWORD_STOP = 1; // the stop with the sword (and the character note)
 const TRAVEL = 34; // how far the camera flies down -z over the whole scroll
 export const camZAt = (t: number) => 6 - t * TRAVEL;
 
@@ -22,5 +24,26 @@ export interface Fx {
   strength: number;
   spin: number; // extra turn the die has been given, one step per section
   vel: number; // smoothed scroll speed, in pages per second (signed)
+  camT: number; // the scroll position the main camera shows
+  // Everything that depends on the scroll sets itself up from a scroll position here, so each
+  // of the two stops in a scene change can be drawn as it looks (see Split).
+  stage: Set<(t: number) => void>;
+  tip: THREE.Vector3; // the tip of the sword's blade, in world space, where the portal opens
 }
-export const newFx = (): Fx => ({ at: -100, strength: 1, spin: 0, vel: 0 });
+export const newFx = (): Fx => ({ at: -100, strength: 1, spin: 0, vel: 0, camT: 0, stage: new Set(), tip: new THREE.Vector3() });
+
+/** Put the world in the state of scroll position t. */
+export const stageAt = (fx: Fx, t: number) => fx.stage.forEach((f) => f(t));
+
+/** Register a function that sets this part of the world up for a scroll position. */
+export function useStage(fx: Fx, f: (t: number) => void) {
+  const ref = useRef(f);
+  ref.current = f;
+  useEffect(() => {
+    const g = (t: number) => ref.current(t);
+    fx.stage.add(g);
+    return () => {
+      fx.stage.delete(g);
+    };
+  }, [fx]);
+}

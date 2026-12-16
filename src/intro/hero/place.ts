@@ -30,11 +30,17 @@ export interface HeroProps {
   narrow: boolean;
   reduced: boolean;
   palette: import('../variants').Palette;
-  split?: import('../Split').Split;
 }
 
 // Puts the hero group where the scroll says, with a punch at every beat.
 // Returns the scroll offset, how far the hero has landed (0..1) and seconds since the last beat.
+// A stand-in for the clock, for setting the hero up outside the frame loop.
+const fake = { elapsedTime: 0 } as THREE.Clock;
+export const clockAt = (time: number) => {
+  fake.elapsedTime = time;
+  return fake;
+};
+
 export function place(g: THREE.Group, clock: THREE.Clock, t: number, fx: Fx, narrow: boolean, size = 1) {
   const [x, y, z, s] = sampleKeys(narrow ? NARROW : WIDE, t);
   g.position.set(x, y, camZAt(t) + z);

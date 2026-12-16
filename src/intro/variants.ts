@@ -1,5 +1,5 @@
-// Two independent choices for the intro: a colour palette and a motion style (the hero and how
-// it moves). Both come from the URL (?c=1..7&m=1..5) and the switch at the bottom of the page.
+// The intro's colour palettes. The palette comes from the URL (?c=1..7) and the switch at the
+// top of the page.
 
 export interface Palette {
   name: string;
@@ -91,23 +91,11 @@ export const PALETTES: Palette[] = [
   },
 ];
 
-export type Motion = 'orbit' | 'glass' | 'blob' | 'forms' | 'wire' | 'worlds' | 'studio';
-export const MOTIONS: { id: Motion; name: string }[] = [
-  { id: 'orbit', name: 'Orbit' },
-  { id: 'glass', name: 'Glass die' },
-  { id: 'blob', name: 'Chrome blob' },
-  { id: 'forms', name: 'Particle forms' },
-  { id: 'wire', name: 'Wire die' },
-  { id: 'worlds', name: 'Worlds' },
-  { id: 'studio', name: 'Studio' },
-];
-
 const pick = (key: string, count: number, fallback = 0) => {
   const n = Number(new URLSearchParams(window.location.search).get(key));
   return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : fallback;
 };
 export const readColor = () => pick('c', PALETTES.length);
-export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'studio'));
 
 export const paletteVars = (p: Palette) =>
   ({

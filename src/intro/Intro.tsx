@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Environment,
@@ -500,6 +501,29 @@ function useActiveSection() {
   return active;
 }
 
+// Fixed to the page, outside the scrolling layer: a bracketed counter, ticks, and a line that
+// sweeps across the screen each time the scroll crosses into a new section.
+function Rail({ active }: { active: number }) {
+  const root = document.querySelector('.intro');
+  if (!root) return null;
+  const num = (n: number) => String(n + 1).padStart(2, '0');
+  return createPortal(
+    <>
+      <div className="intro-rail" aria-hidden="true">
+        <span className="intro-mono intro-rail__n">[{num(active)}]</span>
+        <span className="intro-rail__ticks">
+          {Array.from({ length: LAST + 1 }, (_, k) => (
+            <i key={k} className={k === active ? 'is-on' : k < active ? 'is-past' : ''} />
+          ))}
+        </span>
+        <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
+      </div>
+      {active > 0 && <div key={active} className="intro-sweep" aria-hidden="true" />}
+    </>,
+    root,
+  );
+}
+
 function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boolean }) {
   const active = useActiveSection();
   const on = (k: number) => ready && active === k;
@@ -507,6 +531,7 @@ function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boo
   const end = LAST;
   return (
     <main className="intro-sections">
+      <Rail active={active} />
       <section className={cls(0, 'intro-section--hero')}>
         <Scramble as="p" className="intro-mono intro-eyebrow" text={career.location} on={on(0)} />
         <h1 className="intro-title">

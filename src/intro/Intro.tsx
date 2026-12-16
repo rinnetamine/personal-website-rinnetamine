@@ -126,10 +126,10 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     const m = ref.current;
     const ahead = camZAt(scroll.offset) - z;
     const u = material.uniforms;
-    u.uFade.value = smooth(9.5, 7, ahead) * smooth(1.2, 3.6, ahead);
+    u.uFade.value = (0.12 + 0.88 * smooth(11, 7, ahead)) * smooth(22, 14, -ahead + 22) * smooth(1.2, 3.6, ahead);
     u.uHover.value = THREE.MathUtils.damp(u.uHover.value, hovered ? 1 : 0, 6, dt);
     // Decode into the picture once the card has arrived, or on hover.
-    const arrived = Math.abs(ahead - 5.5) < 1.3 || hovered;
+    const arrived = (ahead < 9 && ahead > 3) || hovered;
     u.uResolve.value = THREE.MathUtils.damp(u.uResolve.value, arrived ? 1 : 0, 3.5, dt);
 
     // Fit the card to the screen width on phones.
@@ -137,7 +137,7 @@ function ProjectCard({ index, narrow, onOpen }: { index: number; narrow: boolean
     const s = narrow ? Math.min(1, (visW * 0.88) / CARD_W) : 1;
     m.scale.setScalar(s);
     // The card slides in from the side (from below on phones) while it decodes, and swings flat as it settles.
-    const enter = smooth(5.5, 9, ahead);
+    const enter = smooth(5.5, 17, ahead);
     m.position.set(
       narrow ? 0 : side * (1.55 + 3.4 * enter),
       narrow ? 0.55 - 2.6 * enter : 0.05 + Math.sin(state.clock.elapsedTime * 0.7 + index) * 0.06,

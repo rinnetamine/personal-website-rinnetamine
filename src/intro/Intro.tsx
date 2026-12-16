@@ -21,7 +21,7 @@ import { Hero } from './hero';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
 import { Scramble } from './Scramble';
-import { Split } from './Split';
+import { Split, worldOf } from './Split';
 import { MOTIONS, PALETTES, type Motion, type Palette, paletteVars, readColor, readMotion } from './variants';
 import './intro.css';
 
@@ -310,29 +310,34 @@ function Rig({
     };
     const fov = 34 + dive * 36 + speed * 7;
 
-    if (split && !reduced) {
-      // Two cameras between two stops: one glides out of the stop being left, the other glides
-      // into the next, and the screen is divided between them (see Split).
+    if (split) {
+      // Separate worlds (see Split): inside one, its camera follows the scroll; across the stop
+      // where one world ends and the next begins, both are on screen, each camera gliding a little.
+      split.parallax.copy(parallax);
+      split.shake.set(Math.sin(age * 70) * shake, Math.cos(age * 63) * shake);
+      split.roll = THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05);
+      split.fov = fov;
+      split.dive = dive;
+      split.aspect = cam.aspect;
+      split.velocity = speed;
       const x = t * LAST;
       const i = Math.min(Math.floor(x), LAST - 1);
       const f = x - i;
-      const s = THREE.MathUtils.smoothstep(f, 0.08, 0.92);
-      const GLIDE = 0.3;
-      const tA = (i + GLIDE * f) / LAST;
-      const tB = (i + 1 - GLIDE * (1 - f)) / LAST;
-      split.progress = s;
-      split.side = i % 2 === 0 ? 1 : -1;
-      split.velocity = speed;
-      const showB = s > 0.0005;
-      fx.camT = showB ? tB : tA;
-      frameAt(tA, view);
-      if (showB) {
-        aim(split.camA, view, camZAt(tA) - dive * 4.5, fov);
-        frameAt(tB, view);
+      const wa = worldOf(i, LAST);
+      const wb = worldOf(i + 1, LAST);
+      split.a = wa;
+      split.b = wb;
+      if (wa !== wb) {
+        const GLIDE = 0.3;
+        split.progress = reduced ? (f < 0.5 ? 0 : 1) : THREE.MathUtils.smoothstep(f, 0.08, 0.92);
+        split.side = wa % 2 === 0 ? 1 : -1;
+        split.x[wa] = i + GLIDE * f;
+        split.x[wb] = i + 1 - GLIDE * (1 - f);
+      } else {
+        split.progress = 0;
+        split.x[wa] = x;
       }
-      aim(cam, view, camZAt(fx.camT) - dive * 4.5, fov);
     } else {
-      fx.camT = t;
       frameAt(t, want);
       view.x = THREE.MathUtils.damp(view.x, want.x, 2.2, dt);
       view.y = THREE.MathUtils.damp(view.y, want.y, 2.2, dt);
@@ -451,7 +456,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   };
   const fx = useMemo(newFx, []);
   // Studio changes scenes by dividing the screen between two cameras.
-  const split = useMemo(() => (motionId === 'studio' && !reduced ? new Split() : undefined), [motionId, reduced]);
+  const split = useMemo(() => (motionId === 'studio' ? new Split() : undefined), [motionId]);
   useEffect(() => () => split?.dispose(), [split]);
   const onLoaded = useCallback(() => setReady(true), []);
 
@@ -545,7 +550,7 @@ function World({
     <>
       <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid={motion === 'studio'} split={split} />
       {motion !== 'studio' && <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />}
-      <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} split={split} />
       {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
       {motion !== 'studio' && PROJECTS.map((p, i) => <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />)}
     </>

@@ -1,19 +1,16 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { useGLTF, useScroll } from '@react-three/drei';
+import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
+import { createPortal, useFrame } from '@react-three/fiber';
+import { Environment, Lightformer, useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, glyphAtlas } from '../ascii';
-import { camZAt, smooth } from '../journey';
+import { smooth } from '../journey';
+import { type Split } from '../Split';
 import { LogoParticles } from './LogoParticles';
-import { type HeroProps, place } from './place';
+import { type HeroProps } from './place';
 
-// One long road for the camera: a field of drifting ASCII glyphs that settles into a skyline
-// of towers, breaks up roughly into a big mark with the name, and ends on a katana standing in
-// a fall of sakura petals. The glyph field and the petals are shaders; the sword is modelled
-// here from a few simple parts.
-const T_CITY: [number, number] = [0.1, 0.3]; // the field settles into towers
-const T_BREAK: [number, number] = [0.41, 0.5]; // ...and breaks apart again
-const zAt = (t: number) => camZAt(t);
+// Four worlds in a row: the ASCII water, a city of glyph towers, the big mark with the name,
+// and a katana standing in a fall of sakura petals. The glyph field and the petals are shaders;
+// the sword is a real model.
 
 /* ------------------------------------------------------------ glyph field + skyline */
 
@@ -116,8 +113,10 @@ const fieldFragment = /* glsl */ `
     gl_FragColor = vec4(mix(uA, uB, vMix) * 1.25, g * vA);
   }`;
 
-function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: HeroProps['palette']; scroll: { offset: number } }) {
-  const n = narrow ? 5000 : 10000;
+type FieldLook = { city: number; brk: number; calm: number };
+
+function GlyphField({ narrow, palette, look, share = 1 }: { narrow: boolean; palette: HeroProps['palette']; look: () => FieldLook; share?: number }) {
+  const n = Math.round((narrow ? 5000 : 10000) * share);
   const { geometry, material } = useMemo(() => {
     const { a, b, seed } = buildField(n);
     const g = new THREE.BufferGeometry();
@@ -146,12 +145,12 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
   }, [n]);
 
   useFrame((state) => {
-    const t = scroll.offset;
     const u = material.uniforms;
+    const l = look();
     u.uTime.value = state.clock.elapsedTime;
-    u.uCity.value = smooth(T_CITY[0], T_CITY[1], t);
-    u.uBreak.value = smooth(T_BREAK[0], T_BREAK[1], t);
-    u.uCalm.value = 0.3 + 0.7 * smooth(0.03, 0.18, t);
+    u.uCity.value = l.city;
+    u.uBreak.value = l.brk;
+    u.uCalm.value = l.calm;
     u.uPointer.value.set(state.pointer.x, state.pointer.y);
     u.uAspect.value = state.size.width / state.size.height;
     const cam = state.camera as THREE.PerspectiveCamera;
@@ -289,58 +288,137 @@ function Sakura({ narrow, light, form }: { narrow: boolean; light: boolean; form
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;
 }
 
-/* ----------------------------------------------------------------------- scene */
+/* ---------------------------------------------------------------------- worlds */
 
-export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
-  const scroll = useScroll();
-  const logo = useRef<THREE.Group>(null!);
-  const sword = useRef<THREE.Group>(null!);
-  const petals = useRef<THREE.Group>(null!);
-  const idle = useRef(0);
-  const form = useRef(0);
-  const zLogo = zAt(0.6) - 7;
-  const zSword = -37;
+// Four separate worlds, each its own scene with its own camera and background (see Split):
+// the ASCII water, the glyph city at night, the mark with the name, the sword at dusk. Each one
+// reads the scroll stop it should show from split.x and moves its camera itself. Stops: 0 water,
+// 1-2 city, 3 mark, 4-5 sword.
 
-  useFrame((state, dt) => {
-    place(group.current, state.clock, scroll.offset, fx, narrow, 1);
-    if (!reduced) idle.current += dt;
-    const t = scroll.offset;
-    const camZ = zAt(fx.camT); // where the main camera is, which can run ahead of the scroll
-    // the mark: swells in as the glyphs break up, goes once the camera has passed
-    const aheadLogo = camZ - zLogo;
-    logo.current.visible = aheadLogo < 11 && aheadLogo > -2;
-    logo.current.scale.setScalar(narrow ? 1.2 : 1.9 * smooth(11, 7, aheadLogo) * smooth(2, 5, aheadLogo));
-    logo.current.rotation.y = Math.sin(idle.current * 0.3) * 0.25 - state.pointer.x * 0.15;
-    // the sword rises into view and then turns slowly
-    const aheadSword = camZ - zSword;
-    const grow = smooth(22, 14, aheadSword) * smooth(0.5, 2.5, aheadSword);
-    sword.current.visible = grow > 0.01;
-    // the camera goes down the blade: the sword is long, stands on end and slides up as the scroll
-    // ends, so the view runs from the tip to the hilt while the blade turns; petals gather around it
-    const k = narrow ? 2.0 : 3.1;
-    const half = 1.45 * k;
-    const d = smooth(0.8, 1.0, t);
-    sword.current.scale.setScalar(k * grow);
-    sword.current.position.set(0, 1.5 - half + (2 * half - 3.0) * d - (1 - grow) * 1.5, zSword);
-    sword.current.rotation.set(0.0, idle.current * 0.3 + 0.6 + d * Math.PI * 3, 0.1 - state.pointer.x * 0.05);
-    form.current = smooth(21, 12, aheadSword);
-    petals.current.visible = aheadSword < 24;
-    petals.current.position.set(0, 0, zSword);
+function useWorld(split: Split | undefined, index: number, ink: boolean, bg: string | null, mix: number) {
+  const world = useMemo(() => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
+    return { scene, camera, ink, bg: null as THREE.Color | null };
+  }, [ink]);
+  const { palette } = useStudio();
+  useEffect(() => {
+    world.bg = bg ? new THREE.Color(palette.bg).lerp(new THREE.Color(bg), mix) : null;
+    if (split) split.worlds[index] = world;
+    return () => {
+      if (split && split.worlds[index] === world) split.worlds[index] = undefined;
+    };
+  }, [split, index, world, bg, mix, palette.bg]);
+  return world;
+}
+
+const StudioContext = createContext<{ palette: HeroProps['palette']; narrow: boolean; split?: Split }>(null!);
+const useStudio = () => useContext(StudioContext);
+
+const pos = new THREE.Vector3();
+const look = new THREE.Vector3();
+
+// 0: the water. The ASCII mesh is drawn under it; only faint glyphs drift behind.
+function WaterWorld() {
+  const { palette, narrow, split } = useStudio();
+  const w = useWorld(split, 0, true, null, 0);
+  useFrame(() => {
+    if (!split) return;
+    const x = split.x[0];
+    split.aim(w.camera, pos.set(0, 0, 6 - x * 4), look.set(0, 0, -4 - x * 4));
   });
+  return createPortal(<GlyphField narrow={narrow} palette={palette} share={0.6} look={() => ({ city: 0, brk: 0, calm: 0.3 })} />, w.scene, { camera: w.camera });
+}
 
-  return (
+// 1: the city. The glyphs flow into towers as the camera arrives, then it flies along the street
+// above the roofs, looking down across them.
+function CityWorld() {
+  const { palette, narrow, split } = useStudio();
+  const w = useWorld(split, 1, false, palette.b, palette.light ? 0.08 : 0.03);
+  const field = useRef<FieldLook>({ city: 0, brk: 0, calm: 1 });
+  useFrame(() => {
+    if (!split) return;
+    const x = split.x[1];
+    const k = smooth(0.7, 2.3, x);
+    field.current.city = smooth(0.7, 1.2, x);
+    field.current.brk = smooth(2.05, 2.3, x) * 0.35;
+    split.aim(w.camera, pos.set(Math.sin(x * 1.7) * 0.6, 1.5 + k * 6.5, 9 - k * 14), look.set(0, -0.5 + k * 1.5, -6 - k * 14), Math.sin(x * 1.3) * 0.03);
+  });
+  return createPortal(<GlyphField narrow={narrow} palette={palette} look={() => field.current} />, w.scene, { camera: w.camera });
+}
+
+// 2: the mark, with the name over it (the name is page text, shown on this stop).
+function MarkWorld() {
+  const { palette, narrow, split } = useStudio();
+  const w = useWorld(split, 2, false, palette.a, palette.light ? 0.06 : 0.025);
+  const logo = useRef<THREE.Group>(null!);
+  useFrame((state) => {
+    if (!split) return;
+    const x = split.x[2];
+    split.aim(w.camera, pos.set(0, 0.1, 7 - (x - 3) * 3.5), look.set(0, 0.1, -3));
+    logo.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.3) * 0.25 - state.pointer.x * 0.15;
+  });
+  return createPortal(
     <>
-      <group ref={group} />
-      <GlyphField narrow={narrow} palette={palette} scroll={scroll} />
-      <group ref={logo} position={[0, 0, zLogo]} visible={false}>
+      <GlyphField narrow={narrow} palette={palette} share={0.3} look={() => ({ city: 0, brk: 0, calm: 0.35 })} />
+      <group ref={logo} scale={narrow ? 1.2 : 1.9}>
         <LogoParticles palette={palette} narrow={narrow} scale={1} />
       </group>
+    </>,
+    w.scene,
+    { camera: w.camera },
+  );
+}
+
+// 3: the sword at dusk. Petals gather out of dust as the camera arrives; then the camera goes
+// down the blade while it turns.
+function SwordWorld({ reduced }: { reduced: boolean }) {
+  const { palette, narrow, split } = useStudio();
+  const w = useWorld(split, 3, false, '#ff9fbf', palette.light ? 0.1 : 0.03);
+  const sword = useRef<THREE.Group>(null!);
+  const form = useRef(0);
+  const idle = useRef(0);
+  useFrame((state, dt) => {
+    if (!split) return;
+    if (!reduced) idle.current += dt;
+    const x = split.x[3];
+    split.aim(w.camera, pos.set(0, 0, 9 + (1 - smooth(3.7, 4.2, x)) * 1.5), look.set(0, 0, 0));
+    const k = narrow ? 2.0 : 3.1;
+    const half = 1.45 * k;
+    const d = smooth(4, 5, x);
+    sword.current.scale.setScalar(k);
+    sword.current.position.set(0, 1.5 - half + (2 * half - 3.0) * d, 0);
+    sword.current.rotation.set(0.0, idle.current * 0.3 + 0.6 + d * Math.PI * 3, 0.1 - state.pointer.x * 0.05);
+    form.current = smooth(3.7, 4.3, x);
+  });
+  return createPortal(
+    <>
+      <Environment key={palette.name} resolution={256}>
+        <Lightformer form="rect" intensity={5} color={palette.env[0]} position={[0, 5, 3]} scale={[12, 2.5, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={7} color={palette.env[1]} position={[-5, 1, 3]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={6} color={palette.env[2]} position={[5, 0, 2]} scale={[2.5, 9, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={2.5} color="#ffffff" position={[0, -4, 3]} scale={[9, 2, 1]} target={[0, 0, 0]} />
+        <Lightformer form="rect" intensity={3} color={palette.env[0]} position={[0, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
+      </Environment>
       <group ref={sword}>
         <SwordModel />
       </group>
-      <group ref={petals} visible={false}>
-        <Sakura narrow={narrow} light={!!palette.light} form={form} />
-      </group>
-    </>
+      <Sakura narrow={narrow} light={!!palette.light} form={form} />
+    </>,
+    w.scene,
+    { camera: w.camera },
+  );
+}
+
+export function Studio({ group, narrow, reduced, palette, split }: HeroProps) {
+  const ctx = useMemo(() => ({ palette, narrow, split }), [palette, narrow, split]);
+  return (
+    <StudioContext.Provider value={ctx}>
+      <group ref={group} />
+      <WaterWorld />
+      <CityWorld />
+      <MarkWorld />
+      <SwordWorld reduced={reduced} />
+    </StudioContext.Provider>
   );
 }

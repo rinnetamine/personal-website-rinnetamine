@@ -22,6 +22,5 @@ export interface Fx {
   strength: number;
   spin: number; // extra turn the die has been given, one step per section
   vel: number; // smoothed scroll speed, in pages per second (signed)
-  camT: number; // the scroll position the main camera shows (it can run ahead of the scroll)
 }
-export const newFx = (): Fx => ({ at: -100, strength: 1, spin: 0, vel: 0, camT: 0 });
+export const newFx = (): Fx => ({ at: -100, strength: 1, spin: 0, vel: 0 });

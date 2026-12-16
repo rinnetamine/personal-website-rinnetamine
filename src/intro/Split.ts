@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 
-// Scene change as two live views of the world. Between two stops both are drawn (the stop being
-// left from its own camera, the next from the main one), kept as images, and put together by one
-// full-screen pass: the next scene rises from below along a slanted cut, and around the cut a
-// band of rippled glass bends both pictures, so the edge reads as a thick pane between them.
+// The Studio intro is a row of separate worlds, each its own scene with its own camera and
+// background. Inside a world the scroll moves its camera; between two worlds both are drawn, kept
+// as images, and put together by one full-screen pass: the next world rises from below along a
+// slanted cut, and around the cut a band of rippled glass bends both pictures, so the edge reads
+// as a thick pane between them.
+
+export interface WorldView {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  ink: boolean; // the ASCII water is drawn under this world
+  bg: THREE.Color | null; // null: see-through, the page background shows
+}
+
+// Which world each scroll stop belongs to (six stops: water, city, city, mark, sword, sword).
+export const WORLD_COUNT = 4;
+export const worldOf = (stop: number, last: number) => {
+  const u = stop / last;
+  return u < 0.1 ? 0 : u < 0.5 ? 1 : u < 0.7 ? 2 : 3;
+};
 
 const vertex = /* glsl */ `
   varying vec2 vUv;
@@ -65,18 +80,40 @@ const fragment = /* glsl */ `
   }`;
 
 export class Split {
-  /** The camera the outgoing stop is seen from. Rig places it every frame. */
-  readonly camA = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
-  /** 0: the outgoing stop fills the screen, 1: the next stop does. */
+  /** The worlds, registered by the scene that builds them. */
+  readonly worlds: (WorldView | undefined)[] = [];
+  /** For each world, the scroll stop (fractional) its camera should show. Set by Rig. */
+  readonly x: number[] = Array(WORLD_COUNT).fill(0);
+  /** The world being left and the next one; equal when inside one world. */
+  a = 0;
+  b = 0;
+  /** 0: world a fills the screen, 1: world b does. */
   progress = 0;
   /** Which way the cut leans, flipped on every other stop. */
   side = 1;
   /** Scroll speed, 0..1: a fast scroll bends the glass more. */
   velocity = 0;
+  // Shared camera feel, set by Rig: pointer parallax, the beat shake, roll from scroll speed,
+  // field of view and the dive when leaving.
+  readonly parallax = new THREE.Vector2();
+  readonly shake = new THREE.Vector2();
+  roll = 0;
+  fov = 34;
+  dive = 0;
+  aspect = 1;
 
-  private texA: THREE.FramebufferTexture | null = null;
-  private texB: THREE.FramebufferTexture | null = null;
+  private readonly rtA = Split.target();
+  private readonly rtB = Split.target();
   private readonly size = new THREE.Vector2();
+
+  // An off-screen picture that holds exactly what the screen would: three.js writes sRGB into it
+  // like it does for the canvas (it does that for XR targets), so the sword and the shader-drawn
+  // glyphs come out the same as on screen.
+  private static target() {
+    const rt = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: true, colorSpace: THREE.SRGBColorSpace });
+    (rt as unknown as { isXRRenderTarget: boolean }).isXRRenderTarget = true;
+    return rt;
+  }
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly mesh: THREE.Mesh;
@@ -106,31 +143,34 @@ export class Split {
   }
 
   get active() {
-    return this.progress > 0.0005 && this.progress < 0.9995;
+    return this.a !== this.b && this.progress > 0.0005 && this.progress < 0.9995;
   }
 
-  private grab(gl: THREE.WebGLRenderer, tex: THREE.FramebufferTexture | null) {
-    gl.getDrawingBufferSize(this.size);
-    const w = Math.floor(this.size.x);
-    const h = Math.floor(this.size.y);
-    if (!tex || tex.image.width !== w || tex.image.height !== h) {
-      tex?.dispose();
-      tex = new THREE.FramebufferTexture(w, h);
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
+  /** The world filling the screen when no change is under way. */
+  get shown() {
+    return this.progress < 0.5 ? this.a : this.b;
+  }
+
+  /** Point a world's camera, with the shared feel on top. */
+  aim(cam: THREE.PerspectiveCamera, pos: THREE.Vector3, look: THREE.Vector3, roll = 0) {
+    const p = this.parallax;
+    const z = this.dive * 4.5;
+    cam.position.set(pos.x + p.x * 0.28 + this.shake.x, pos.y + p.y * 0.16 + this.shake.y, pos.z - z);
+    cam.lookAt(look.x + p.x * 0.08, look.y + p.y * 0.05, look.z - z);
+    cam.rotateZ(roll + this.roll);
+    if (Math.abs(cam.fov - this.fov) > 0.01 || cam.aspect !== this.aspect) {
+      cam.fov = this.fov;
+      cam.aspect = this.aspect;
+      cam.updateProjectionMatrix();
     }
-    gl.copyFramebufferToTexture(tex);
-    return tex;
   }
 
-  /** Keep what was just drawn: the stop being left. */
-  captureA(gl: THREE.WebGLRenderer) {
-    this.texA = this.grab(gl, this.texA);
-  }
-
-  /** Keep what was just drawn: the next stop. */
-  captureB(gl: THREE.WebGLRenderer) {
-    this.texB = this.grab(gl, this.texB);
+  /** Where to draw the stop being left (a) or the next one (b), sized to the canvas. */
+  target(gl: THREE.WebGLRenderer, which: 'a' | 'b') {
+    const rt = which === 'a' ? this.rtA : this.rtB;
+    gl.getDrawingBufferSize(this.size);
+    if (rt.width !== this.size.x || rt.height !== this.size.y) rt.setSize(this.size.x, this.size.y);
+    return rt;
   }
 
   /** Put the two pictures together over the whole screen. */
@@ -139,8 +179,8 @@ export class Split {
     const slope = 0.2 * this.side;
     // the cut must start below the lowest corner and end above the highest one, glass band included
     const reach = Math.abs(slope) * aspect * 0.5 + 0.17;
-    u.tA.value = this.texA;
-    u.tB.value = this.texB;
+    u.tA.value = this.rtA.texture;
+    u.tB.value = this.rtB.texture;
     u.uBg.value.set(bg).convertLinearToSRGB();
     u.uAspect.value = aspect;
     u.uSlope.value = slope;
@@ -149,15 +189,13 @@ export class Split {
     u.uTime.value = time;
     u.uVel.value = this.velocity;
 
-    const auto = gl.autoClear;
-    gl.autoClear = false;
+    gl.setRenderTarget(null);
     gl.render(this.scene, this.cam);
-    gl.autoClear = auto;
   }
 
   dispose() {
-    this.texA?.dispose();
-    this.texB?.dispose();
+    this.rtA.dispose();
+    this.rtB.dispose();
     this.material.dispose();
     this.mesh.geometry.dispose();
   }

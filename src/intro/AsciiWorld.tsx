@@ -4,7 +4,7 @@ import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, GLSL_HASH, GLYPHS, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, landAt } from './journey';
-import { type Split } from './Split';
+import { type Split, type WorldView } from './Split';
 import { type Palette } from './variants';
 
 // The ASCII ink from the new tab prototype, kept quiet: a small stable-fluids simulation
@@ -453,26 +453,43 @@ export function AsciiWorld({
     dr.uInkA.value.set(palette.asciiA);
     dr.uInkB.value.set(palette.asciiB);
     gl.setClearColor(0x000000, 0);
-    const frame = (cam: THREE.Camera) => {
-      gl.setRenderTarget(null);
-      gl.clear();
-      run(gpu.draw, null);
+    if (split) {
+      // Separate worlds: one on screen, or two put together along the glass cut while the scroll
+      // crosses from one to the next. The ink is part of the water world only.
+      const drawWorld = (w: WorldView | undefined, target: THREE.WebGLRenderTarget | null) => {
+        gl.setRenderTarget(target);
+        if (w?.bg) gl.setClearColor(w.bg, 1);
+        else gl.setClearColor(0x000000, 0);
+        gl.clear();
+        if (!w) return;
+        if (w.ink) run(gpu.draw, target);
+        gl.autoClear = false;
+        gl.clearDepth();
+        gl.render(w.scene, w.camera);
+        gl.autoClear = true;
+      };
+      if (split.active) {
+        drawWorld(split.worlds[split.a], split.target(gl, 'a'));
+        drawWorld(split.worlds[split.b], split.target(gl, 'b'));
+        split.draw(gl, aspect, palette.bg, st.time);
+      } else {
+        drawWorld(split.worlds[split.shown], null);
+      }
+      gl.setClearColor(0x000000, 0);
+      // the page's own scene only holds the veil for leaving
       gl.autoClear = false;
       gl.clearDepth();
-      gl.render(state.scene, cam);
+      gl.render(state.scene, camera);
       gl.autoClear = true;
-    };
-    // Between two stops both are drawn and kept, then put together along the glass cut.
-    const between = !!split && split.active;
-    if (between) {
-      frame(split.camA);
-      split.captureA(gl);
+      return;
     }
-    frame(camera);
-    if (between) {
-      split.captureB(gl);
-      split.draw(gl, aspect, palette.bg, st.time);
-    }
+    gl.setRenderTarget(null);
+    gl.clear();
+    run(gpu.draw, null);
+    gl.autoClear = false;
+    gl.clearDepth();
+    gl.render(state.scene, camera);
+    gl.autoClear = true;
   }, 1);
 
   return null;

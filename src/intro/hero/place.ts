@@ -30,6 +30,7 @@ export interface HeroProps {
   narrow: boolean;
   reduced: boolean;
   palette: import('../variants').Palette;
+  split?: import('../Split').Split;
 }
 
 // Puts the hero group where the scroll says, with a punch at every beat.

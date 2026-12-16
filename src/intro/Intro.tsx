@@ -354,15 +354,15 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
 
   const [ready, setReady] = useState(false);
   const [color, setColor] = useState(readColor);
-  const [motion, setMotion] = useState(readMotion);
+  const [motion] = useState(readMotion); // the motion is fixed; ?m= only for development
   // If frames get slow, the scene gets lighter by itself: fewer particles, then a lower pixel ratio.
   const [quality, setQuality] = useState(0);
   const palette = PALETTES[color];
   const motionId = MOTIONS[motion].id;
-  const pick = (key: 'c' | 'm', i: number) => {
-    (key === 'c' ? setColor : setMotion)(i);
+  const pick = (i: number) => {
+    setColor(i);
     const url = new URL(window.location.href);
-    url.searchParams.set(key, String(i + 1));
+    url.searchParams.set('c', String(i + 1));
     history.replaceState(null, '', url);
   };
   const fx = useMemo(newFx, []);
@@ -415,24 +415,17 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
       </header>
 
       <div className="intro-vignette" aria-hidden="true" />
-      {/* Prototype only: compare colours and motion styles. */}
+      {/* Prototype only: compare colours. */}
       <div className="intro-variants">
         <div role="group" aria-label="Colour">
           {PALETTES.map((p, i) => (
-            <button key={p.name} type="button" title={p.name} aria-label={p.name} aria-pressed={color === i} onClick={() => pick('c', i)}>
+            <button key={p.name} type="button" title={p.name} aria-label={p.name} aria-pressed={color === i} onClick={() => pick(i)}>
               <span style={{ background: `linear-gradient(135deg, ${p.a} 50%, ${p.b} 50%)`, borderColor: p.light ? '#1f1b26' : '#ffffff' }} />
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Motion">
-          {MOTIONS.map((m, i) => (
-            <button key={m.id} type="button" aria-pressed={motion === i} onClick={() => pick('m', i)}>
-              {m.name}
-            </button>
-          ))}
-        </div>
         <span className="intro-mono">
-          {palette.name} · {MOTIONS[motion].name}
+          {palette.name}
         </span>
       </div>
       <Loader onDone={onLoaded} />

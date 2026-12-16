@@ -322,6 +322,7 @@ function Rig({
       const tB = (i + 1 - GLIDE * (1 - f)) / LAST;
       split.progress = s;
       split.side = i % 2 === 0 ? 1 : -1;
+      split.velocity = speed;
       const showB = s > 0.0005;
       fx.camT = showB ? tB : tA;
       frameAt(tA, view);
@@ -329,8 +330,7 @@ function Rig({
         aim(split.camA, view, camZAt(tA) - dive * 4.5, fov);
         frameAt(tB, view);
       }
-      // the next scene settles in from a little wider as it is uncovered
-      aim(cam, view, camZAt(fx.camT) - dive * 4.5, fov + (showB ? (1 - s) * 7 : 0));
+      aim(cam, view, camZAt(fx.camT) - dive * 4.5, fov);
     } else {
       fx.camT = t;
       frameAt(t, want);

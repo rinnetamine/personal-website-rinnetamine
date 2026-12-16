@@ -68,6 +68,7 @@ const fieldVertex = /* glsl */ `
   uniform vec2 uPointer;
   uniform float uAspect;
   uniform vec3 uTrail[24]; // where the pointer has been: ndc x, ndc y, seconds ago
+  uniform vec2 uTrailV[24]; // and how fast it was going there (ndc per second)
   uniform vec4 uDrift; // sprung drift of the whole field (xy) and its speed (zw)
   varying float vLevel;
   varying float vMix;
@@ -98,20 +99,18 @@ const fieldVertex = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(q, 1.0);
     vec4 clip = projectionMatrix * mv;
     vec2 ndc = clip.xy / clip.w;
-    // the pointer leaves ripples: every point of its trail sends a ring outwards that fades
-    // away, and the glyphs ahead of it are shoved aside and spring back
+    // water: the pointer drags the glyphs around it along with it, a wide soft wake that keeps
+    // carrying them a little further and then lets go, so they speed up and slow down with momentum
     vec2 push = vec2(0.0);
     float lit = 0.0;
     for (int i = 0; i < 24; i++) {
       vec3 tp = uTrail[i];
       vec2 d = (ndc - tp.xy) * vec2(uAspect, 1.0);
-      float dl = length(d) + 1e-4;
       float age = tp.z;
-      float life = exp(-age * 1.6) * step(age, 3.5);
-      float ring = sin(dl * 22.0 - age * 9.0) * exp(-dl * 2.4) * life;
-      float shove = exp(-dl * dl * 26.0) * life;
-      push += d / dl * (ring * 0.05 + shove * 0.16);
-      lit += abs(ring) * 0.6 + shove;
+      float life = exp(-age * 1.1) * smoothstep(4.0, 2.5, age) * smoothstep(0.0, 0.25, age + 0.1);
+      float wake = exp(-dot(d, d) * 5.5) * life;
+      push += uTrailV[i] * wake * 0.07;
+      lit += wake * min(length(uTrailV[i]), 2.0) * 0.18;
     }
     clip.xy += push * vec2(1.0 / uAspect, 1.0) * clip.w * (1.0 - br);
     gl_Position = clip;
@@ -156,6 +155,7 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
         uPointer: { value: new THREE.Vector2(9, 9) },
         uDrift: { value: new THREE.Vector4() },
         uTrail: { value: Array.from({ length: 24 }, () => new THREE.Vector3(9, 9, 99)) },
+        uTrailV: { value: Array.from({ length: 24 }, () => new THREE.Vector2()) },
         uA: { value: new THREE.Color() },
         uB: { value: new THREE.Color() },
       },
@@ -165,7 +165,7 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
     return { geometry: g, material: m };
   }, [n]);
 
-  const trail = useMemo(() => ({ last: new THREE.Vector2(9, 9), head: 0, pos: new THREE.Vector2(), vel: new THREE.Vector2() }), []);
+  const trail = useMemo(() => ({ last: new THREE.Vector2(9, 9), lastT: 0, head: 0, pos: new THREE.Vector2(), vel: new THREE.Vector2() }), []);
   useFrame((state, dt) => {
     const t = scroll.offset;
     const u = material.uniforms;
@@ -181,10 +181,14 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
     trail.pos.addScaledVector(trail.vel, step);
     u.uDrift.value.set(trail.pos.x, trail.pos.y, trail.vel.x, trail.vel.y);
     const moved = trail.last.distanceTo(state.pointer);
-    if (moved > 0.035 && state.pointer.x < 5) {
+    if (moved > 0.02 && state.pointer.x < 5) {
+      const secs = Math.max(0.016, state.clock.elapsedTime - trail.lastT);
+      const v = u.uTrailV.value as THREE.Vector2[];
       trail.head = (trail.head + 1) % 24;
       pts[trail.head].set(state.pointer.x, state.pointer.y, 0);
+      v[trail.head].set((state.pointer.x - trail.last.x) / secs, (state.pointer.y - trail.last.y) / secs).clampLength(0, 3);
       trail.last.copy(state.pointer);
+      trail.lastT = state.clock.elapsedTime;
     }
     u.uTime.value = state.clock.elapsedTime;
     u.uCity.value = smooth(T_CITY[0], T_CITY[1], t);

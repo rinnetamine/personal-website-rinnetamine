@@ -326,7 +326,7 @@ export function AsciiWorld({
       const r = g.scale.x / (dist * 2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2)); // screen heights
       world.project(camera);
       const d = heroUV.set((world.x + 1) / 2, (world.y + 1) / 2);
-      const onScreen = world.z < 1 && Math.abs(world.x) < 1.3 && Math.abs(world.y) < 1.3;
+      const onScreen = g.children.length > 0 && world.z < 1 && Math.abs(world.x) < 1.3 && Math.abs(world.y) < 1.3;
 
       // A beat at every new section: ink bursts out of the hero, and the hero gets a kick.
       const section = Math.round(scroll.offset * LAST);

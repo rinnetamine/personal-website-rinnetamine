@@ -21,6 +21,7 @@ import { Hero } from './hero';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
 import { Scramble } from './Scramble';
+import { Split } from './Split';
 import { MOTIONS, PALETTES, type Motion, type Palette, paletteVars, readColor, readMotion } from './variants';
 import './intro.css';
 
@@ -238,6 +239,7 @@ function Rig({
   reduced,
   fx,
   palette,
+  split,
 }: {
   leaving: { to: Destination; at: number } | null;
   onLeft: (to: Destination) => void;
@@ -245,6 +247,7 @@ function Rig({
   reduced: boolean;
   fx: Fx;
   palette: Palette;
+  split?: Split;
 }) {
   const scroll = useScroll();
   const { camera } = useThree();
@@ -252,6 +255,7 @@ function Rig({
   const veil = useRef<THREE.Mesh>(null!);
   const parallax = useMemo(() => new THREE.Vector2(), []);
   const view = useMemo(() => new THREE.Vector3(), []);
+  const want = useMemo(() => new THREE.Vector3(), []);
   const done = useRef(false);
   const material = useMemo(
     () =>
@@ -286,26 +290,55 @@ function Rig({
     const age = state.clock.elapsedTime - fx.at;
     const shake = reduced ? 0 : Math.exp(-age * 8) * 0.05 * fx.strength;
     // Every stop has its own framing: the camera drifts to a side, up or down, and tilts a little.
-    const x = t * LAST;
-    const i = Math.min(Math.floor(x), LAST - 1);
-    const f = THREE.MathUtils.smootherstep(x - i, 0, 1);
-    const [ax, ay, ar] = VIEWS[i % VIEWS.length];
-    const [bx, by, br] = VIEWS[(i + 1) % VIEWS.length];
-    const wantX = reduced ? 0 : ax + (bx - ax) * f;
-    const wantY = reduced ? 0 : ay + (by - ay) * f;
-    const wantR = reduced ? 0 : ar + (br - ar) * f;
-    view.x = THREE.MathUtils.damp(view.x, wantX, 2.2, dt);
-    view.y = THREE.MathUtils.damp(view.y, wantY, 2.2, dt);
-    view.z = THREE.MathUtils.damp(view.z, wantR, 2.2, dt);
-    cam.position.set(view.x + parallax.x * 0.28 + Math.sin(age * 70) * shake, view.y + parallax.y * 0.16 + Math.cos(age * 63) * shake, z);
-    cam.lookAt(view.x * 0.4 + parallax.x * 0.08, view.y * 0.4 + parallax.y * 0.05, z - 10);
-    cam.rotateZ(THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05) + view.z);
+    const frameAt = (tc: number, out: THREE.Vector3) => {
+      const x = tc * LAST;
+      const i = Math.min(Math.floor(x), LAST - 1);
+      const f = THREE.MathUtils.smootherstep(x - i, 0, 1);
+      const [ax, ay, ar] = VIEWS[i % VIEWS.length];
+      const [bx, by, br] = VIEWS[(i + 1) % VIEWS.length];
+      return reduced ? out.set(0, 0, 0) : out.set(ax + (bx - ax) * f, ay + (by - ay) * f, ar + (br - ar) * f);
+    };
+    const aim = (c: THREE.PerspectiveCamera, v: THREE.Vector3, camZ: number, fov: number) => {
+      c.position.set(v.x + parallax.x * 0.28 + Math.sin(age * 70) * shake, v.y + parallax.y * 0.16 + Math.cos(age * 63) * shake, camZ);
+      c.lookAt(v.x * 0.4 + parallax.x * 0.08, v.y * 0.4 + parallax.y * 0.05, camZ - 10);
+      c.rotateZ(THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05) + v.z);
+      if (Math.abs(c.fov - fov) > 0.01 || c.aspect !== cam.aspect) {
+        c.fov = fov;
+        c.aspect = cam.aspect;
+        c.updateProjectionMatrix();
+      }
+    };
     const fov = 34 + dive * 36 + speed * 7;
-    if (Math.abs(cam.fov - fov) > 0.01) {
-      cam.fov = fov;
-      cam.updateProjectionMatrix();
-    }
 
+    if (split && !reduced) {
+      // Two cameras between two stops: one glides out of the stop being left, the other glides
+      // into the next, and the screen is divided between them (see Split).
+      const x = t * LAST;
+      const i = Math.min(Math.floor(x), LAST - 1);
+      const f = x - i;
+      const s = THREE.MathUtils.smoothstep(f, 0.08, 0.92);
+      const GLIDE = 0.3;
+      const tA = (i + GLIDE * f) / LAST;
+      const tB = (i + 1 - GLIDE * (1 - f)) / LAST;
+      split.progress = s;
+      split.side = i % 2 === 0 ? 1 : -1;
+      const showB = s > 0.0005;
+      fx.camT = showB ? tB : tA;
+      frameAt(tA, view);
+      if (showB) {
+        aim(split.camA, view, camZAt(tA) - dive * 4.5, fov);
+        frameAt(tB, view);
+      }
+      // the next scene settles in from a little wider as it is uncovered
+      aim(cam, view, camZAt(fx.camT) - dive * 4.5, fov + (showB ? (1 - s) * 7 : 0));
+    } else {
+      fx.camT = t;
+      frameAt(t, want);
+      view.x = THREE.MathUtils.damp(view.x, want.x, 2.2, dt);
+      view.y = THREE.MathUtils.damp(view.y, want.y, 2.2, dt);
+      view.z = THREE.MathUtils.damp(view.z, want.z, 2.2, dt);
+      aim(cam, view, z, fov);
+    }
     veil.current.visible = p > 0;
     const u = material.uniforms;
     u.uP.value = p;
@@ -417,6 +450,9 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
     history.replaceState(null, '', url);
   };
   const fx = useMemo(newFx, []);
+  // Studio changes scenes by dividing the screen between two cameras.
+  const split = useMemo(() => (motionId === 'studio' && !reduced ? new Split() : undefined), [motionId, reduced]);
+  useEffect(() => () => split?.dispose(), [split]);
   const onLoaded = useCallback(() => setReady(true), []);
 
   const go = (to: Destination) => {
@@ -444,8 +480,8 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <Lightformer form="rect" intensity={3} color={palette.env[0]} position={[0, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} motion={motionId} quality={quality} onOpen={() => go('projects')} />
-            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} />
+            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} motion={motionId} quality={quality} split={split} onOpen={() => go('projects')} />
+            <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} split={split} />
             <Scroll html style={{ width: '100%' }}>
               <Sections onGo={go} ready={ready} studio={motionId === 'studio'} />
             </Scroll>
@@ -492,6 +528,7 @@ function World({
   palette,
   motion,
   quality,
+  split,
   onOpen,
 }: {
   narrow: boolean;
@@ -500,12 +537,13 @@ function World({
   palette: Palette;
   motion: Motion;
   quality: number;
+  split?: Split;
   onOpen: () => void;
 }) {
   const hero = useRef<THREE.Group>(null!);
   return (
     <>
-      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid={motion === 'studio'} />
+      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid={motion === 'studio'} split={split} />
       {motion !== 'studio' && <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />}
       <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
@@ -547,7 +585,7 @@ function useActiveSection() {
 
 // Fixed to the page, outside the scrolling layer: a bracketed counter, ticks, and a line that
 // sweeps across the screen each time the scroll crosses into a new section.
-function Rail({ active }: { active: number }) {
+function Rail({ active, tear }: { active: number; tear: boolean }) {
   const first = useRef(active);
   const root = document.querySelector('.intro');
   if (!root) return null;
@@ -563,7 +601,7 @@ function Rail({ active }: { active: number }) {
         </span>
         <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
       </div>
-      {active !== first.current && <div key={active} className="intro-tear" aria-hidden="true" />}
+      {tear && active !== first.current && <div key={active} className="intro-tear" aria-hidden="true" />}
     </>,
     root,
   );
@@ -578,7 +616,7 @@ function Sections({ onGo, ready, studio }: { onGo: (to: Destination) => void; re
     // No project text at all: the scenes speak, and the name arrives with the big mark.
     return (
       <main className="intro-sections">
-        <Rail active={active} />
+        <Rail active={active} tear={false} />
         {Array.from({ length: SECTION_COUNT }, (_, k) => (
           <section key={k} className={cls(k, k === 3 ? 'intro-section--name' : k === end ? 'intro-section--end' : 'intro-section--blank')}>
             {k === 0 && (
@@ -611,7 +649,7 @@ function Sections({ onGo, ready, studio }: { onGo: (to: Destination) => void; re
   }
   return (
     <main className="intro-sections">
-      <Rail active={active} />
+      <Rail active={active} tear />
       <section className={cls(0, 'intro-section--hero')}>
         <Scramble as="p" className="intro-mono intro-eyebrow" text={career.location} on={on(0)} />
         <h1 className="intro-title">

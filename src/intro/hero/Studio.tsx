@@ -305,7 +305,7 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
     place(group.current, state.clock, scroll.offset, fx, narrow, 1);
     if (!reduced) idle.current += dt;
     const t = scroll.offset;
-    const camZ = zAt(t);
+    const camZ = zAt(fx.camT); // where the main camera is, which can run ahead of the scroll
     // the mark: swells in as the glyphs break up, goes once the camera has passed
     const aheadLogo = camZ - zLogo;
     logo.current.visible = aheadLogo < 11 && aheadLogo > -2;

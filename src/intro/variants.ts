@@ -100,12 +100,12 @@ export const MOTIONS: { id: Motion; name: string }[] = [
   { id: 'wire', name: 'Wire die' },
 ];
 
-const pick = (key: string, count: number) => {
+const pick = (key: string, count: number, fallback = 0) => {
   const n = Number(new URLSearchParams(window.location.search).get(key));
-  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : 0;
+  return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : fallback;
 };
 export const readColor = () => pick('c', PALETTES.length);
-export const readMotion = () => pick('m', MOTIONS.length);
+export const readMotion = () => pick('m', MOTIONS.length, MOTIONS.findIndex((m) => m.id === 'wire'));
 
 export const paletteVars = (p: Palette) =>
   ({

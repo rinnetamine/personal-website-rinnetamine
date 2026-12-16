@@ -462,15 +462,17 @@ export function AsciiWorld({
       gl.render(state.scene, cam);
       gl.autoClear = true;
     };
-    // Between two stops: the outgoing one is drawn first and kept for the slab, then the next one,
-    // then the slab on top of it.
+    // Between two stops both are drawn and kept, then put together along the glass cut.
     const between = !!split && split.active;
     if (between) {
       frame(split.camA);
-      split.capture(gl);
+      split.captureA(gl);
     }
     frame(camera);
-    if (between) split.draw(gl, aspect, palette.bg, palette.a);
+    if (between) {
+      split.captureB(gl);
+      split.draw(gl, aspect, palette.bg, st.time);
+    }
   }, 1);
 
   return null;

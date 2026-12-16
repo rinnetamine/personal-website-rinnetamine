@@ -330,6 +330,64 @@ function Sakura({ narrow, light, form }: { narrow: boolean; light: boolean; form
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;
 }
 
+/* ------------------------------------------------------------------- glass slabs */
+
+// Scenes are told apart by big tilted slabs of glass standing across the road: the camera
+// flies through each one on the way from one scene to the next.
+const SLABS: { t: number; rot: [number, number, number]; x: number; y: number; s: number }[] = [
+  { t: 0.355, rot: [0.1, 0.5, -0.12], x: 0.4, y: 0.1, s: 1 },
+  { t: 0.355, rot: [-0.12, -0.55, 0.1], x: -0.6, y: -0.2, s: 0.7 },
+  { t: 0.545, rot: [0.15, -0.45, 0.14], x: -0.3, y: 0.1, s: 1 },
+  { t: 0.545, rot: [-0.1, 0.5, -0.08], x: 0.8, y: -0.1, s: 0.65 },
+  { t: 0.73, rot: [0.08, 0.55, 0.1], x: 0.2, y: 0.0, s: 1 },
+  { t: 0.73, rot: [-0.14, -0.5, -0.12], x: -0.7, y: 0.2, s: 0.7 },
+];
+
+function Slabs({ palette, narrow }: { palette: HeroProps['palette']; narrow: boolean }) {
+  const refs = useRef<(THREE.Group | null)[]>([]);
+  const { fill, rim, edge } = useMemo(() => {
+    const w = 3.6, h = 2.1, r = 0.34;
+    const sh = new THREE.Shape();
+    sh.moveTo(-w + r, -h);
+    sh.lineTo(w - r, -h); sh.quadraticCurveTo(w, -h, w, -h + r);
+    sh.lineTo(w, h - r); sh.quadraticCurveTo(w, h, w - r, h);
+    sh.lineTo(-w + r, h); sh.quadraticCurveTo(-w, h, -w, h - r);
+    sh.lineTo(-w, -h + r); sh.quadraticCurveTo(-w, -h, -w + r, -h);
+    const fill = new THREE.ShapeGeometry(sh, 8);
+    const pts = sh.getPoints(12).map((v) => new THREE.Vector3(v.x, v.y, 0));
+    const rim = new THREE.BufferGeometry().setFromPoints(pts);
+    return { fill, rim, edge: 1 };
+  }, []);
+  void edge;
+  const fillMat = useMemo(() => new THREE.MeshBasicMaterial({ color: palette.b, transparent: true, opacity: 0.035, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), [palette.b]);
+  const rimMat = useMemo(() => new THREE.LineBasicMaterial({ color: palette.a, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }), [palette.a]);
+  useFrame((state) => {
+    const camZ = state.camera.position.z;
+    SLABS.forEach((sl, i) => {
+      const g = refs.current[i];
+      if (!g) return;
+      const ahead = camZ - zAt(sl.t) + i * 0.0;
+      const k = smooth(26, 10, ahead) * smooth(-2, 1, ahead);
+      g.visible = k > 0.01;
+      g.scale.setScalar(sl.s * (narrow ? 0.55 : 1) * (0.85 + 0.15 * k));
+      g.position.set(sl.x * (narrow ? 0.3 : 1), sl.y, zAt(sl.t) - (i % 2) * 1.2);
+      g.rotation.set(sl.rot[0], sl.rot[1] + (1 - k) * 0.5 * Math.sign(sl.rot[1]), sl.rot[2]);
+    });
+    fillMat.opacity = 0.035;
+    rimMat.opacity = 0.55;
+  });
+  return (
+    <>
+      {SLABS.map((_, i) => (
+        <group key={i} ref={(el) => (refs.current[i] = el)} visible={false}>
+          <mesh geometry={fill} material={fillMat} />
+          <lineLoop geometry={rim} material={rimMat} />
+        </group>
+      ))}
+    </>
+  );
+}
+
 /* ----------------------------------------------------------------------- scene */
 
 export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
@@ -373,6 +431,7 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
     <>
       <group ref={group} />
       <GlyphField narrow={narrow} palette={palette} scroll={scroll} />
+      <Slabs palette={palette} narrow={narrow} />
       <group ref={logo} position={[0, 0, zLogo]} visible={false}>
         <LogoParticles palette={palette} narrow={narrow} scale={1} />
       </group>

@@ -562,13 +562,6 @@ function Rail({ active }: { active: number }) {
         </span>
         <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
       </div>
-      {active > 0 && (
-        <div key={active} aria-hidden="true">
-          <div className="intro-sweep" />
-          <b className="intro-wipe" />
-          <span className="intro-wipe__n">{num(active)}</span>
-        </div>
-      )}
     </>,
     root,
   );

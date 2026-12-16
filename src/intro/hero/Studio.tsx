@@ -237,6 +237,7 @@ const petalVertex = /* glsl */ `
   attribute vec4 aSeed;
   uniform float uTime;
   uniform vec3 uVolume;
+  uniform float uForm;
   varying vec2 vUv;
   varying float vShade;
   mat3 rot(vec3 a) {
@@ -254,9 +255,13 @@ const petalVertex = /* glsl */ `
     c.x = mod(aBase.x + uTime * 0.25 + sin(uTime * 0.5 + aSeed.y * 6.28) * 0.7 + v.x, 2.0 * v.x) - v.x;
     c.z += sin(uTime * 0.4 + aSeed.z * 6.28) * 0.6;
     vec3 ang = vec3(uTime * (0.6 + aSeed.x) + aSeed.w * 6.28, uTime * (0.9 + aSeed.y) + aSeed.z * 6.28, aSeed.w * 6.28);
+    // petals gather out of fine dust: tiny and scattered first, then they open and settle
+    float f = smoothstep(0.0, 1.0, clamp(uForm * 1.7 - aSeed.w * 0.7, 0.0, 1.0));
+    vec3 sc = normalize(vec3(aSeed.y - 0.5, aSeed.z - 0.5, aSeed.x - 0.5) + 1e-3);
+    c += sc * (1.0 - f) * 5.0;
     vec3 p = position;
     p.z += pow(abs(p.x), 2.0) * 3.0 * 0.4; // a little cup, so the petal is not flat
-    p = rot(ang) * (p * (0.55 + aSeed.z * 0.45));
+    p = rot(ang) * (p * (0.55 + aSeed.z * 0.45) * (0.1 + 0.9 * f));
     vec4 mv = modelViewMatrix * vec4(c + p, 1.0);
     gl_Position = projectionMatrix * mv;
     vUv = uv;
@@ -273,8 +278,8 @@ const petalFragment = /* glsl */ `
     gl_FragColor = vec4(col * vShade, 0.92);
   }`;
 
-function Sakura({ narrow, light, group }: { narrow: boolean; light: boolean; group: React.RefObject<THREE.Group> }) {
-  const n = narrow ? 120 : 280;
+function Sakura({ narrow, light, form }: { narrow: boolean; light: boolean; form: React.MutableRefObject<number> }) {
+  const n = narrow ? 160 : 380;
   const { geo, mat } = useMemo(() => {
     // a petal: a rounded leaf with a small notch at the tip
     const s = new THREE.Shape();
@@ -303,6 +308,7 @@ function Sakura({ narrow, light, group }: { narrow: boolean; light: boolean; gro
       fragmentShader: petalFragment,
       uniforms: {
         uTime: { value: 0 },
+        uForm: { value: 0 },
         uVolume: { value: new THREE.Vector3(9, 6, 4) },
         uPink: { value: new THREE.Color(light ? '#e0708f' : '#ffb7cd') },
         uWhite: { value: new THREE.Color(light ? '#ffd9e4' : '#fff1f5') },
@@ -315,7 +321,7 @@ function Sakura({ narrow, light, group }: { narrow: boolean; light: boolean; gro
   }, [n, light]);
   useFrame((state) => {
     mat.uniforms.uTime.value = state.clock.elapsedTime;
-    void group;
+    mat.uniforms.uForm.value = form.current;
   });
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;
 }
@@ -328,6 +334,7 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
   const sword = useRef<THREE.Group>(null!);
   const petals = useRef<THREE.Group>(null!);
   const idle = useRef(0);
+  const form = useRef(0);
   const zLogo = zAt(0.6) - 7;
   const zSword = -37;
 
@@ -345,9 +352,15 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
     const aheadSword = camZ - zSword;
     const grow = smooth(22, 14, aheadSword) * smooth(0.5, 2.5, aheadSword);
     sword.current.visible = grow > 0.01;
-    sword.current.scale.setScalar(narrow ? 1.0 * grow : 1.6 * grow);
-    sword.current.position.set(narrow ? 0 : 1.9, 0.2 + Math.sin(idle.current * 0.6) * 0.06 - (1 - grow) * 1.2, zSword);
-    sword.current.rotation.set(0.0, idle.current * 0.35 + 0.6, 0.12 - state.pointer.x * 0.05);
+    // the camera goes down the blade: the sword is long, stands on end and slides up as the scroll
+    // ends, so the view runs from the tip to the hilt while the blade turns; petals gather around it
+    const k = narrow ? 2.0 : 3.1;
+    const half = 1.45 * k;
+    const d = smooth(0.8, 1.0, t);
+    sword.current.scale.setScalar(k * grow);
+    sword.current.position.set(narrow ? 0 : 1.3, 1.5 - half + (2 * half - 3.0) * d - (1 - grow) * 1.5, zSword);
+    sword.current.rotation.set(0.0, idle.current * 0.3 + 0.6 + d * Math.PI * 3, 0.1 - state.pointer.x * 0.05);
+    form.current = smooth(21, 12, aheadSword);
     petals.current.visible = aheadSword < 24;
     petals.current.position.set(0, 0, zSword);
   });
@@ -363,7 +376,7 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
         <SwordModel />
       </group>
       <group ref={petals} visible={false}>
-        <Sakura narrow={narrow} light={!!palette.light} group={petals} />
+        <Sakura narrow={narrow} light={!!palette.light} form={form} />
       </group>
     </>
   );

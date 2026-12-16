@@ -335,32 +335,60 @@ function usePrefersReducedMotion() {
   return useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 }
 
+const LOAD_NAME = 'ARTJOMS DVILS';
+const LOAD_GLYPHS = '.:-=+*#%@';
+
 function Loader({ onDone }: { onDone: () => void }) {
   const { active, progress } = useProgress();
-  const [roll, setRoll] = useState(1);
+  const [shown, setShown] = useState(0);
+  const [tick, setTick] = useState(0);
   const [gone, setGone] = useState(false);
   const ready = !active && progress === 100;
+  const target = useRef(0);
+  target.current = ready ? 100 : Math.min(progress, 92);
   useEffect(() => {
-    if (ready) {
-      setRoll(20);
-      const id = window.setTimeout(() => setGone(true), 700);
-      return () => window.clearTimeout(id);
-    }
-    const id = window.setInterval(() => setRoll(1 + Math.floor(Math.random() * 19)), 80);
+    const id = window.setInterval(() => {
+      setTick((t) => t + 1);
+      setShown((v) => v + Math.max(0.6, (target.current - v) * 0.12) * (v < target.current ? 1 : 0));
+    }, 60);
     return () => window.clearInterval(id);
-  }, [ready]);
+  }, []);
+  const full = shown >= 99.5;
   useEffect(() => {
-    const id = window.setTimeout(() => setGone(true), 5000);
+    if (!full) return;
+    const id = window.setTimeout(() => setGone(true), 900);
+    return () => window.clearTimeout(id);
+  }, [full]);
+  useEffect(() => {
+    const id = window.setTimeout(() => setGone(true), 6000);
     return () => window.clearTimeout(id);
   }, []);
   useEffect(() => {
     if (gone) onDone();
   }, [gone, onDone]);
   if (gone) return null;
+  const pct = Math.min(100, Math.floor(shown));
+  const solved = Math.floor((pct / 100) * LOAD_NAME.length * 1.15);
+  const name = [...LOAD_NAME]
+    .map((c, i) => (c === ' ' ? ' ' : i < solved ? c : LOAD_GLYPHS[(tick * 3 + i * 7) % LOAD_GLYPHS.length]))
+    .join('');
+  const field = Array.from({ length: 7 }, (_, r) =>
+    Array.from({ length: 46 }, (_, c) => {
+      const v = Math.sin(c * 0.45 + tick * 0.18 + r * 1.3) + Math.sin(c * 0.17 - tick * 0.11 + r * 0.7);
+      const lvl = Math.max(0, Math.min(LOAD_GLYPHS.length - 1, Math.floor(((v + 2) / 4) * LOAD_GLYPHS.length * (0.35 + pct / 110))));
+      return LOAD_GLYPHS[lvl];
+    }).join(''),
+  );
   return (
-    <div className={`intro-loader${ready ? ' is-done' : ''}`} aria-hidden="true">
-      <span className="intro-mono">rolling</span>
-      <span className="intro-loader__n">{roll}</span>
+    <div className={`intro-loader${full ? ' is-done' : ''}`} aria-hidden="true">
+      <i className="intro-loader__half intro-loader__half--t" />
+      <i className="intro-loader__half intro-loader__half--b" />
+      <div className="intro-loader__body">
+        <pre className="intro-loader__field">{field.join('\n')}</pre>
+        <span className="intro-loader__name">{name}</span>
+        <span className="intro-loader__bar"><b style={{ transform: `scaleX(${pct / 100})` }} /></span>
+        <span className="intro-mono intro-loader__pct">{String(pct).padStart(3, '0')}</span>
+      </div>
     </div>
   );
 }
@@ -478,7 +506,7 @@ function World({
   return (
     <>
       <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
-      <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
+      {motion !== 'studio' && <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />}
       <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
       {motion !== 'studio' && PROJECTS.map((p, i) => <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />)}
@@ -534,7 +562,13 @@ function Rail({ active }: { active: number }) {
         </span>
         <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
       </div>
-      {active > 0 && <div key={active} className="intro-sweep" aria-hidden="true" />}
+      {active > 0 && (
+        <div key={active} aria-hidden="true">
+          <div className="intro-sweep" />
+          <b className="intro-wipe" />
+          <span className="intro-wipe__n">{num(active)}</span>
+        </div>
+      )}
     </>,
     root,
   );

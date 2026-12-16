@@ -74,17 +74,18 @@ const fieldVertex = /* glsl */ `
   varying float vA;
   void main() {
     float s = aSeed.x;
-    // drifting field: a slow liquid swirl, neighbours move together, each glyph also on its own path
+    // drifting field: one coherent stream. Every glyph rides the same slow current (a little
+    // faster or slower by its own seed), carried along a wave that travels with it, so the
+    // symbols flow instead of jiggling.
     vec3 p = position;
-    float w1 = sin(p.x * 0.45 + uTime * 0.35) + sin(p.y * 0.6 - uTime * 0.28);
-    float w2 = cos(p.y * 0.5 + uTime * 0.3) + sin(p.z * 0.4 + p.x * 0.3 - uTime * 0.22);
-    p.x += w1 * 0.55 + sin(uTime * 0.2 + s * 40.0) * 0.35;
-    p.y += w2 * 0.5 + cos(uTime * 0.17 + aSeed.y * 40.0) * 0.3;
-    p.z += sin(uTime * 0.13 + aSeed.z * 40.0) * 0.6 + w1 * 0.25;
+    float speed = 0.45 + s * 0.5;
+    p.x = mod(p.x + 9.0 + uTime * speed, 18.0) - 9.0;
+    p.y += sin(p.x * 0.35 + p.z * 0.2 + uTime * 0.25) * 0.7 + sin(p.x * 0.17 - uTime * 0.12) * 0.5;
+    p.z += cos(p.x * 0.25 + uTime * 0.2) * 0.8;
+    float edge = smoothstep(9.0, 7.0, abs(p.x));
     // settle into the towers, each glyph a little late
     float m = smoothstep(0.0, 1.0, clamp(uCity * 1.8 - s * 0.8, 0.0, 1.0));
     vec3 q = mix(p, aB, m);
-    q.y += sin(uTime * 0.6 + aSeed.z * 20.0) * 0.03 * m;
     // rough break: glyphs get thrown outwards in a jagged way
     vec3 dir = normalize(vec3(aSeed.y - 0.5, aSeed.z - 0.5, aSeed.w - 0.5) + 1e-3);
     float br = smoothstep(0.0, 1.0, clamp(uBreak * 1.6 - aSeed.w * 0.6, 0.0, 1.0));
@@ -116,9 +117,9 @@ const fieldVertex = /* glsl */ `
     gl_Position = clip;
     float near = smoothstep(0.5, 3.0, -mv.z);
     gl_PointSize = clamp((0.11 + aSeed.y * 0.08) * uScale / -mv.z, 3.0, 17.0);
-    vLevel = clamp(0.25 + lit * 0.35 + 0.75 * fract(aSeed.z * 7.0 + uTime * 0.15 * (1.0 - m) + m * (q.y + 3.0) * 0.05), 0.0, 0.999);
+    vLevel = clamp(0.25 + lit * 0.35 + 0.75 * fract(aSeed.z * 7.0 + uTime * 0.03 * (1.0 - m) + m * (q.y + 3.0) * 0.05), 0.0, 0.999);
     vMix = aSeed.y;
-    vA = near * (1.0 - br) * clamp(0.5 + 0.5 * aSeed.z + lit * 0.6, 0.0, 1.4);
+    vA = near * mix(edge, 1.0, m) * (1.0 - br) * clamp(0.5 + 0.5 * aSeed.z + lit * 0.6, 0.0, 1.4);
   }`;
 
 const fieldFragment = /* glsl */ `

@@ -486,7 +486,7 @@ export function AsciiWorld({
       }
       drawStop(split.tB, camera, split.target(gl, 'b'));
       gl.setClearColor(0x000000, 0);
-      split.draw(gl, aspect, st.time);
+      split.draw(gl, aspect, st.time, palette.accent);
     } else {
       drawStop(fx.camT, camera, null);
     }

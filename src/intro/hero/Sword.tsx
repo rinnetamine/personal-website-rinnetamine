@@ -63,6 +63,8 @@ const petalVertex = /* glsl */ `
   uniform float uScale;
   uniform float uSize;
   uniform float uLength;
+  uniform float uPull; // drawn into the portal at the tip
+  uniform vec3 uTip;
   varying float vY;
   varying float vA;
   mat3 rot(vec3 a) {
@@ -84,10 +86,16 @@ const petalVertex = /* glsl */ `
     float f = smoothstep(0.0, 1.0, clamp(uForm * 1.7 - seed * 0.7, 0.0, 1.0));
     vec3 dir = normalize(vec3(fract(seed * 13.7) - 0.5, fract(seed * 7.3) - 0.5, fract(seed * 3.1) - 0.5) + 1e-3);
     c += dir * (1.0 - f) * 3.0;
+    // as the portal opens they spiral in on the tip, tighter and smaller
+    float k = clamp(uPull * 1.5 - seed * 0.5, 0.0, 1.0);
+    k = k * k * (3.0 - 2.0 * k);
+    float sa = a * 2.0 + uTime * 3.0;
+    vec3 orbit = uTip + vec3(cos(sa), sin(sa) * 0.35, sin(sa)) * (1.0 - k) * 1.4;
+    c = mix(c, orbit, k);
     vec3 ang = vec3(uTime * (0.5 + seed) + seed * 6.28, uTime * (0.8 + fract(seed * 5.0)) + seed * 3.0, seed * 6.28);
     vec3 p = vec3(position.x, position.y - 0.5, 0.0);
     p.z += p.x * p.x * 0.9; // a little cup, so the petal is not flat
-    p = rot(ang) * (p * (0.16 + 0.1 * fract(seed * 17.0)) * (0.15 + 0.85 * f));
+    p = rot(ang) * (p * (0.16 + 0.1 * fract(seed * 17.0)) * (0.15 + 0.85 * f) * (1.0 - 0.85 * k));
     vec4 mv = modelViewMatrix * vec4(c + p, 1.0);
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(uSize * uScale / -mv.z, 1.0, 6.0);
@@ -107,7 +115,7 @@ const petalFragment = /* glsl */ `
     gl_FragColor = vec4(mix(uWhite, uPink, smoothstep(0.0, 0.85, vY)) * uGain, a * vA);
   }`;
 
-function Petals({ narrow, light, form, length }: { narrow: boolean; light: boolean; form: React.MutableRefObject<number>; length: number }) {
+function Petals({ narrow, light, form, pull, length }: { narrow: boolean; light: boolean; form: React.MutableRefObject<number>; pull: React.MutableRefObject<number>; length: number }) {
   const n = narrow ? 150 : 280;
   const m = 42;
   const { geometry, material } = useMemo(() => {
@@ -136,6 +144,8 @@ function Petals({ narrow, light, form, length }: { narrow: boolean; light: boole
         uScale: { value: 1 },
         uSize: { value: 0.04 },
         uLength: { value: length },
+        uPull: { value: 0 },
+        uTip: { value: new THREE.Vector3(0, -length / 2, 0) },
         uPink: { value: new THREE.Color() },
         uWhite: { value: new THREE.Color() },
         uGain: { value: 1 },
@@ -156,7 +166,11 @@ function Petals({ narrow, light, form, length }: { narrow: boolean; light: boole
     material.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
   });
   // how far the petals have gathered is set per stop, so it is read when they are drawn
-  return <points geometry={geometry} material={material} frustumCulled={false} onBeforeRender={() => (material.uniforms.uForm.value = form.current)} />;
+  return <points geometry={geometry} material={material} frustumCulled={false} onBeforeRender={() => {
+        material.uniforms.uForm.value = form.current;
+        material.uniforms.uPull.value = pull.current;
+      }}
+    />;
 }
 
 /* ----------------------------------------------------------------------- world */
@@ -169,6 +183,7 @@ export function Sword({ fx, narrow, reduced, palette }: { fx: Fx; narrow: boolea
   const root = useRef<THREE.Group>(null!);
   const sword = useRef<THREE.Group>(null!);
   const form = useRef(0);
+  const pull = useRef(0);
   const idle = useRef(0);
   const tipLocal = useMemo(() => new THREE.Vector3(0, -1.45, 0), []);
 
@@ -188,6 +203,7 @@ export function Sword({ fx, narrow, reduced, palette }: { fx: Fx; narrow: boolea
     sword.current.rotation.set(0, idle.current * 0.35 + d * Math.PI * 5, 0.04);
     sword.current.scale.setScalar(K);
     form.current = reduced ? 1 : smooth(SWORD_STOP - 0.3, SWORD_STOP + 0.1, x);
+    pull.current = reduced ? 0 : smooth(SWORD_STOP + 1.02, SWORD_STOP + 1.28, x);
     root.current.updateMatrixWorld(true);
     fx.tip.copy(tipLocal);
     sword.current.localToWorld(fx.tip);
@@ -198,7 +214,7 @@ export function Sword({ fx, narrow, reduced, palette }: { fx: Fx; narrow: boolea
       <group ref={sword}>
         <SwordModel />
       </group>
-      <Petals narrow={narrow} light={!!palette.light} form={form} length={LENGTH} />
+      <Petals narrow={narrow} light={!!palette.light} form={form} pull={pull} length={LENGTH} />
     </group>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { useScroll } from '@react-three/drei';
+import { useGLTF, useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, glyphAtlas } from '../ascii';
 import { camZAt, smooth } from '../journey';
@@ -202,83 +202,31 @@ function GlyphField({ narrow, palette, scroll }: { narrow: boolean; palette: Her
 
 /* ------------------------------------------------------------------------ katana */
 
-function wrapTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#12131a';
-  g.fillRect(0, 0, 64, 256);
-  g.strokeStyle = '#7d8294';
-  g.lineWidth = 3;
-  for (let y = -32; y < 288; y += 32) {
-    g.beginPath();
-    g.moveTo(0, y + 16);
-    g.lineTo(32, y);
-    g.lineTo(64, y + 16);
-    g.lineTo(32, y + 32);
-    g.closePath();
-    g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function Katana({ palette }: { palette: HeroProps['palette'] }) {
-  const { blade, bladeBack, guard, grip, steel, dark, gold } = useMemo(() => {
-    // Blade, seen from the side: a slightly curved back edge and a cutting edge that meets it at the tip.
-    const L = 3.1;
-    const shape = new THREE.Shape();
-    const curve = (y: number) => 0.09 * Math.sin((y / L) * Math.PI) * 0.6; // gentle sori
-    const steps = 28;
-    shape.moveTo(0, 0);
-    for (let i = 1; i <= steps; i++) { const y = (i / steps) * L * 0.94; shape.lineTo(-0.03 + curve(y) * -0.5, y); }
-    shape.lineTo(0.0, L); // the tip
-    for (let i = steps; i >= 0; i--) { const y = (i / steps) * L * 0.94; shape.lineTo(0.11 + curve(y) * -0.5, y); }
-    shape.lineTo(0.11, 0);
-    const blade = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
-    blade.translate(0, 0, -0.015);
-    // the guard: a rounded square plate with a ring cut in its middle
-    const g = new THREE.Shape();
-    const r = 0.26;
-    const rr = 0.08;
-    g.moveTo(-r + rr, -r);
-    g.lineTo(r - rr, -r); g.quadraticCurveTo(r, -r, r, -r + rr);
-    g.lineTo(r, r - rr); g.quadraticCurveTo(r, r, r - rr, r);
-    g.lineTo(-r + rr, r); g.quadraticCurveTo(-r, r, -r, r - rr);
-    g.lineTo(-r, -r + rr); g.quadraticCurveTo(-r, -r, -r + rr, -r);
-    const hole = new THREE.Path();
-    hole.absarc(0, 0, 0.05, 0, Math.PI * 2, true);
-    g.holes.push(hole);
-    const guard = new THREE.ExtrudeGeometry(g, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 2 });
-    guard.rotateX(Math.PI / 2);
-    guard.translate(0, 0, 0);
-    const tex = wrapTexture();
-    tex.repeat.set(1, 3.4);
-    return {
-      blade,
-      bladeBack: new THREE.EdgesGeometry(blade, 40),
-      guard,
-      grip: new THREE.CylinderGeometry(0.052, 0.046, 1.15, 20, 1),
-      steel: new THREE.MeshStandardMaterial({ color: '#dfe6ee', metalness: 1, roughness: 0.14, envMapIntensity: 2.4 }),
-      dark: new THREE.MeshStandardMaterial({ color: '#ffffff', map: tex, metalness: 0.2, roughness: 0.55 }),
-      gold: new THREE.MeshStandardMaterial({ color: palette.light ? '#8a6a2c' : '#c9a14a', metalness: 1, roughness: 0.28, envMapIntensity: 2 }),
-    };
-  }, [palette.light]);
-  void bladeBack;
-  // blade up, hilt below the guard
-  return (
-    <group>
-      <mesh geometry={blade} material={steel} position={[0, 0, 0]} />
-      <mesh geometry={guard} material={gold} position={[0.01, -0.01, 0]} />
-      <mesh geometry={grip} material={dark} position={[0, -0.6, 0]} />
-      <mesh position={[0, -1.2, 0]} material={gold} scale={[1, 0.6, 0.8]}>
-        <sphereGeometry args={[0.065, 16, 12]} />
-      </mesh>
-    </group>
-  );
+// The Senbonzakura model (blade runs along x in the file): stood upright, 2.9 units long.
+function SwordModel() {
+  const { scene } = useGLTF('/models/senbonzakura.glb');
+  const obj = useMemo(() => {
+    const o = scene.clone(true);
+    o.traverse((m) => {
+      const mesh = m as THREE.Mesh;
+      if (mesh.isMesh) {
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        mats.forEach((mt) => { (mt as THREE.MeshStandardMaterial).envMapIntensity = 1.6; });
+      }
+    });
+    const box = new THREE.Box3().setFromObject(o);
+    const c = box.getCenter(new THREE.Vector3());
+    const k = 2.9 / (box.max.x - box.min.x);
+    o.position.set(-c.x, -c.y, -c.z);
+    const g = new THREE.Group();
+    g.add(o);
+    g.scale.setScalar(k);
+    g.rotation.z = Math.PI / 2;
+    const outer = new THREE.Group();
+    outer.add(g);
+    return outer;
+  }, [scene]);
+  return <primitive object={obj} />;
 }
 
 /* ---------------------------------------------------------------------- sakura */
@@ -411,7 +359,7 @@ export function Studio({ group, fx, narrow, reduced, palette }: HeroProps) {
         <LogoParticles palette={palette} narrow={narrow} scale={1} />
       </group>
       <group ref={sword}>
-        <Katana palette={palette} />
+        <SwordModel />
       </group>
       <group ref={petals} visible={false}>
         <Sakura narrow={narrow} light={!!palette.light} group={petals} />

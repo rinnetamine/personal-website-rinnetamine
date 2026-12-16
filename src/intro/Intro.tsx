@@ -16,6 +16,7 @@ import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
 import { Atmosphere } from './Atmosphere';
+import { CardClouds } from './CardClouds';
 import { Hero } from './hero';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
 import { type Fx, LAST, SECTION_COUNT, camZAt, newFx, smooth } from './journey';
@@ -463,6 +464,7 @@ function World({
       <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
       <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />
       {PROJECTS.map((p, i) => (
         <ProjectCard key={p.id} index={i} narrow={narrow} onOpen={onOpen} />
       ))}

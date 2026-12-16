@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PROJECTS } from '../../data/projects';
 import { LAST, camZAt, smooth } from '../journey';
+import { LogoParticles } from './LogoParticles';
 import { buildMark } from './mark';
 import { type HeroProps, place } from './place';
 
@@ -47,7 +48,7 @@ function honeycombGeometry() {
 export function Worlds({ group, fx, narrow, reduced, palette }: HeroProps) {
   const scroll = useScroll();
   const piece = useRef<(THREE.Group | null)[]>([]);
-  const marks = useRef<THREE.Mesh>(null!);
+  const marks = useRef<THREE.Group>(null!);
   const idle = useRef(0);
   const { ribbon, mark, glassA, glassB, tower, knot, hexA, hexLines, core } = useMemo(() => {
     const mk = buildMark();
@@ -97,7 +98,7 @@ export function Worlds({ group, fx, narrow, reduced, palette }: HeroProps) {
       g.position.set(st.x, st.y + Math.sin(idle.current * 0.5 + i) * 0.08, st.z);
       g.scale.setScalar(st.s * grow * (1 + 0.1 * Math.min(fx.strength, 2) * Math.exp(-(state.clock.elapsedTime - fx.at) * 4)));
       // each piece turns on its own axis, faster as the camera comes in
-      const turn = idle.current * 0.18 + (1 - smooth(26, 0, ahead)) * 2.4 * (i % 2 ? 1 : -1) + fx.spin * 0.2;
+      const turn = st.kind === 'ribbon' ? Math.sin(idle.current * 0.4) * 0.3 - smooth(6.2, 0, ahead) * 2.4 + fx.spin * 0.2 : idle.current * 0.18 + (1 - smooth(26, 0, ahead)) * 2.4 * (i % 2 ? 1 : -1) + fx.spin * 0.2;
       g.rotation.set(Math.sin(i) * 0.3 - state.pointer.y * 0.15, turn + state.pointer.x * 0.25, st.kind === 'rings' ? 0.4 : 0);
     });
     marks.current.rotation.y = Math.sin(idle.current * 0.5) * 0.35;
@@ -112,8 +113,10 @@ export function Worlds({ group, fx, narrow, reduced, palette }: HeroProps) {
           {st.kind === 'ribbon' && (
             <>
               <mesh geometry={ribbon.geo} material={ribbon.material} />
-              <mesh ref={marks} geometry={mark.geo.mark} material={mark.material} scale={0.62} />
-              <mesh geometry={mark.geo.ringA} material={mark.material} scale={0.62} rotation={[0, 0.5, 0]} />
+              <group ref={marks}>
+                <LogoParticles palette={palette} narrow={narrow} scale={1.35} />
+              </group>
+              <mesh geometry={mark.geo.ringA} material={mark.material} scale={1.0} rotation={[0, 0.5, 0]} />
             </>
           )}
           {st.kind === 'tower' && <primitive object={i === 1 ? tower : towerBig} />}

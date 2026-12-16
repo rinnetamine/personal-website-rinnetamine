@@ -1,14 +1,13 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { PROJECTS } from '../../data/projects';
 import { LAST, SWORD_STOP, useStage, worldOf } from '../journey';
 import { type HeroProps, clockAt, place } from './place';
 
-// Every stop of the scroll is its own scene drawn with the same few hundred glowing lines: a
-// d20, a ring of octahedra, a knot, a fractal of tetrahedra, a tunnel, a double helix, a cube
-// lattice, a globe. Each change has its own logic too: lines leave at random, in a wave from the
-// centre, in a sweep from the top, twisting round the axis, or by collapsing into the middle.
+// The d20 drawn with a few hundred glowing lines, a smaller one turned inside it. Each stop has
+// the same die with its own animation: calm on the first screen, breathing apart like an
+// exploded view, scanned by a band that lifts the lines it passes, twisting round its axis, and
+// rolling to a stop on its 20 at the landing. Lines gather into the die as its stop comes in.
 const SEG = 280;
 const R = 1.25;
 type Edge = [THREE.Vector3, THREE.Vector3];
@@ -28,78 +27,12 @@ function polyline(pts: THREE.Vector3[], close = false): Edge[] {
   return e;
 }
 
-const scenes: (() => Edge[])[] = [
-  // 0: the d20, with a smaller one turned inside it
-  () => [...edgesOf(new THREE.IcosahedronGeometry(1, 0), R), ...edgesOf(new THREE.IcosahedronGeometry(1, 0), R * 0.45, V(0, 0, 0), new THREE.Euler(0.6, 0.4, 0))],
-  // 1: six octahedra on a tilted ring
-  () => Array.from({ length: 6 }, (_, i) => {
-    const a = (i / 6) * Math.PI * 2;
-    return edgesOf(new THREE.OctahedronGeometry(1, 0), 0.5, V(Math.cos(a) * 1.5, Math.sin(a) * 0.55, Math.sin(a) * 1.5 * 0.6), new THREE.Euler(a, a, 0));
-  }).flat(),
-  // 2: a trefoil knot drawn as a ribbon
-  () => {
-    const pts = Array.from({ length: 90 }, (_, i) => {
-      const t = (i / 90) * Math.PI * 2;
-      return V((Math.sin(t) + 2 * Math.sin(2 * t)) * 0.42, (Math.cos(t) - 2 * Math.cos(2 * t)) * 0.42, -Math.sin(3 * t) * 0.55);
-    });
-    const off = pts.map((p) => p.clone().add(V(0.12, 0.12, 0.12)));
-    return [...polyline(pts, true), ...polyline(off, true)];
-  },
-  // 3: four tetrahedra stacked like a Sierpinski pyramid
-  () => {
-    const s = 0.62;
-    const tips = [V(0, 1, 0), V(-0.9, -0.5, 0.55), V(0.9, -0.5, 0.55), V(0, -0.5, -1)];
-    return tips.flatMap((t) => edgesOf(new THREE.TetrahedronGeometry(1, 0), s, t.clone().multiplyScalar(0.85)));
-  },
-  // 4: a tunnel of squares running away from you
-  () => Array.from({ length: 9 }, (_, i) => {
-    const z = 1.6 - i * 0.5;
-    const h = 1.25 - i * 0.1;
-    return polyline([V(-h, -h, z), V(h, -h, z), V(h, h, z), V(-h, h, z)], true);
-  }).flat().concat(
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]): Edge => [V(x * 1.25, y * 1.25, 1.6), V(x * 0.45, y * 0.45, -2.4)]),
-  ),
-  // 5: a double helix with rungs
-  () => {
-    const a: THREE.Vector3[] = [];
-    const b: THREE.Vector3[] = [];
-    const rungs: Edge[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const t = (i / 40) * Math.PI * 4;
-      const y = (i / 40 - 0.5) * 3.4;
-      a.push(V(Math.cos(t) * 0.8, y, Math.sin(t) * 0.8));
-      b.push(V(-Math.cos(t) * 0.8, y, -Math.sin(t) * 0.8));
-      if (i % 2 === 0) rungs.push([a[i], b[i]]);
-    }
-    return [...polyline(a), ...polyline(b), ...rungs];
-  },
-  // 6: a lattice of eight small cubes
-  () => {
-    const o = 0.72;
-    return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].flatMap((z) => edgesOf(new THREE.BoxGeometry(1, 1, 1), 1.05, V(x * o, y * o, z * o)))));
-  },
-  // 7: a globe of latitude and longitude lines
-  () => {
-    const e: Edge[] = [];
-    for (let k = 1; k <= 4; k++) {
-      const lat = (k / 5) * Math.PI - Math.PI / 2;
-      e.push(...polyline(Array.from({ length: 24 }, (_, i) => V(Math.cos(lat) * Math.cos((i / 24) * Math.PI * 2) * 1.4, Math.sin(lat) * 1.4, Math.cos(lat) * Math.sin((i / 24) * Math.PI * 2) * 1.4)), true));
-    }
-    for (let k = 0; k < 4; k++) {
-      const lon = (k / 4) * Math.PI;
-      e.push(...polyline(Array.from({ length: 24 }, (_, i) => {
-        const t = (i / 24) * Math.PI * 2;
-        return V(Math.cos(t) * Math.cos(lon) * 1.4, Math.sin(t) * 1.4, Math.cos(t) * Math.sin(lon) * 1.4);
-      }), true));
-    }
-    return e;
-  },
+const die = () => [
+  ...edgesOf(new THREE.IcosahedronGeometry(1, 0), R),
+  ...edgesOf(new THREE.IcosahedronGeometry(1, 0), R * 0.45, V(0, 0, 0), new THREE.Euler(0.6, 0.4, 0)),
 ];
-const SCENE_ORDER = [0, 1, 2, 4, 5, 3, 6, 7];
-// scene for each scroll section; the landing is the d20 again
-const ORDER = Array.from({ length: LAST + 1 }, (_, i) => (i === LAST ? 0 : SCENE_ORDER[i % SCENE_ORDER.length]));
-const MODES = 5; // how the lines gather into the shape of stop k
-void PROJECTS;
+void polyline;
+const MODES = 5; // how the lines gather into the die at stop k
 
 // Spread exactly SEG segments over a scene's edges, cutting long edges into pieces.
 function toSegments(edges: Edge[]) {
@@ -142,8 +75,8 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
   const inner = useRef<THREE.Group>(null!);
   const sparks = useRef<THREE.Points>(null!);
   const blending = palette.light ? THREE.NormalBlending : THREE.AdditiveBlending;
-  const { shapes, geo, delay, jitter, sparkGeo } = useMemo(() => {
-    const shapes = scenes.map((f) => toSegments(f()));
+  const { shape, geo, delay, jitter, sparkGeo } = useMemo(() => {
+    const shape = toSegments(die());
     const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(SEG * 6), 3));
     const delay = Float32Array.from({ length: SEG }, () => Math.random());
     const jitter = Float32Array.from({ length: SEG * 3 }, () => (Math.random() - 0.5) * 2);
@@ -155,7 +88,7 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
       p.set([Math.cos(a) * r, (Math.random() - 0.5) * 1.6, Math.sin(a) * r], i * 3);
     }
     const sparkGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
-    return { shapes, geo, delay, jitter, sparkGeo };
+    return { shape, geo, delay, jitter, sparkGeo };
   }, []);
   const lineA = useMemo(() => new THREE.LineBasicMaterial({ color: palette.a, transparent: true, opacity: 0.9, blending, depthWrite: false }), [palette, blending]);
   const lineB = useMemo(() => new THREE.LineBasicMaterial({ color: palette.b, transparent: true, opacity: 0.85, blending, depthWrite: false }), [palette, blending]);
@@ -183,7 +116,12 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
     // the sword takes the die's place at its stop
     group.current.visible = worldOf(k) !== SWORD_STOP;
     const scatter = reduced ? 0 : THREE.MathUtils.smoothstep(Math.abs(x - k), 0.02, 0.32);
-    const S = shapes[ORDER[k]];
+    const S = shape;
+    const style = k === 0 || k === LAST ? 0 : ((k - 1) % 3) + 1;
+    const time = reduced ? 0 : live.time;
+    const band = Math.sin(time * 0.9) * 1.5; // the scan band's height
+    const pulse = 0.5 + 0.5 * Math.sin(time * 1.3);
+    const twist = Math.sin(time * 0.8) * 0.9;
     const mode = k % MODES;
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const arr = pos.array as Float32Array;
@@ -200,6 +138,22 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
         let px = S[q];
         let py = S[q + 1];
         let pz = S[q + 2];
+        // this stop's own animation of the die
+        if (style === 1) {
+          // breathing apart along each line's direction from the centre
+          const e = pulse * 0.45;
+          px += (bx / l) * e; py += (by / l) * e; pz += (bz / l) * e;
+        } else if (style === 2) {
+          // a band runs up and down and lifts the lines it passes
+          const w = Math.exp(-((by - band) ** 2) * 6) * 0.4;
+          px += (bx / l) * w; py += (by / l) * w; pz += (bz / l) * w;
+        } else if (style === 3) {
+          // the top and bottom turn against each other
+          const a = twist * (py / R);
+          const c = Math.cos(a);
+          const sn = Math.sin(a);
+          [px, pz] = [px * c - pz * sn, px * sn + pz * c];
+        }
         if (mode === 0) { px += jitter[s * 3] * bell * 1.4; py += jitter[s * 3 + 1] * bell * 1.4; pz += jitter[s * 3 + 2] * bell * 1.4; }
         else if (mode === 1) { px += (bx / l) * bell * 2.2; py += (by / l) * bell * 2.2; pz += (bz / l) * bell * 2.2; }
         else if (mode === 2) { py += bell * 2.4; px += jitter[s * 3] * bell * 0.4; }

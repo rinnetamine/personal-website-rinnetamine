@@ -9,18 +9,16 @@ import {
   ScrollControls,
   useProgress,
   useScroll,
-  useTexture,
 } from '@react-three/drei';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 import { career } from '../data/characterSheet';
 import { AsciiWorld } from './AsciiWorld';
 import { Atmosphere } from './Atmosphere';
-import { CardClouds } from './CardClouds';
 import { Sword } from './hero/Sword';
 import { Wire } from './hero/Wire';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
-import { type Fx, LAST, PROJECT_STOP, SECTION_COUNT, SWORD_STOP, camZAt, newFx, smooth, useStage, worldOf } from './journey';
+import { type Fx, LAST, PROJECT_STOP, SECTION_COUNT, SWORD_STOP, camZAt, newFx, worldOf } from './journey';
 import { Scramble } from './Scramble';
 import { Split } from './Split';
 import { PALETTES, type Palette, paletteVars, readColor } from './variants';
@@ -29,157 +27,6 @@ import './intro.css';
 export type Destination = 'about' | 'projects';
 
 const LEAVE_MS = 1100;
-
-/* -------------------------------------------------------- project cards */
-
-const cardShader = {
-  vertexShader: /* glsl */ `
-    uniform float uHover;
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      vec3 p = position;
-      p.z -= p.x * p.x * 0.035 * (1.0 - uHover);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-    }`,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D uMap;
-    uniform sampler2D uAtlas;
-    uniform float uHover;
-    uniform float uFade;
-    uniform float uResolve;
-    uniform vec3 uTint;
-    uniform vec2 uSize;
-    varying vec2 vUv;
-    ${GLSL_HASH}
-    ${GLSL_GLYPH}
-    float sdRound(vec2 p, vec2 b, float r) {
-      vec2 q = abs(p) - b + r;
-      return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    }
-    void main() {
-      vec2 p = (vUv - 0.5) * uSize;
-      float d = sdRound(p, uSize * 0.5 - 0.04, 0.1);
-      float inside = smoothstep(0.006, -0.006, d);
-      float rim = smoothstep(0.04, 0.0, abs(d));
-      // Until the card arrives, the screenshot is ASCII: brighter areas get denser glyphs.
-      vec2 grid = vec2(64.0, 64.0 * uSize.y / uSize.x);
-      vec2 cell = floor(vUv * grid);
-      vec3 src = texture2D(uMap, (cell + 0.5) / grid, 2.0).rgb;
-      float lum = dot(src, vec3(0.299, 0.587, 0.114));
-      float g = glyph(floor(clamp(lum * 0.95, 0.0, 0.999) * 9.0), fract(vUv * grid));
-      vec3 ascii = mix(vec3(0.03, 0.03, 0.045), mix(uTint, src, 0.35) * 0.95, g);
-
-      float shift = 0.002 + 0.01 * uHover;
-      vec3 img = vec3(
-        texture2D(uMap, vUv + vec2(shift, 0.0)).r,
-        texture2D(uMap, vUv).g,
-        texture2D(uMap, vUv - vec2(shift, 0.0)).b
-      );
-      img *= 0.93 + 0.07 * sin(vUv.y * 1600.0);
-      img *= mix(0.72, 1.0, uHover);
-      // cells flip from ASCII to the picture in random order
-      vec3 col = mix(ascii, img, step(hash(cell), uResolve * 1.04 - 0.02));
-      col = mix(col, uTint * rim * 1.4, rim * 0.85);
-      gl_FragColor = vec4(col, max(inside, rim * 0.9) * uFade);
-    }`,
-};
-
-const CARD_W = 2.9;
-const CARD_H = CARD_W * (540 / 960);
-
-function ProjectCard({ index, narrow, fx, onOpen }: { index: number; narrow: boolean; fx: Fx; onOpen: () => void }) {
-  const project = PROJECTS[index];
-  const map = useTexture(project.shots[0].src!);
-  const ref = useRef<THREE.Mesh>(null!);
-  const [hovered, setHovered] = useState(false);
-  const scroll = useScroll();
-  const { viewport, camera } = useThree();
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        ...cardShader,
-        uniforms: {
-          uMap: { value: map },
-          uAtlas: { value: glyphAtlas() },
-          uHover: { value: 0 },
-          uFade: { value: 0 },
-          uResolve: { value: 0 },
-          uTint: { value: new THREE.Color(project.color) },
-          uSize: { value: new THREE.Vector2(CARD_W, CARD_H) },
-        },
-        transparent: true,
-        depthWrite: false,
-      }),
-    [map, project.color],
-  );
-
-  const section = PROJECT_STOP + index;
-  const z = camZAt(section / LAST) - 5.5;
-  const side = index % 2 === 0 ? 1 : -1;
-
-  useEffect(() => {
-    document.body.style.cursor = hovered ? 'pointer' : '';
-    return () => {
-      document.body.style.cursor = '';
-    };
-  }, [hovered]);
-
-  const live = useMemo(() => ({ time: 0, px: 0, py: 0 }), []);
-  useFrame((state, dt) => {
-    const u = material.uniforms;
-    u.uHover.value = THREE.MathUtils.damp(u.uHover.value, hovered ? 1 : 0, 6, dt);
-    live.time = state.clock.elapsedTime;
-    live.px = state.pointer.x;
-    live.py = state.pointer.y;
-  });
-  useStage(fx, (t) => {
-    const m = ref.current;
-    const ahead = camZAt(t) - z;
-    // each card belongs to its own stop's world
-    m.visible = Math.round(t * LAST) === section;
-    const u = material.uniforms;
-    u.uFade.value = (0.12 + 0.88 * smooth(11, 7, ahead)) * smooth(22, 14, -ahead + 22) * smooth(1.2, 3.6, ahead);
-    // Decoded into the picture once the card has arrived, or on hover.
-    u.uResolve.value = Math.max(u.uHover.value, smooth(10, 7.5, ahead) * smooth(2.5, 4, ahead));
-
-    // Fit the card to the screen width on phones.
-    const visW = viewport.getCurrentViewport(camera, [0, 0, z]).width;
-    const s = narrow ? Math.min(1, (visW * 0.88) / CARD_W) : 1;
-    m.scale.setScalar(s);
-    // The card slides in from the side (from below on phones) while it decodes, and swings flat as it settles.
-    const enter = smooth(5.5, 17, ahead);
-    m.position.set(
-      narrow ? 0 : side * (1.55 + 3.4 * enter),
-      narrow ? 0.55 - 2.6 * enter : 0.05 + Math.sin(live.time * 0.7 + index) * 0.06,
-      z,
-    );
-    const h = u.uHover.value;
-    m.rotation.set(
-      -live.py * 0.18 * h,
-      (narrow ? 0 : -side * (0.22 + 0.7 * enter)) + live.px * 0.25 * h,
-      side * enter * 0.3,
-    );
-  });
-
-  return (
-    <mesh
-      ref={ref}
-      material={material}
-      onPointerOver={(e) => {
-        e.stopPropagation();
-        setHovered(true);
-      }}
-      onPointerOut={() => setHovered(false)}
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpen();
-      }}
-    >
-      <planeGeometry args={[CARD_W, CARD_H, 32, 1]} />
-    </mesh>
-  );
-}
 
 /* ---------------------------------------------- camera + leave transition */
 
@@ -482,7 +329,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
             <Lightformer form="rect" intensity={3} color={palette.env[0]} position={[0, 3, -5]} scale={[8, 2, 1]} target={[0, 0, 0]} />
           </Environment>
           <ScrollControls pages={SECTION_COUNT} damping={reduced ? 0 : 0.18} style={{ scrollbarWidth: 'none' }}>
-            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} quality={quality} split={split} onOpen={() => go('projects')} />
+            <World narrow={narrow} reduced={reduced} fx={fx} palette={palette} quality={quality} split={split} />
             <Rig leaving={leaving} onLeft={onEnter} narrow={narrow} reduced={reduced} fx={fx} palette={palette} split={split} />
             <Scroll html style={{ width: '100%' }}>
               <Sections onGo={go} ready={ready} />
@@ -522,7 +369,7 @@ export function Intro({ onEnter }: { onEnter: (to: Destination) => void }) {
   );
 }
 
-// The ASCII ink and glowing particles, the wire die, the sword with its tree, the project cards.
+// The ASCII ink and glowing particles, the wire die, the sword.
 function World({
   narrow,
   reduced,
@@ -530,7 +377,6 @@ function World({
   palette,
   quality,
   split,
-  onOpen,
 }: {
   narrow: boolean;
   reduced: boolean;
@@ -538,7 +384,6 @@ function World({
   palette: Palette;
   quality: number;
   split: Split;
-  onOpen: () => void;
 }) {
   const hero = useRef<THREE.Group>(null!);
   return (
@@ -547,10 +392,6 @@ function World({
       <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />
       <Wire group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       <Sword fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
-      <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} fx={fx} />
-      {PROJECTS.map((p, i) => (
-        <ProjectCard key={p.id} index={i} narrow={narrow} fx={fx} onOpen={onOpen} />
-      ))}
     </>
   );
 }

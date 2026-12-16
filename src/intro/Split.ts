@@ -25,6 +25,7 @@ const fragment = /* glsl */ `
   uniform float uPortal; // 0: slanted cut, 1: portal
   uniform vec2 uCenter; // portal centre, in uv
   uniform float uRadius;
+  uniform vec3 uRim; // the portal's light
   varying vec2 vUv;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -39,17 +40,43 @@ const fragment = /* glsl */ `
   }
   // the pictures are premultiplied, see-through where the page shows
   vec4 pick(sampler2D t, vec2 uv) { return texture2D(t, clamp(uv, 0.001, 0.999)); }
+  vec2 toUv(vec2 q) { return vec2(q.x / uAspect + 0.5, q.y); }
+  mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
   void main() {
     vec2 uv = vUv;
     vec2 q = vec2((uv.x - 0.5) * uAspect, uv.y);
-    // distance to the edge, < 0 on the next stop's side; and a coordinate along the edge
+    // h: distance to the edge, < 0 on the next stop's side; g: a coordinate along the edge
     float h;
     vec2 g;
+    vec2 uvA = uv;
+    vec2 uvB = uv;
+    vec3 glow = vec3(0.0);
+    float glowA = 0.0;
     if (uPortal > 0.5) {
-      vec2 d = q - vec2((uCenter.x - 0.5) * uAspect, uCenter.y);
-      h = length(d) - uRadius;
-      float a = atan(d.y, d.x);
-      g = vec2(a * 3.0 + uTime * 0.4, h * 9.0 - uTime * 0.3); // the ring swirls slowly
+      vec2 c = vec2((uCenter.x - 0.5) * uAspect, uCenter.y);
+      vec2 d = q - c;
+      float r = length(d);
+      h = r - uRadius;
+      float ang = atan(d.y, d.x);
+      g = vec2(ang * 3.0 + uTime * 0.4, h * 9.0 - uTime * 0.3);
+      float open = smoothstep(0.0, 0.06, uS);
+      // the old world is drawn into a vortex round the opening, hardest right at the rim
+      float twist = 1.6 * exp(-max(h, 0.0) * 4.0) * (1.0 - uS * 0.6) * open;
+      vec2 dA = rot(twist) * d;
+      // one shockwave runs outwards as the portal opens
+      float rs = uRadius + 0.08 + uS * 1.4;
+      float ring = exp(-pow((r - rs) / 0.035, 2.0)) * (1.0 - smoothstep(0.3, 0.8, uS)) * open;
+      dA *= 1.0 - ring * 0.06;
+      uvA = toUv(c + dA);
+      // the next stop is seen far down a tunnel first, then rushes up to fill the screen
+      float zoom = mix(0.28, 1.0, smoothstep(0.0, 1.0, uS));
+      uvB = toUv(c + rot(-0.9 * (1.0 - uS)) * d * zoom);
+      // a rim of light that flows round the opening, in the palette's colour
+      float flow = 0.55 + 0.45 * noise(vec2(ang * 5.0 - uTime * 3.0, uTime * 0.7));
+      float line = exp(-pow(h / 0.008, 2.0)) + 0.45 * exp(-abs(h) * 22.0);
+      float life = open * (1.0 - smoothstep(0.82, 1.0, uS));
+      glowA = clamp(line * flow * life, 0.0, 1.0);
+      glow = uRim * glowA * 1.3 + uRim * ring * 0.25;
     } else {
       h = q.y + q.x * uSlope - uCut;
       g = vec2(q.x * 2.2 + h * 0.6, h * 5.0 - uS * 4.0 + uTime * 0.12);
@@ -59,15 +86,19 @@ const fragment = /* glsl */ `
     float width = uPortal > 0.5 ? 0.06 + 0.08 * uS : 0.16;
     float band = smoothstep(width, 0.0, abs(h)) * (0.7 + 0.3 * smoothstep(0.0, 0.6, uVel));
     vec2 bend = n * 0.014 * band;
+    uvA += bend;
+    uvB += bend;
 
     float side = smoothstep(-0.0025, 0.0025, h); // 1: the stop being left
     vec2 ca = bend * 0.1;
-    vec4 a = vec4(pick(tA, uv + bend + ca).r, pick(tA, uv + bend).g, pick(tA, uv + bend - ca).b, pick(tA, uv + bend).a);
-    vec4 b = vec4(pick(tB, uv + bend + ca).r, pick(tB, uv + bend).g, pick(tB, uv + bend - ca).b, pick(tB, uv + bend).a);
+    vec4 a = vec4(pick(tA, uvA + ca).r, pick(tA, uvA).g, pick(tA, uvA - ca).b, pick(tA, uvA).a);
+    vec4 b = vec4(pick(tB, uvB + ca).r, pick(tB, uvB).g, pick(tB, uvB - ca).b, pick(tB, uvB).a);
     vec4 col = mix(b, a, side);
     // light catches the ripples a little
     col.rgb *= 1.0 - 0.05 * band;
     col.rgb += (n.x + n.y) * 0.0175 * band * col.a;
+    col.rgb += glow;
+    col.a = max(col.a, glowA);
     gl_FragColor = col;
   }`;
 
@@ -119,6 +150,7 @@ export class Split {
         uPortal: { value: 0 },
         uCenter: { value: new THREE.Vector2(0.5, 0.5) },
         uRadius: { value: 0 },
+        uRim: { value: new THREE.Color() },
       },
       blending: THREE.NoBlending,
       depthTest: false,
@@ -142,7 +174,7 @@ export class Split {
   }
 
   /** Join the two pictures over the whole screen. */
-  draw(gl: THREE.WebGLRenderer, aspect: number, time: number) {
+  draw(gl: THREE.WebGLRenderer, aspect: number, time: number, rim: string) {
     const u = this.material.uniforms;
     const s = this.progress;
     u.uAspect.value = aspect;
@@ -154,6 +186,7 @@ export class Split {
       const c = this.portal;
       const far = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => Math.hypot((x - c.x) * aspect, y - c.y)));
       u.uPortal.value = 1;
+      u.uRim.value.set(rim).convertLinearToSRGB();
       u.uCenter.value.copy(c);
       u.uRadius.value = Math.pow(s, 1.6) * (far + 0.2);
     } else {

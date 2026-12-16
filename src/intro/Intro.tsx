@@ -221,6 +221,16 @@ const warpShader = {
     }`,
 };
 
+// Camera framing per stop: sideways drift, height, and roll in radians.
+const VIEWS: [number, number, number][] = [
+  [0, 0, 0],
+  [-0.25, 0.2, 0.03],
+  [0.25, -0.15, -0.035],
+  [-0.25, 0.15, 0.035],
+  [0.25, 0.25, -0.03],
+  [0, 0, 0],
+];
+
 function Rig({
   leaving,
   onLeft,
@@ -241,6 +251,7 @@ function Rig({
   const cam = camera as THREE.PerspectiveCamera;
   const veil = useRef<THREE.Mesh>(null!);
   const parallax = useMemo(() => new THREE.Vector2(), []);
+  const view = useMemo(() => new THREE.Vector3(), []);
   const done = useRef(false);
   const material = useMemo(
     () =>
@@ -274,10 +285,22 @@ function Rig({
     const speed = reduced ? 0 : Math.min(1, Math.abs(fx.vel) * 14);
     const age = state.clock.elapsedTime - fx.at;
     const shake = reduced ? 0 : Math.exp(-age * 8) * 0.05 * fx.strength;
-    cam.position.set(parallax.x * 0.28 + Math.sin(age * 70) * shake, parallax.y * 0.16 + Math.cos(age * 63) * shake, z);
-    cam.lookAt(parallax.x * 0.08, parallax.y * 0.05, z - 10);
-    cam.rotateZ(THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05));
-    const fov = 40 + dive * 30 + speed * 7;
+    // Every stop has its own framing: the camera drifts to a side, up or down, and tilts a little.
+    const x = t * LAST;
+    const i = Math.min(Math.floor(x), LAST - 1);
+    const f = THREE.MathUtils.smootherstep(x - i, 0, 1);
+    const [ax, ay, ar] = VIEWS[i % VIEWS.length];
+    const [bx, by, br] = VIEWS[(i + 1) % VIEWS.length];
+    const wantX = reduced ? 0 : ax + (bx - ax) * f;
+    const wantY = reduced ? 0 : ay + (by - ay) * f;
+    const wantR = reduced ? 0 : ar + (br - ar) * f;
+    view.x = THREE.MathUtils.damp(view.x, wantX, 2.2, dt);
+    view.y = THREE.MathUtils.damp(view.y, wantY, 2.2, dt);
+    view.z = THREE.MathUtils.damp(view.z, wantR, 2.2, dt);
+    cam.position.set(view.x + parallax.x * 0.28 + Math.sin(age * 70) * shake, view.y + parallax.y * 0.16 + Math.cos(age * 63) * shake, z);
+    cam.lookAt(view.x * 0.4 + parallax.x * 0.08, view.y * 0.4 + parallax.y * 0.05, z - 10);
+    cam.rotateZ(THREE.MathUtils.clamp(-fx.vel * 0.5, -0.05, 0.05) + view.z);
+    const fov = 34 + dive * 36 + speed * 7;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

@@ -505,7 +505,7 @@ function World({
   const hero = useRef<THREE.Group>(null!);
   return (
     <>
-      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
+      <AsciiWorld hero={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} grid={motion === 'studio'} />
       {motion !== 'studio' && <Atmosphere narrow={narrow} reduced={reduced} fx={fx} hero={hero} palette={palette} quality={quality} />}
       <Hero key={motion} motion={motion} group={hero} fx={fx} narrow={narrow} reduced={reduced} palette={palette} />
       {motion !== 'studio' && <CardClouds narrow={narrow} light={!!palette.light} tint2={palette.b} />}
@@ -548,6 +548,7 @@ function useActiveSection() {
 // Fixed to the page, outside the scrolling layer: a bracketed counter, ticks, and a line that
 // sweeps across the screen each time the scroll crosses into a new section.
 function Rail({ active }: { active: number }) {
+  const first = useRef(active);
   const root = document.querySelector('.intro');
   if (!root) return null;
   const num = (n: number) => String(n + 1).padStart(2, '0');
@@ -562,6 +563,7 @@ function Rail({ active }: { active: number }) {
         </span>
         <span className="intro-mono intro-rail__n intro-rail__n--dim">{num(LAST)}</span>
       </div>
+      {active !== first.current && <div key={active} className="intro-tear" aria-hidden="true" />}
     </>,
     root,
   );

@@ -43,6 +43,7 @@ const SPLAT = /* glsl */ `
   uniform float uInk;
   uniform vec2 uStream; // scrolling: an uneven upward push
   uniform float uTime;
+  uniform float uRelax; // home screen: how strongly the ink is pulled back to a drifting grid pattern
   varying vec2 vUv;
   void main() {
     vec4 f = texture2D(uField, vUv);
@@ -55,7 +56,12 @@ const SPLAT = /* glsl */ `
       add += (uInk > 0.5 ? uAmount[i].zw : uAmount[i].xy) * w;
     }
     if (uInk > 0.5) {
-      gl_FragColor = vec4(qi(f.xy + add), 0.0, 1.0);
+      // a mesh of symbols drifting like a net on water; the fluid shoves it, then it settles back
+      vec2 g = vUv * vec2(uAspect, 1.0);
+      float w = sin(g.x * 9.0 + uTime * 0.35 + sin(g.y * 6.0 - uTime * 0.25) * 1.8) + sin(g.y * 11.0 + g.x * 4.0 - uTime * 0.3);
+      float pattern = 0.26 + 0.09 * w;
+      vec2 base = mix(f.xy, vec2(pattern, 0.0), uRelax);
+      gl_FragColor = vec4(qi(base + add), 0.0, 1.0);
     } else {
       float lane = 0.55 + 0.45 * sin(vUv.x * 23.0 + uTime * 0.8) * sin(vUv.x * 7.0 - uTime * 0.5);
       gl_FragColor = vec4(qv(f.xy + add + uStream * lane), 0.0, 1.0);
@@ -174,7 +180,9 @@ export function AsciiWorld({
   narrow,
   reduced,
   palette,
+  grid = false,
 }: {
+  grid?: boolean;
   hero: React.RefObject<THREE.Group>;
   fx: Fx;
   narrow: boolean;
@@ -214,6 +222,7 @@ export function AsciiWorld({
         uInk: { value: 0 },
         uStream: { value: new THREE.Vector2() },
         uTime: { value: 0 },
+        uRelax: { value: 0 },
       }),
       advect: mat(ADVECT, {
         uVelocity: { value: null },
@@ -383,6 +392,8 @@ export function AsciiWorld({
     sp.uCount.value = st.count;
     sp.uAspect.value = aspect;
     sp.uTime.value = st.time;
+    // the mesh of symbols is held on the home screen only and lets go as the scroll starts
+    sp.uRelax.value = grid && !reduced ? Math.min(1, 0.02 * frames) * (1 - THREE.MathUtils.smoothstep(scroll.offset, 0.04, 0.14)) : 0;
 
     sp.uField.value = gpu.velocity.read.texture;
     sp.uInk.value = 0;
@@ -423,7 +434,8 @@ export function AsciiWorld({
 
     ad.uVelocity.value = gpu.velocity.read.texture;
     ad.uSource.value = gpu.ink.read.texture;
-    ad.uKeep.value = INK_FADE ** frames;
+    // on the home screen the ink lingers (the pull back to the mesh settles it) instead of fading fast
+    ad.uKeep.value = THREE.MathUtils.lerp(INK_FADE, 0.995, sp.uRelax.value > 0 ? 1 : 0) ** frames;
     ad.uInk.value = 1;
     run(gpu.advect, gpu.ink.write);
     gpu.ink.swap();

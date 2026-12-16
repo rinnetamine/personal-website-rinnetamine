@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
-import { type Fx, LAST, camZAt, smooth, useStage } from './journey';
+import { type Fx, LAST, PROJECT_STOP, camZAt, smooth, useStage } from './journey';
 
 // A cloud of coloured light around each project card, in that project's colour. It swells as
 // the camera approaches, drifts slowly, and thins out once the camera has gone past.
@@ -36,7 +36,7 @@ const fragmentShader = /* glsl */ `
 
 function Cloud({ index, narrow, light, tint2, fx }: { index: number; narrow: boolean; light: boolean; tint2: string; fx: Fx }) {
   const n = narrow ? 500 : 1100;
-  const z = camZAt((2 + index) / LAST) - 5.5;
+  const z = camZAt((PROJECT_STOP + index) / LAST) - 5.5;
   const side = index % 2 === 0 ? 1 : -1;
   const { geometry, material } = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -71,7 +71,7 @@ function Cloud({ index, narrow, light, tint2, fx }: { index: number; narrow: boo
 
   useStage(fx, (t) => {
     const ahead = camZAt(t) - z;
-    material.uniforms.uFade.value = Math.round(t * LAST) === 2 + index ? smooth(26, 12, ahead) * smooth(-2, 4, ahead) : 0;
+    material.uniforms.uFade.value = Math.round(t * LAST) === PROJECT_STOP + index ? smooth(26, 12, ahead) * smooth(-2, 4, ahead) : 0;
   });
   useFrame((state) => {
     const u = material.uniforms;

@@ -4,16 +4,19 @@ import { type Fx, LAST, camZAt, landAt } from '../journey';
 
 // Where the hero sits at each section: x, y, depth in front of the camera, scale.
 type Key = [x: number, y: number, z: number, s: number];
+// (the die is hidden on the sword's two stops)
 const WIDE: Key[] = [
   [1.45, 0.25, -6, 1],
-  [-1.9, 0, -6, 1],
   ...PROJECTS.map((): Key => [0, 0.2, -12, 1.05]),
+  [0, 0, -6, 1],
+  [0, 0, -6, 1],
   [0, 0.55, -6, 0.86],
 ];
 const NARROW: Key[] = [
   [0, 0.8, -7.5, 0.7],
-  [0, 1.05, -7.5, 0.64],
   ...PROJECTS.map((): Key => [0, 2.9, -12, 0.7]),
+  [0, 1, -7, 0.68],
+  [0, 1, -7, 0.68],
   [0, 0.9, -7, 0.68],
 ];
 

@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PROJECTS } from '../../data/projects';
-import { LAST, SWORD_STOP, useStage } from '../journey';
+import { LAST, SWORD_STOP, useStage, worldOf } from '../journey';
 import { type HeroProps, clockAt, place } from './place';
 
 // Every stop of the scroll is its own scene drawn with the same few hundred glowing lines: a
@@ -181,7 +181,7 @@ export function Wire({ group, fx, narrow, reduced, palette }: HeroProps) {
     const x = t * LAST;
     const k = Math.round(x);
     // the sword takes the die's place at its stop
-    group.current.visible = k !== SWORD_STOP;
+    group.current.visible = worldOf(k) !== SWORD_STOP;
     const scatter = reduced ? 0 : THREE.MathUtils.smoothstep(Math.abs(x - k), 0.02, 0.32);
     const S = shapes[ORDER[k]];
     const mode = k % MODES;

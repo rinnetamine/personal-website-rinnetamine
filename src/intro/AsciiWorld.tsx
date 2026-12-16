@@ -4,7 +4,7 @@ import { useScroll } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLSL_GLYPH, GLSL_HASH, GLYPHS, cellSize, glyphAtlas } from './ascii';
 import { PROJECTS } from '../data/projects';
-import { type Fx, LAST, SWORD_STOP, landAt, stageAt } from './journey';
+import { type Fx, LAST, SWORD_STOP, landAt, projectAt, stageAt, worldOf } from './journey';
 import { type Split } from './Split';
 import { type Palette } from './variants';
 
@@ -199,7 +199,7 @@ export function AsciiWorld({
   const tint = useMemo(() => Object.assign(new THREE.Color(), { alpha: 0 }), []);
   const tintAt = (t: number, out: THREE.Color & { alpha: number }) => {
     const k = Math.round(t * LAST);
-    const c = k === 0 ? null : k === SWORD_STOP ? '#ff9fbf' : k === LAST ? palette.a : (PROJECTS[k - 2]?.color ?? palette.b);
+    const c = k === 0 ? null : worldOf(k) === SWORD_STOP ? '#ff9fbf' : k === LAST ? palette.a : (PROJECTS[projectAt(k)]?.color ?? palette.b);
     out.set(c ?? palette.bg);
     out.alpha = c ? (palette.light ? 0.1 : 0.13) : 0;
   };

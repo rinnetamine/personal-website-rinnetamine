@@ -20,7 +20,7 @@ import { CardClouds } from './CardClouds';
 import { Sword } from './hero/Sword';
 import { Wire } from './hero/Wire';
 import { GLSL_GLYPH, GLSL_HASH, cellSize, glyphAtlas } from './ascii';
-import { type Fx, LAST, SECTION_COUNT, SWORD_STOP, camZAt, newFx, smooth, useStage } from './journey';
+import { type Fx, LAST, PROJECT_STOP, SECTION_COUNT, SWORD_STOP, camZAt, newFx, smooth, useStage, worldOf } from './journey';
 import { Scramble } from './Scramble';
 import { Split } from './Split';
 import { PALETTES, type Palette, paletteVars, readColor } from './variants';
@@ -114,7 +114,7 @@ function ProjectCard({ index, narrow, fx, onOpen }: { index: number; narrow: boo
     [map, project.color],
   );
 
-  const section = 2 + index;
+  const section = PROJECT_STOP + index;
   const z = camZAt(section / LAST) - 5.5;
   const side = index % 2 === 0 ? 1 : -1;
 
@@ -318,21 +318,27 @@ function Rig({
     };
     const fov = 34 + dive * 36 + speed * 7;
 
-    // Every stop is its own world (see Split). Between two stops there are two cameras: one
-    // glides a little out of the stop being left, the other a little into the next one.
+    // Every stop is its own world (the sword's two stops share one; see Split). Between two
+    // worlds there are two cameras: one glides a little out of the stop being left, the other a
+    // little into the next one. Inside a world the camera simply follows the scroll.
     const x = t * LAST;
     const i = Math.min(Math.floor(x), LAST - 1);
     const f = x - i;
     const GLIDE = 0.3;
-    const s = reduced ? (f < 0.5 ? 0 : 1) : THREE.MathUtils.smoothstep(f, 0.08, 0.92);
-    split.progress = s;
-    split.side = i % 2 === 0 ? 1 : -1;
     split.velocity = speed;
-    split.tA = reduced ? i / LAST : (i + GLIDE * f) / LAST;
-    split.tB = reduced ? (i + 1) / LAST : (i + 1 - GLIDE * (1 - f)) / LAST;
-    // out of the sword's world the next stop opens from the tip of the blade
-    split.portal = i === SWORD_STOP ? portalAt : null;
-    fx.camT = s < 0.5 ? split.tA : split.tB;
+    if (worldOf(i) === worldOf(i + 1)) {
+      split.progress = 0;
+      split.portal = null;
+      split.tA = split.tB = t;
+    } else {
+      split.progress = reduced ? (f < 0.5 ? 0 : 1) : THREE.MathUtils.smoothstep(f, 0.08, 0.92);
+      split.side = i % 2 === 0 ? 1 : -1;
+      split.tA = reduced ? i / LAST : (i + GLIDE * f) / LAST;
+      split.tB = reduced ? (i + 1) / LAST : (i + 1 - GLIDE * (1 - f)) / LAST;
+      // out of the sword's world the next stop opens from the tip of the blade
+      split.portal = worldOf(i) === SWORD_STOP ? portalAt : null;
+    }
+    fx.camT = split.progress < 0.5 ? split.tA : split.tB;
     frameAt(split.tA, view);
     aim(split.camA, view, camZAt(split.tA) - dive * 4.5, fov);
     frameAt(fx.camT, view);
@@ -624,33 +630,19 @@ function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boo
         </p>
       </section>
 
-      <section className={cls(1, 'intro-section--right')}>
-        <div className="intro-block">
-          <Scramble as="p" className="intro-mono intro-eyebrow" text="Lv 19 · Tinkerer" on={on(1)} />
-          <h2 className="intro-h2">
-            {career.note.map((line) => (
-              <Scramble key={line} className="intro-line" text={line} on={on(1)} />
-            ))}
-          </h2>
-          <button type="button" className="intro-link" onClick={() => onGo('about')}>
-            Read the character sheet
-          </button>
-        </div>
-      </section>
-
       {PROJECTS.map((p, i) => (
-        <section key={p.id} className={cls(2 + i, i % 2 === 0 ? 'intro-section--left' : 'intro-section--right')}>
+        <section key={p.id} className={cls(PROJECT_STOP + i, i % 2 === 0 ? 'intro-section--left' : 'intro-section--right')}>
           <div className="intro-block" style={{ '--tint': p.color } as React.CSSProperties}>
             <Scramble
               as="p"
               className="intro-mono intro-eyebrow"
               text={`Quest ${String(i + 1).padStart(2, '0')} / ${String(PROJECTS.length).padStart(2, '0')} · ${p.category}`}
-              on={on(2 + i)}
+              on={on(PROJECT_STOP + i)}
             />
-            <Scramble as="h2" className="intro-h2 intro-h2--project" text={p.title} on={on(2 + i)} />
+            <Scramble as="h2" className="intro-h2 intro-h2--project" text={p.title} on={on(PROJECT_STOP + i)} />
             <ul className="intro-mono intro-list">
               {p.highlights.map((h) => (
-                <Scramble as="li" key={h} text={h} on={on(2 + i)} duration={900} />
+                <Scramble as="li" key={h} text={h} on={on(PROJECT_STOP + i)} duration={900} />
               ))}
             </ul>
             <button type="button" className="intro-link" onClick={() => onGo('projects')}>
@@ -659,6 +651,23 @@ function Sections({ onGo, ready }: { onGo: (to: Destination) => void; ready: boo
           </div>
         </section>
       ))}
+
+      <section className={cls(SWORD_STOP, 'intro-section--right')}>
+        <div className="intro-block">
+          <Scramble as="p" className="intro-mono intro-eyebrow" text="Lv 19 · Tinkerer" on={on(SWORD_STOP)} />
+          <h2 className="intro-h2">
+            {career.note.map((line) => (
+              <Scramble key={line} className="intro-line" text={line} on={on(SWORD_STOP)} />
+            ))}
+          </h2>
+          <button type="button" className="intro-link" onClick={() => onGo('about')}>
+            Read the character sheet
+          </button>
+        </div>
+      </section>
+
+      {/* the camera travels down the blade */}
+      <section className={cls(SWORD_STOP + 1, 'intro-section--blank')} aria-hidden="true" />
 
       <section className={cls(end, 'intro-section--end')}>
         <Scramble as="p" className="intro-mono intro-eyebrow" text="Two ways in" on={on(end)} />

@@ -551,3 +551,8 @@
 @media (max-width: 760px) {
   .intro-rail { display: none; }
 }
+
+/* a stop with no text: the scene alone */
+.intro-section--blank {
+  pointer-events: none;
+}

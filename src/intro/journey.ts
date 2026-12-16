@@ -2,10 +2,15 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
 
-// Scroll sections: hero, note, one per project, the landing roll.
-export const SECTION_COUNT = 3 + PROJECTS.length;
+// Scroll stops: the first screen, one per project, two for the sword (the camera travels down
+// the blade over both), the landing with the doors.
+export const SECTION_COUNT = 4 + PROJECTS.length;
 export const LAST = SECTION_COUNT - 1;
-export const SWORD_STOP = 1; // the stop with the sword (and the character note)
+export const PROJECT_STOP = 1; // the first project's stop
+export const SWORD_STOP = PROJECT_STOP + PROJECTS.length; // the sword's first stop; it has two
+// Every stop is its own world, except the sword's two stops, which share one.
+export const worldOf = (stop: number) => (stop === SWORD_STOP + 1 ? SWORD_STOP : stop);
+export const projectAt = (stop: number) => (stop >= PROJECT_STOP && stop < SWORD_STOP ? stop - PROJECT_STOP : -1);
 const TRAVEL = 34; // how far the camera flies down -z over the whole scroll
 export const camZAt = (t: number) => 6 - t * TRAVEL;
 

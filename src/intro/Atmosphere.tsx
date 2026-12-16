@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PROJECTS } from '../data/projects';
-import { type Fx, LAST, useStage } from './journey';
+import { type Fx, LAST, projectAt, useStage } from './journey';
 import { type Palette } from './variants';
 
 // Small glowing motes the camera flies through, dimmer away from the focus plane. The pointer pushes them aside, and every beat
@@ -144,7 +144,7 @@ export function Atmosphere({
   useStage(fx, (t) => {
     const x = t * LAST;
     const i = Math.min(Math.floor(x), LAST - 1);
-    const at = (k: number) => (k >= 2 && k < LAST ? tint.copy(PROJECT_COLORS[k - 2]).lerp(base.set(palette.a), 0.55) : tint.set(palette.a));
+    const at = (k: number) => (projectAt(k) >= 0 ? tint.copy(PROJECT_COLORS[projectAt(k)]).lerp(base.set(palette.a), 0.55) : tint.set(palette.a));
     material.uniforms.uTintA.value.copy(at(i)).lerp(at2.copy(at(i + 1)), THREE.MathUtils.smootherstep(x - i, 0, 1));
   });
 

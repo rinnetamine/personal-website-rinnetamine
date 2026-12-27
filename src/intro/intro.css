@@ -1,0 +1,558 @@
+.intro {
+  /* Colours come from the palette (variants.ts), set inline on .intro; these are the defaults. */
+  --ink: #efe6d6;
+  --ink-dim: rgba(239, 230, 214, 0.58);
+  --ember: #ffb366;
+  --bg: #05070b;
+  --glow-a: rgba(255, 150, 60, 0.2);
+  --glow-b: rgba(40, 200, 255, 0.17);
+  --edge: rgba(255, 201, 122, 0.25);
+  --panel: rgba(14, 12, 12, 0.45);
+  --hover: rgba(255, 179, 102, 0.12);
+  --vignette: rgba(0, 0, 0, 0.5);
+  --text-glow: rgba(255, 160, 80, 0.18);
+  --title: 'Cinzel', Georgia, serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  position: fixed;
+  inset: 0;
+  /* Deep blue-black, with candle light bleeding in top left and console light bottom right. */
+  background:
+    radial-gradient(ellipse 85% 70% at 4% -5%, var(--glow-a), transparent 62%),
+    radial-gradient(ellipse 80% 65% at 104% 105%, var(--glow-b), transparent 62%),
+    var(--bg);
+  color: var(--ink);
+}
+
+.intro-canvas {
+  position: absolute !important;
+  inset: 0;
+}
+
+.intro-mono {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Fixed chrome */
+
+.intro-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 22px clamp(18px, 4vw, 44px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.intro-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-dim);
+}
+
+.intro-pill {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+}
+
+.intro-pill button,
+.intro-link,
+.intro-door {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.intro-pill button {
+  padding: 8px 12px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  transition: background 0.25s, color 0.25s;
+}
+
+.intro-pill button:hover {
+  background: var(--hover);
+  color: var(--ember);
+}
+
+.intro-pill__line {
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ember), transparent);
+}
+
+.intro-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 45%, transparent 50%, var(--vignette) 100%);
+  z-index: 2;
+}
+
+/* Fine film grain over everything but the text */
+.intro-vignette::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.09;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+.intro.is-leaving .intro-bar,
+.intro.is-leaving .intro-sections {
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+/* Scroll sections */
+
+.intro-sections {
+  pointer-events: none;
+}
+
+.intro-section {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  padding: 0 clamp(20px, 6vw, 88px);
+  display: flex;
+  align-items: center;
+}
+
+.intro-section--right {
+  justify-content: flex-end;
+}
+
+.intro-block {
+  max-width: 420px;
+}
+
+.intro-eyebrow {
+  margin: 0 0 14px;
+  color: var(--ember);
+}
+
+.intro-title {
+  font-family: var(--title);
+  font-weight: 500;
+  font-size: clamp(56px, 10.5vw, 168px);
+  line-height: 0.88;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+  text-shadow: 0 0 40px var(--text-glow);
+}
+
+.intro-section--hero {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding-bottom: clamp(48px, 9vh, 96px);
+}
+
+.intro-hero__side {
+  position: absolute;
+  right: clamp(20px, 6vw, 88px);
+  bottom: clamp(56px, 10vh, 108px);
+  max-width: 260px;
+  margin: 0;
+  text-align: right;
+  line-height: 1.8;
+  color: var(--ink-dim);
+}
+
+.intro-scroll {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  margin: 0;
+  color: var(--ink-dim);
+  animation: intro-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes intro-breathe {
+  50% { opacity: 0.35; }
+}
+
+.intro-h2 {
+  font-family: var(--title);
+  font-weight: 500;
+  font-size: clamp(30px, 3.6vw, 52px);
+  line-height: 1.08;
+  margin: 0 0 22px;
+}
+
+.intro-line {
+  display: block;
+}
+
+/* Text decoding out of ASCII noise (Scramble.tsx) */
+.scr {
+  position: relative;
+}
+
+.scr.is-off,
+.scr.is-noise {
+  color: transparent;
+  text-shadow: none;
+}
+
+.scr.is-noise::after {
+  content: attr(data-g);
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  color: var(--ember);
+  font-family: var(--mono);
+  font-weight: 400;
+}
+
+.intro-h2--project {
+  font-size: clamp(40px, 5vw, 76px);
+  text-transform: uppercase;
+  text-shadow: 0 0 34px color-mix(in srgb, var(--tint) 45%, transparent);
+}
+
+.intro-list {
+  list-style: none;
+  margin: 0 0 24px;
+  padding: 0;
+  line-height: 2;
+  color: var(--ink-dim);
+  font-size: 10.5px;
+}
+
+.intro-list li::before {
+  content: '— ';
+  color: var(--tint, var(--ember));
+}
+
+.intro-link {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ember);
+}
+
+.intro-link::after {
+  content: '  →';
+  color: var(--ember);
+}
+
+.intro-link:hover {
+  color: var(--ember);
+}
+
+.intro-section--end {
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: clamp(40px, 9vh, 96px);
+  text-align: center;
+}
+
+.intro-h2--end {
+  font-size: clamp(34px, 4.4vw, 64px);
+  text-transform: uppercase;
+}
+
+.intro-doors {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.intro-door {
+  display: grid;
+  gap: 6px;
+  min-width: 200px;
+  padding: 16px 26px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-family: var(--title);
+  font-size: 20px;
+  transition: border-color 0.25s, background 0.25s, transform 0.25s;
+}
+
+.intro-door .intro-mono {
+  font-size: 10px;
+  color: var(--ink-dim);
+}
+
+.intro-door:hover {
+  border-color: var(--ember);
+  background: var(--hover);
+  transform: translateY(-2px);
+}
+
+/* Loader */
+
+.intro-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  color: var(--ink-dim);
+}
+.intro-loader__half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: var(--bg);
+  transition: transform 0.8s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.intro-loader__half--t { top: 0; }
+.intro-loader__half--b { bottom: 0; }
+.intro-loader.is-done .intro-loader__half--t { transform: translateY(-101%); }
+.intro-loader.is-done .intro-loader__half--b { transform: translateY(101%); }
+.intro-loader__body {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  transition: opacity 0.3s;
+}
+.intro-loader.is-done .intro-loader__body { opacity: 0; }
+.intro-loader__field {
+  margin: 0;
+  font: 12px/1.1 var(--mono, monospace);
+  color: var(--ember);
+  opacity: 0.55;
+  text-align: center;
+}
+.intro-loader__name {
+  font-family: var(--title);
+  font-size: clamp(28px, 6vw, 64px);
+  letter-spacing: 0.12em;
+  color: var(--ink);
+  white-space: pre;
+}
+.intro-loader__bar {
+  width: min(320px, 60vw);
+  height: 1px;
+  background: var(--edge);
+}
+.intro-loader__bar b {
+  display: block;
+  height: 100%;
+  background: var(--ember);
+  box-shadow: 0 0 12px var(--ember);
+  transform-origin: left;
+}
+
+/* ASCII reveal of the site after the intro burns away (AsciiReveal.tsx) */
+
+.intro-reveal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 100;
+  pointer-events: none;
+}
+
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  .intro-scroll {
+    display: none;
+  }
+
+  .intro-bar {
+    padding: 16px;
+  }
+  .intro-brand .intro-mono {
+    display: none;
+  }
+  .intro-section {
+    padding-bottom: 9vh;
+  }
+  .intro-section--left,
+  .intro-section--right {
+    align-items: flex-end;
+    justify-content: flex-start;
+  }
+  .intro-hero__side {
+    position: static;
+    text-align: left;
+    margin-top: 16px;
+  }
+  .intro-doors {
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+  .intro-door {
+    flex: 1;
+    min-width: 0;
+    padding: 14px 10px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-scroll {
+    animation: none;
+  }
+}
+
+/* The title face. */
+.intro--wire {
+  --title: 'Chakra Petch', 'Cinzel', Georgia, sans-serif;
+}
+.intro--wire .intro-title {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* Prototype switch: colours and motion styles */
+.intro-variants {
+  position: fixed;
+  left: 50%;
+  top: 14px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: grid;
+  gap: 6px;
+  max-width: calc(100vw - 28px);
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--panel);
+  backdrop-filter: blur(10px);
+}
+
+.intro-variants > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.intro-variants button {
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  padding: 5px 9px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.intro-variants button[aria-pressed='true'] {
+  background: var(--hover);
+  color: var(--ember);
+}
+
+.intro-variants [aria-label='Colour'] button {
+  padding: 4px;
+}
+
+.intro-variants [aria-label='Colour'] span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+.intro-variants [aria-label='Colour'] button[aria-pressed='true'] span {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+.intro-variants > .intro-mono {
+  font-size: 9px;
+  color: var(--ink-dim);
+}
+
+@media (max-width: 700px), (max-aspect-ratio: 4/5) {
+  .intro-variants {
+    left: 10px;
+    right: 10px;
+    top: 62px;
+    transform: none;
+    padding: 6px 8px;
+  }
+  .intro-variants > .intro-mono {
+    display: none;
+  }
+}
+
+/* section rail and divider sweep */
+.intro-rail {
+  position: absolute;
+  left: 28px;
+  top: 50%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--ink-dim);
+}
+.intro-rail__n {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+}
+.intro-rail__n--dim {
+  color: var(--ink-dim);
+}
+.intro-rail__ticks {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.intro-rail__ticks i {
+  display: block;
+  width: 1px;
+  height: 14px;
+  background: var(--edge);
+  transition: height 0.5s, background 0.5s;
+}
+.intro-rail__ticks i.is-past {
+  background: var(--ink-dim);
+}
+.intro-rail__ticks i.is-on {
+  height: 28px;
+  background: var(--ember);
+}
+@media (max-width: 760px) {
+  .intro-rail { display: none; }
+}
+
+/* a stop with no text: the scene alone */
+.intro-section--blank {
+  pointer-events: none;
+}

@@ -8,32 +8,34 @@ const EMBER = ramp('gold4', 'gold3', 'gold2', 'gold1', 'wood3');
 
 const STEP = 1.6;
 /** Seconds after being freed: the eye opens, he gets up, and at last he is out of sight. */
-const STIR = 1.1;
-export const GONE = 7;
+const STIR = 0.7;
+export const GONE = 4.1;
 
 /** Joints as [across, world row, depth, girth]. Depth runs from R nearest to us to -R at the back wall. */
 type Joint = [number, number, number, number];
 /** Asleep: tail out of the window, haunches to the right, neck folded over so the chin lies on the paws. */
 const SLEEP: Joint[] = [
-  [122, 276, 30, 1.2], [132, 256, 32, 2.6], [128, 232, 34, 4], [130, 208, 34, 5.2], [122, 188, 34, 6.4], [108, 181, 36, 7.6], [94, 196, 38, 9.5], [90, 232, 36, 13],
-  [86, 250, 14, 22], [66, 236, -14, 38], [42, 228, -30, 44], [14, 224, -34, 43], [-14, 224, -26, 41], [-42, 210, -8, 31], [-56, 206, 18, 23], [-44, 222, 44, 19], [-24, 238, 58, 16], [-14, 247, 66, 14],
+  [122, 276, 30, 1.2], [132, 256, 32, 2.4], [128, 232, 34, 3.6], [130, 208, 34, 4.6], [122, 188, 34, 5.6], [108, 181, 36, 6.6], [94, 196, 38, 8], [90, 230, 34, 10],
+  [86, 254, 12, 14], [68, 252, -14, 24], [44, 250, -32, 25], [16, 246, -38, 26], [-14, 240, -32, 28], [-44, 218, -14, 21], [-60, 204, 14, 16], [-48, 216, 42, 13.5], [-26, 236, 58, 12], [-14, 247, 66, 11.5],
 ];
-/** In the air, measured from the chest, which is the 13th joint: nose to the left. */
-const FLY: [number, number][] = [
-  [252, 4], [232, 6], [212, 6], [192, 4], [172, 2], [153, 1], [135, 1], [117, 3], [99, 6], [76, 8], [50, 8], [24, 5], [0, 0], [-24, -13], [-42, -27], [-58, -38], [-74, -42], [-88, -41],
+/** In the air, measured from the chest, which is the 13th joint: across, down, girth. The nose points left. */
+const FLY: [number, number, number][] = [
+  [258, 4, 1.2], [238, 6, 2.2], [218, 6, 3.2], [198, 4, 4.2], [178, 2, 5.2], [159, 1, 6.2], [140, 1, 7.4], [121, 2, 9], [102, 4, 13], [80, 6, 20], [53, 6, 17], [26, 4, 22], [0, 0, 26], [-26, -14, 18], [-46, -29, 13.5], [-64, -40, 12], [-80, -44, 11.5], [-94, -43, 11],
 ];
 const CHEST = 12;
 /** Legs: the same joints asleep and in the air. The far pair only shows once he is up. */
-const LEGS: { sleep: Joint[]; fly: [number, number][]; near: boolean }[] = [
-  { near: true, sleep: [[68, 246, 18, 30], [48, 248, 36, 24], [36, 264, 44, 15], [60, 275, 48, 10], [42, 279, 56, 9]], fly: [[70, 14], [82, 32], [100, 38], [116, 48], [124, 58]] },
-  { near: true, sleep: [[-4, 244, 10, 19], [16, 262, 34, 13], [4, 276, 54, 9], [-8, 279, 62, 8], [-20, 279, 66, 7]], fly: [[2, 12], [8, 34], [-6, 46], [-18, 54], [-24, 62]] },
-  { near: false, sleep: [[66, 244, -20, 25], [56, 256, -20, 16], [50, 262, -20, 11], [48, 270, -20, 8], [44, 274, -20, 7]], fly: [[60, 14], [66, 34], [84, 42], [98, 54], [104, 64]] },
-  { near: false, sleep: [[-10, 244, -20, 18], [-6, 256, -20, 12], [-4, 262, -20, 9], [-4, 270, -20, 7], [-4, 274, -20, 6]], fly: [[-10, 12], [-10, 32], [-26, 40], [-38, 46], [-44, 54]] },
+const LEGS: { sleep: Joint[]; fly: [number, number, number][]; near: boolean }[] = [
+  { near: true, sleep: [[70, 252, 14, 22], [50, 252, 34, 18], [38, 266, 44, 11], [60, 276, 48, 8], [42, 280, 56, 7]], fly: [[76, 9, 16], [86, 26, 11], [104, 32, 7.5], [118, 42, 6], [126, 52, 5.5]] },
+  { near: true, sleep: [[-6, 250, 6, 15], [14, 264, 32, 11], [6, 277, 52, 7], [-8, 280, 62, 6.5], [-20, 280, 66, 6]], fly: [[2, 10, 13], [8, 30, 9], [-6, 40, 6.5], [-18, 48, 5.5], [-24, 55, 5]] },
+  { near: false, sleep: [[68, 252, -20, 18], [56, 258, -20, 12], [50, 264, -20, 9], [48, 270, -20, 7], [44, 274, -20, 6]], fly: [[66, 9, 14], [72, 27, 10], [90, 35, 7], [102, 47, 6], [108, 57, 5.5]] },
+  { near: false, sleep: [[-10, 246, -20, 15], [-6, 256, -20, 10], [-4, 262, -20, 8], [-4, 270, -20, 6], [-4, 274, -20, 6]], fly: [[-10, 9, 12], [-10, 28, 8.5], [-26, 35, 6.5], [-38, 41, 5.5], [-44, 49, 5]] },
 ];
-/** Where the chest goes: out over the sill, a few beats on the spot in front of the moon, then away. */
+/** How far he slides towards us, through the opening, before anything reaches past its edges. */
+const CLEAR = 150;
+/** Where the chest goes once he is out: two beats in front of the tower, then away. */
 const WAY: [number, number, number, number, number][] = [
   // seconds, across, world row, depth, pitch in degrees
-  [0, -14, 226, 20, 0], [0.8, -26, 200, 120, 20], [1.6, -56, 186, 160, 14], [3.2, -72, 178, 165, 8], [4, -110, 170, 165, 18], [4.8, -260, 110, 170, 28], [6, -720, -110, 170, 28],
+  [0, -20, 220, 170, 0], [0.5, -26, 205, 170, 6], [1, -58, 193, 170, 12], [1.7, -76, 190, 170, 11], [2.1, -130, 158, 170, 20], [2.6, -320, 80, 170, 28], [3.4, -860, -160, 170, 28],
 ];
 
 const spline = (points: readonly (readonly number[])[], t: number) => {
@@ -88,22 +90,24 @@ export class Dragon {
     const [, wx, wv, wz, tilt] = spline(WAY, leg + clamp((run - WAY[leg][0]) / (WAY[leg + 1][0] - WAY[leg][0])));
     const pitch = (tilt * Math.PI) / 180;
     const heave = up ? 5 * Math.cos((beat / 8) * Math.PI * 2 + 0.8) : 0;
-    const rise = (from: Joint, [fx, fy]: [number, number], late: number, side: number, wave: number): number[] => {
-      const k = smooth(clamp((run - late) / 1.1));
-      if (k === 0) return from;
+    const rise = (from: Joint, [fx, fy, girth]: [number, number, number], late: number, side: number, wave: number, tail = false): number[] => {
+      const out = smooth(clamp((run - late) / 0.45));
+      const k = smooth(clamp((run - 0.4 - late) / 0.6));
+      // The tail is pulled in through its window and follows him.
+      const pull = tail ? out : 0;
       const x = wx + (this.narrow ? 112 : 0) + fx * Math.cos(pitch) + fy * Math.sin(pitch);
       const v = wv + heave + fy * Math.cos(pitch) + fx * Math.sin(pitch) + wave;
-      return [mix(from[0], x, k), mix(from[1], v, k), mix(from[2], wz + side, k), from[3]];
+      return [mix(mix(from[0], 84, pull), x, k), mix(mix(from[1], 240, pull), v, k), mix(from[2] + (tail ? 0 : CLEAR * out), wz + side, k), mix(from[3], girth, k)];
     };
-    const nod = freed === null ? 0 : 8 * smooth(clamp((awake - 0.5) / 0.6));
+    const nod = freed === null ? 0 : 8 * smooth(clamp((awake - 0.35) / 0.35));
     const spine = SLEEP.map((joint, i) => {
       const [x, v, z, r] = joint;
       const asleep: Joint = [x + (up ? 0 : clamp((5 - i) / 5) * 4 * Math.sin(time * 1.3 - i * 0.7)), v - (i > 8 && i < 14 ? 1.6 * breath : 0) - (i > 14 ? nod : 0), z, r * (i > 8 && i < 14 ? 1 + 0.05 * breath : 1)];
-      return rise(asleep, FLY[i], 0.05 * Math.abs(i - CHEST), 0, i < 9 ? (9 - i) * 2.4 * Math.sin(time * 3.4 + i * 0.75) : 0);
+      return rise(asleep, FLY[i], 0.012 * (SLEEP.length - 1 - i), 0, i < 9 ? (9 - i) * 2.4 * Math.sin(time * 5 + i * 0.75) : 0, i < 8);
     });
     const tubes: { points: number[][]; near: boolean }[] = [{ points: spine, near: true }];
     const closed = view.open === 0 && !up;
-    if (!closed) for (const { sleep, fly, near } of LEGS) if (near || up) tubes.push({ points: sleep.map((joint, i) => rise(joint, fly[i], 0.1, near ? 20 : -24, i * 1.2 * Math.sin(time * 5))), near });
+    if (!closed) for (const { sleep, fly, near } of LEGS) if (near || up) tubes.push({ points: sleep.map((joint, i) => rise(joint, fly[i], 0.1, near ? 16 : -18, i * 1.2 * Math.sin(time * 6))), near });
 
     // Rings along every part, close enough together to leave no gaps.
     const X: number[] = [];
@@ -130,7 +134,7 @@ export class Dragon {
           Y.push(project(view, v, depthNow) - top);
           G.push(Math.max(1, r));
           // Outside the wall he is in plain sight, inside only through the opening.
-          open.push(depthNow > R || (!up && Math.hypot(x, z) > R && (depthNow > 0 || Math.abs(x * cos + z * sin) > R)));
+          open.push(Math.hypot(x, z) > R && (depthNow > 0 || Math.abs(x * cos + z * sin) > R));
         }
       }
       ends.push(X.length);
@@ -201,20 +205,20 @@ export class Dragon {
     const out = (i: number) => Z[i] > R;
     const chest = joint[CHEST];
     const tip = body - 1;
-    const flying = up && Z[chest] > R;
-    const lean = up ? clamp(Math.round((tilt * clamp(run / 0.8)) / 15), -4, 6) : 0;
+    const flying = run > 0.55;
+    const lean = up ? clamp(Math.round((tilt * clamp((run - 0.4) / 0.6)) / 15), -4, 6) : 0;
     if (!closed) {
       if (flying) {
         const at = { sheet: this.wing, w: 240, ax: 40, ay: 196, flip: false, inside: false };
-        sprites.push({ ...at, frame: beat, x: X[chest] + 6, y: Y[chest] - 20, z: Z[chest] + 60 }, { ...at, frame: (beat + 7) % 8, x: X[chest] - 16, y: Y[chest] - 28, z: Z[chest] - 60 });
+        sprites.push({ ...at, frame: beat, x: X[chest] + 6, y: Y[chest] - 14, z: Z[chest] + 60 }, { ...at, frame: (beat + 7) % 8, x: X[chest] - 16, y: Y[chest] - 20, z: Z[chest] - 60 });
       } else {
-        sprites.push({ sheet: this.folded, frame: 0, w: 136, x: X[chest] - 6, y: Y[chest] - 52 - 1.5 * breath, ax: 0, ay: 0, z: Z[chest] + 74, flip: false, inside: true });
+        sprites.push({ sheet: this.folded, frame: 0, w: 136, x: X[chest] - 6, y: Y[chest] - 58 - 1.5 * breath, ax: 0, ay: 0, z: Z[chest] + 74, flip: false, inside: true });
       }
       for (let part = 1; part < ends.length; part++) {
         const foot = ends[part] - 1;
         sprites.push({ sheet: this.claw, frame: 0, w: 46, x: X[foot], y: Y[foot], ax: 30, ay: up ? 10 : 18, z: Z[foot] + 9, flip: false, inside: !open[foot] });
       }
-      const pose = freed === null || awake < 0.35 ? 0 : up ? 6 + lean : 1;
+      const pose = freed === null || awake < 0.2 ? 0 : up ? 6 + lean : 1;
       sprites.push({ sheet: this.head, frame: pose, w: 150, x: X[tip], y: Y[tip], ax: 75, ay: 75, z: Z[tip] + 26, flip: false, inside: !open[tip] });
     }
     for (const s of sprites) this.blit(s, frame, room);

@@ -175,7 +175,7 @@ export class Scene {
     tower.draw({ px, w, h, top }, view, room);
     const present = loose === null || loose < GONE;
     if (present && e > 0.4) this.dragon.draw({ px, w, h, top }, view, room, time, loose);
-    if (view.open > 0 && (loose === null || loose < 1.6)) {
+    if (view.open > 0 && (loose === null || loose < 0.9)) {
       const { x, y, glow } = this.dragon.mouth;
       this.glow(px, x, y - top, 160, 0.4 + 1.1 * glow, WARM, top, room);
       this.glow(px, x, y - top, 66, 0.25 + 1.2 * glow, EMBERS, top, room);

@@ -6,67 +6,49 @@ const BELLY = ramp('wood1', 'wood2', 'parch1', 'parch2', 'parch3');
 const SPINE = ramp('wood2', 'gold1', 'gold2', 'gold3');
 const EMBER = ramp('gold4', 'gold3', 'gold2', 'gold1', 'wood3');
 
-const STEP = 1.5;
-/** Seconds after being freed: the eye opens, the coils start to run, the tail is out of sight. */
-const STIR = 1.3;
-export const GONE = 6.4;
+const STEP = 1.6;
+/** Seconds after being freed: the eye opens, he gets up, and at last he is out of sight. */
+const STIR = 1.1;
+export const GONE = 7;
 
-type Point = { x: number; v: number; z: number };
-
-/** Along the coil from tail tip to neck: angle round the room (0 is nearest to us), world row, distance from the axis, girth. */
-const COIL = [
-  [1.12, 184, 92, 8], [0.75, 214, 91, 9], [0.3, 256, 89, 10], [-0.3, 273, 88, 11], [-1.57, 274, 87, 12], [-3.14, 268, 85, 14], [-4.71, 263, 80, 16.5],
-  [-5.5, 262, 78, 18], [-6.28, 257, 77, 19], [-7.1, 252, 77, 19], [-7.85, 226, 78, 18.5], [-8.7, 190, 79, 18], [-9.42, 172, 80, 17], [-10.2, 178, 80, 16],
-  [-11, 204, 78, 14.5], [-11.6, 224, 74, 13], [-12.15, 231, 68, 12],
+/** Joints as [across, world row, depth, girth]. Depth runs from R nearest to us to -R at the back wall. */
+type Joint = [number, number, number, number];
+/** Asleep: tail out of the window, haunches to the right, neck folded over so the chin lies on the paws. */
+const SLEEP: Joint[] = [
+  [122, 276, 30, 1.2], [132, 256, 32, 2.6], [128, 232, 34, 4], [130, 208, 34, 5.2], [122, 188, 34, 6.4], [108, 181, 36, 7.6], [94, 196, 38, 9.5], [90, 232, 36, 13],
+  [86, 250, 14, 22], [66, 236, -14, 38], [42, 228, -30, 44], [14, 224, -34, 43], [-14, 224, -26, 41], [-42, 210, -8, 31], [-56, 206, 18, 23], [-44, 222, 44, 19], [-24, 238, 58, 16], [-14, 247, 66, 14],
 ];
-const TAIL = [[122, 276, 30, 1.2], [132, 258, 32, 2.5], [128, 236, 34, 3.5], [131, 214, 34, 4.5], [125, 192, 34, 5.5], [112, 182, 34, 6.5], [98, 180, 40, 7.5]];
-/** The way out, for the nose: over the sill, past the wizard, up and across the moon. */
-const EXIT = [[-16, 230, 88], [-52, 222, 122], [-100, 208, 160], [-150, 186, 185], [-190, 158, 195], [-186, 128, 195], [-134, 113, 190], [-60, 118, 185], [20, 132, 185], [96, 134, 190], [160, 112, 195], [186, 60, 195], [180, -20, 190], [170, -160, 190], [165, -2600, 190]];
+/** In the air, measured from the chest, which is the 13th joint: nose to the left. */
+const FLY: [number, number][] = [
+  [252, 4], [232, 6], [212, 6], [192, 4], [172, 2], [153, 1], [135, 1], [117, 3], [99, 6], [76, 8], [50, 8], [24, 5], [0, 0], [-24, -13], [-42, -27], [-58, -38], [-74, -42], [-88, -41],
+];
+const CHEST = 12;
+/** Legs: the same joints asleep and in the air. The far pair only shows once he is up. */
+const LEGS: { sleep: Joint[]; fly: [number, number][]; near: boolean }[] = [
+  { near: true, sleep: [[68, 246, 18, 30], [48, 248, 36, 24], [36, 264, 44, 15], [60, 275, 48, 10], [42, 279, 56, 9]], fly: [[70, 14], [82, 32], [100, 38], [116, 48], [124, 58]] },
+  { near: true, sleep: [[-4, 244, 10, 19], [16, 262, 34, 13], [4, 276, 54, 9], [-8, 279, 62, 8], [-20, 279, 66, 7]], fly: [[2, 12], [8, 34], [-6, 46], [-18, 54], [-24, 62]] },
+  { near: false, sleep: [[66, 244, -20, 25], [56, 256, -20, 16], [50, 262, -20, 11], [48, 270, -20, 8], [44, 274, -20, 7]], fly: [[60, 14], [66, 34], [84, 42], [98, 54], [104, 64]] },
+  { near: false, sleep: [[-10, 244, -20, 18], [-6, 256, -20, 12], [-4, 262, -20, 9], [-4, 270, -20, 7], [-4, 274, -20, 6]], fly: [[-10, 12], [-10, 32], [-26, 40], [-38, 46], [-44, 54]] },
+];
+/** Where the chest goes: out over the sill, a few beats on the spot in front of the moon, then away. */
+const WAY: [number, number, number, number, number][] = [
+  // seconds, across, world row, depth, pitch in degrees
+  [0, -14, 226, 20, 0], [0.8, -26, 200, 120, 20], [1.6, -56, 186, 160, 14], [3.2, -72, 178, 165, 8], [4, -110, 170, 165, 18], [4.8, -260, 110, 170, 28], [6, -720, -110, 170, 28],
+];
 
-const spline = (points: number[][], t: number) => {
+const spline = (points: readonly (readonly number[])[], t: number) => {
   const i = Math.min(points.length - 2, Math.floor(t));
   const f = t - i;
   const [a, b, c, d] = [points[Math.max(0, i - 1)], points[i], points[i + 1], points[Math.min(points.length - 1, i + 2)]];
   return b.map((p, k) => 0.5 * (2 * p + (c[k] - a[k]) * f + (2 * a[k] - 5 * p + 4 * c[k] - d[k]) * f * f + (3 * p - a[k] - 3 * c[k] + d[k]) * f ** 3));
 };
 
-/** Evenly spaced points along the whole way: tail, coil, exit. `body` is how many of them the sleeping dragon covers. */
-function lay(narrow: boolean) {
-  const raw: (Point & { r: number })[] = [];
-  const run = (points: number[][], put: (p: number[]) => Point & { r: number }) => {
-    for (let t = 0; t < points.length - 1; t += 0.004) raw.push(put(spline(points, t)));
-  };
-  run(TAIL, ([x, v, z, r]) => ({ x, v, z, r }));
-  run(COIL, ([a, v, d, r]) => ({ x: Math.sin(a) * d, v, z: Math.cos(a) * d, r }));
-  const coiled = raw.length;
-  run(EXIT, ([x, v, z]) => ({ x: narrow ? x * 0.55 : x, v, z, r: 12 }));
-  const way = [raw[0]];
-  let body = 0;
-  let left = STEP;
-  for (let i = 1; i < raw.length; i++) {
-    const p = raw[i - 1];
-    const q = raw[i];
-    const d = Math.hypot(q.x - p.x, q.v - p.v, q.z - p.z);
-    for (let at = left; at <= d; at += STEP) {
-      const f = at / d;
-      way.push({ x: mix(p.x, q.x, f), v: mix(p.v, q.v, f), z: mix(p.z, q.z, f), r: mix(p.r, q.r, f) });
-      left = STEP;
-    }
-    const over = way[way.length - 1];
-    left = STEP - Math.hypot(q.x - over.x, q.v - over.v, q.z - over.z);
-    if (i === coiled - 1) body = way.length;
-  }
-  return { way, body };
-}
-
 type Sprite = { sheet: Pixels; frame: number; w: number; x: number; y: number; ax: number; ay: number; z: number; flip: boolean; inside: boolean };
 
-/** One long tube with a head on it. It is drawn pixel by pixel, so it can breathe, uncoil and fly without any sprite being turned or scaled. */
+/** A body and four legs of varying girth, drawn pixel by pixel, with a head, wings and claws set on them. He can breathe, get up and fly without any sprite being turned or scaled. */
 export class Dragon {
   /** Where the breath comes out, in screen columns and world rows, and how hard it blows. */
   mouth = { x: 0, y: 0, glow: 0 };
-  private readonly way: (Point & { r: number })[];
-  private readonly body: number;
   private readonly head: Pixels;
   private readonly wing: Pixels;
   private readonly folded: Pixels;
@@ -75,10 +57,7 @@ export class Dragon {
   private owner = new Int32Array(0);
   private colour = new Uint32Array(0);
 
-  constructor(art: Record<'dragon-head' | 'dragon-wing' | 'dragon-folded' | 'dragon-claw', HTMLImageElement>, narrow: boolean) {
-    const { way, body } = lay(narrow);
-    this.way = way;
-    this.body = body;
+  constructor(art: Record<'dragon-head' | 'dragon-wing' | 'dragon-folded' | 'dragon-claw', HTMLImageElement>, private readonly narrow: boolean) {
     this.head = read(art['dragon-head']);
     this.wing = read(art['dragon-wing']);
     this.folded = read(art['dragon-folded']);
@@ -94,42 +73,73 @@ export class Dragon {
       this.owner = new Int32Array(size);
       this.colour = new Uint32Array(size);
     }
-    const { depth, owner, colour, way, body } = this;
+    const { depth, owner, colour } = this;
     depth.fill(-1e9);
     owner.fill(-1);
     const awake = freed ?? 0;
     const run = Math.max(0, awake - STIR);
-    const slid = Math.floor((90 * run + 150 * run * run) / STEP);
-    const breath = freed === null ? 0.5 + 0.5 * Math.sin((time * Math.PI * 2) / 4.2) : 0.6;
-    const lift = freed === null ? 1.5 * breath : 7 * smooth(clamp((awake - 0.7) / 0.6)) * (1 - clamp(run * 2));
+    const up = run > 0;
+    const breath = up ? 0 : 0.5 + 0.5 * Math.sin((time * Math.PI * 2) / 4.2);
+    const beat = Math.floor(time * 10) % 8;
 
-    // Where every ring of the body is now. The outline of the body travels along the way; the way itself stays put.
-    // Behind a closed wall only the tail shows.
-    const n = view.open > 0 || slid ? body : 150;
-    const X = new Float32Array(n);
-    const Y = new Float32Array(n);
-    const Z = new Float32Array(n);
-    const G = new Float32Array(n);
-    // The coil lies in the tower, so it turns with it.
+    // The chest leads, and every joint eases from its place in the room to its place in the air: head first, tail last.
+    let leg = 0;
+    while (leg < WAY.length - 2 && WAY[leg + 1][0] < run) leg++;
+    const [, wx, wv, wz, tilt] = spline(WAY, leg + clamp((run - WAY[leg][0]) / (WAY[leg + 1][0] - WAY[leg][0])));
+    const pitch = (tilt * Math.PI) / 180;
+    const heave = up ? 5 * Math.cos((beat / 8) * Math.PI * 2 + 0.8) : 0;
+    const rise = (from: Joint, [fx, fy]: [number, number], late: number, side: number, wave: number): number[] => {
+      const k = smooth(clamp((run - late) / 1.1));
+      if (k === 0) return from;
+      const x = wx + (this.narrow ? 112 : 0) + fx * Math.cos(pitch) + fy * Math.sin(pitch);
+      const v = wv + heave + fy * Math.cos(pitch) + fx * Math.sin(pitch) + wave;
+      return [mix(from[0], x, k), mix(from[1], v, k), mix(from[2], wz + side, k), from[3]];
+    };
+    const nod = freed === null ? 0 : 8 * smooth(clamp((awake - 0.5) / 0.6));
+    const spine = SLEEP.map((joint, i) => {
+      const [x, v, z, r] = joint;
+      const asleep: Joint = [x + (up ? 0 : clamp((5 - i) / 5) * 4 * Math.sin(time * 1.3 - i * 0.7)), v - (i > 8 && i < 14 ? 1.6 * breath : 0) - (i > 14 ? nod : 0), z, r * (i > 8 && i < 14 ? 1 + 0.05 * breath : 1)];
+      return rise(asleep, FLY[i], 0.05 * Math.abs(i - CHEST), 0, i < 9 ? (9 - i) * 2.4 * Math.sin(time * 3.4 + i * 0.75) : 0);
+    });
+    const tubes: { points: number[][]; near: boolean }[] = [{ points: spine, near: true }];
+    const closed = view.open === 0 && !up;
+    if (!closed) for (const { sleep, fly, near } of LEGS) if (near || up) tubes.push({ points: sleep.map((joint, i) => rise(joint, fly[i], 0.1, near ? 20 : -24, i * 1.2 * Math.sin(time * 5))), near });
+
+    // Rings along every part, close enough together to leave no gaps.
+    const X: number[] = [];
+    const Y: number[] = [];
+    const Z: number[] = [];
+    const G: number[] = [];
+    const ends: number[] = [];
+    const joint: number[] = [];
+    const open: boolean[] = [];
+    // He lies in the tower, so he turns with it.
     const [cos, sin] = [Math.cos(OPEN_AT - view.turn), Math.sin(OPEN_AT - view.turn)];
-    for (let i = 0; i < n; i++) {
-      const p = way[Math.min(way.length - 1, i + slid)];
-      const own = way[i];
-      const near = clamp((i - body + 70) / 70);
-      const wave = slid ? 5 * Math.sin(i * 0.035 - time * 5) * clamp((p.z - R) / 60) : 0;
-      const sway = slid ? 0 : clamp((46 - i) / 46) * 4 * Math.sin(time * 1.3 - i * 0.05);
-      X[i] = view.cx + p.x * cos + p.z * sin + sway;
-      Z[i] = p.z * cos - p.x * sin;
-      Y[i] = project(view, p.v - lift * near - (own.r > 13 ? breath : 0) + wave, Z[i]) - top;
-      G[i] = own.r * (own.r > 12.5 ? 1 + 0.055 * breath : 1);
-    }
-    // 1: in plain sight, 0: only through the opening.
-    const open = new Uint8Array(n);
-    for (let i = 0; i < n; i++) open[i] = Z[i] > R || (i < 170 && !slid && Math.hypot(way[i].x, way[i].z) > R && (Z[i] > 0 || Math.abs(X[i] - view.cx) > R)) ? 1 : 0;
+    tubes.forEach(({ points }, part) => {
+      for (let i = 0; i < points.length - 1; i++) {
+        // Behind a closed wall only the tail shows.
+        if (closed && i > 5) break;
+        const [a, b] = [points[i], points[i + 1]];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / STEP));
+        if (part === 0) joint[i] = X.length;
+        for (let k = 0; k < steps; k++) {
+          const [x, v, z, r] = spline(points, i + k / steps);
+          const depthNow = z * cos - x * sin;
+          X.push(view.cx + x * cos + z * sin);
+          Z.push(depthNow);
+          Y.push(project(view, v, depthNow) - top);
+          G.push(Math.max(1, r));
+          // Outside the wall he is in plain sight, inside only through the opening.
+          open.push(depthNow > R || (!up && Math.hypot(x, z) > R && (depthNow > 0 || Math.abs(x * cos + z * sin) > R)));
+        }
+      }
+      ends.push(X.length);
+    });
+    const n = X.length;
+    const body = ends[0];
 
     for (let i = 0; i < n; i++) {
       const r = G[i];
-      if (!open[i] && view.open === 0) continue;
       if (Y[i] + r < 0 || Y[i] - r > h || X[i] + r < 0 || X[i] - r > w) continue;
       const y0 = Math.max(0, Math.ceil(Y[i] - r));
       const y1 = Math.min(h - 1, Math.floor(Y[i] + r));
@@ -150,24 +160,25 @@ export class Dragon {
     }
     // Which way is along the body and which way is its back, at ring i.
     const axis = new Float32Array(n * 6);
+    let tube = 0;
     for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 3);
-      const b = Math.min(n - 1, i + 3);
+      while (i >= ends[tube]) tube++;
+      const a = Math.max(tube ? ends[tube - 1] : 0, i - 3);
+      const b = Math.min(ends[tube] - 1, i + 3);
       let [tx, ty, tz] = [X[b] - X[a], Y[b] - Y[a], Z[b] - Z[a]];
       const len = Math.hypot(tx, ty, tz) || 1;
       tx /= len; ty /= len; tz /= len;
-      const lean = slid && Z[i] > R ? 0.5 : 0.75;
+      const lean = up ? 0.35 : 0.6;
       const dot = -ty + lean * tz;
-      const up = [-tx * dot, -1 - ty * dot, lean - tz * dot];
-      const k = Math.hypot(up[0], up[1], up[2]) || 1;
-      const [ux, uy, uz] = [up[0] / k, up[1] / k, up[2] / k];
+      const back = [-tx * dot, -1 - ty * dot, lean - tz * dot];
+      const k = Math.hypot(back[0], back[1], back[2]) || 1;
+      const [ux, uy, uz] = [back[0] / k, back[1] / k, back[2] / k];
       axis.set([ux, uy, uz, ty * uz - tz * uy, tz * ux - tx * uz, tx * uy - ty * ux], i * 6);
     }
     // Spines along the back.
-    for (let i = 30; i < n - 12; i += 9) {
-      if (!open[i] && view.open === 0) continue;
+    for (let i = 24; i < body - 8; i += 8) {
       const [ux, uy, uz] = axis.subarray(i * 6, i * 6 + 3);
-      const tall = Math.round(2 + G[i] * 0.3);
+      const tall = Math.round(3 + Math.min(20, G[i]) * 0.3);
       for (let j = 0; j <= tall; j++) {
         const reach = G[i] - 1 + j;
         const half = Math.floor((tall - j) / 2.2);
@@ -188,28 +199,25 @@ export class Dragon {
 
     const sprites: Sprite[] = [];
     const out = (i: number) => Z[i] > R;
-    const shoulder = n - 150;
-    const beat = Math.floor(time * 10) % 8;
-    if (n < body) {
-      // nothing of the rest can be seen
-    } else if (out(shoulder)) {
-      const flip = X[shoulder + 6] > X[shoulder - 6];
-      const at = { sheet: this.wing, frame: beat, w: 190, y: Y[shoulder], ax: 34, ay: 150, flip, inside: false };
-      const side = flip ? -1 : 1;
-      sprites.push({ ...at, x: X[shoulder] - 5 * side, z: Z[shoulder] + 20 }, { ...at, frame: (beat + 7) % 8, x: X[shoulder] + 15 * side, y: at.y - 7, z: Z[shoulder] - 40 });
-    } else if (!slid) {
-      const at = body - 305;
-      sprites.push({ sheet: this.folded, frame: 0, w: 110, x: X[at] - 6, y: Y[at] - 15 - breath, ax: 0, ay: 4, z: 105, flip: false, inside: true });
-      sprites.push({ sheet: this.claw, frame: 0, w: 46, x: X[n - 1] - 72, y: Y[n - 1] + 10 - 1.5 * (1 - breath), ax: 0, ay: 0, z: 96, flip: false, inside: true });
+    const chest = joint[CHEST];
+    const tip = body - 1;
+    const flying = up && Z[chest] > R;
+    const lean = up ? clamp(Math.round((tilt * clamp(run / 0.8)) / 15), -4, 6) : 0;
+    if (!closed) {
+      if (flying) {
+        const at = { sheet: this.wing, w: 240, ax: 40, ay: 196, flip: false, inside: false };
+        sprites.push({ ...at, frame: beat, x: X[chest] + 6, y: Y[chest] - 20, z: Z[chest] + 60 }, { ...at, frame: (beat + 7) % 8, x: X[chest] - 16, y: Y[chest] - 28, z: Z[chest] - 60 });
+      } else {
+        sprites.push({ sheet: this.folded, frame: 0, w: 136, x: X[chest] - 6, y: Y[chest] - 52 - 1.5 * breath, ax: 0, ay: 0, z: Z[chest] + 74, flip: false, inside: true });
+      }
+      for (let part = 1; part < ends.length; part++) {
+        const foot = ends[part] - 1;
+        sprites.push({ sheet: this.claw, frame: 0, w: 46, x: X[foot], y: Y[foot], ax: 30, ay: up ? 10 : 18, z: Z[foot] + 9, flip: false, inside: !open[foot] });
+      }
+      const pose = freed === null || awake < 0.35 ? 0 : up ? 6 + lean : 1;
+      sprites.push({ sheet: this.head, frame: pose, w: 150, x: X[tip], y: Y[tip], ax: 75, ay: 75, z: Z[tip] + 26, flip: false, inside: !open[tip] });
     }
-    const tip = n - 1;
-    const dx = X[tip] - X[tip - 8];
-    const dy = Y[tip] - Y[tip - 8];
-    const flip = slid > 0 && dx > 0;
-    const pitch = slid ? clamp(Math.round((Math.atan2(-dy, Math.abs(dx)) * 180) / Math.PI / 15), -4, 6) : 0;
-    const pose = freed === null || awake < 0.35 ? 0 : slid ? 6 + pitch : 1;
-    sprites.push({ sheet: this.head, frame: pose, w: 150, x: X[tip], y: Y[tip], ax: 75, ay: 75, z: Z[tip] + 24, flip, inside: !out(tip) });
-    if (n === body) for (const s of sprites) this.blit(s, frame, room);
+    for (const s of sprites) this.blit(s, frame, room);
 
     for (let p = 0; p < size; p++) {
       const i = owner[p];
@@ -227,36 +235,41 @@ export class Dragon {
       const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
       const round = Math.atan2(nx * axis[a + 3] + ny * axis[a + 4] + nz * axis[a + 5], nx * axis[a] + ny * axis[a + 1] + nz * axis[a + 2]);
       const dither = BAYER[((y + top) & 3) * 4 + (x & 3)] - 0.5;
-      const light = 0.24 + 0.62 * Math.max(0, -0.45 * nx - 0.68 * ny + 0.58 * nz);
+      const light = (Z[i] > R ? 0.3 : 0.25) + 0.62 * Math.max(0, -0.45 * nx - 0.68 * ny + 0.58 * nz);
       const rim = Math.min(depth[Math.max(0, p - 1)], depth[Math.min(size - 1, p + 1)], depth[Math.max(0, p - w)], depth[Math.min(size - 1, p + w)]);
       if (depth[p] - rim > 12) {
         px[p] = HIDE[0];
         continue;
       }
-      if (Math.abs(round) > 2.05) {
+      if (i < body && Math.abs(round) > 2.2) {
         const plate = i % 6 < 1 ? 0.3 : 0;
         px[p] = BELLY[clamp(Math.floor((light - plate + 0.08) * 4 + 0.5 + dither * 0.8), 0, 4)];
         continue;
       }
+      // Where along the body this pixel lies: rings bulge, so it is seldom exactly at ring i.
+      const [tx, ty, tz] = [axis[a + 1] * axis[a + 5] - axis[a + 2] * axis[a + 4], axis[a + 2] * axis[a + 3] - axis[a] * axis[a + 5], axis[a] * axis[a + 4] - axis[a + 1] * axis[a + 3]];
+      const at = i + ((nx * tx + ny * ty + nz * tz) * r) / STEP;
       // Overlapping scales: each row is shifted by half a scale, dark at the back edge and bright in the middle.
-      const across = (round * r) / 5.5;
+      const big = clamp(r / 16, 0.8, 1.7);
+      const across = (round * r) / (5.5 * big);
       const line = Math.floor(across + 0.5);
-      const along = i / 4.6 + (line & 1) * 0.5;
+      const along = at / (4.6 * big) + (line & 1) * 0.5;
       const f = along - Math.floor(along);
       const g = Math.abs(across - line) * 2;
       const scale = (f < 0.24 + g * 0.3 ? -0.17 : 0.09 * (1 - g)) + 0.06 * (hash(line * 13 + Math.floor(along)) - 0.5);
       px[p] = HIDE[clamp(Math.floor((light + scale) * 7 + 0.5 + dither * 0.9), 0, 7)];
     }
 
-    const nose = { x: X[tip] + (flip ? 64 : -64), y: Y[tip] - 3 };
+    if (closed) return;
+    const nose = { x: X[tip] - 64, y: Y[tip] - 3 };
     this.mouth = { x: nose.x, y: nose.y + top, glow: freed === null ? clamp(1 - breath * 1.25) : 0.6 };
-    if (!slid && n === body) this.embers(frame, room, nose, time, freed === null);
+    if (freed === null) this.embers(frame, room, nose, time);
   }
 
   /** Sparks on each breath out. */
-  private embers({ px, w, h }: Frame, room: Uint8Array, nose: { x: number; y: number }, time: number, asleep: boolean) {
+  private embers({ px, w, h }: Frame, room: Uint8Array, nose: { x: number; y: number }, time: number) {
     const cycle = (time / 4.2 + 0.72) % 1;
-    for (let i = 0; i < 26 && asleep; i++) {
+    for (let i = 0; i < 26; i++) {
       const age = cycle * 2.1 - hash(i) * 0.5;
       if (age <= 0 || age >= 1) continue;
       const x = Math.round(nose.x - age * (14 + 26 * hash(i + 9)) + 3 * Math.sin(age * 9 + i));

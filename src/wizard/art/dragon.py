@@ -73,17 +73,17 @@ def head(angle, look):
 
 
 def wing(t):
-    """One beat in 8 frames, flying left. The shoulder is at (34, 150)."""
-    w, h = 190, 240
+    """One beat in 8 frames, flying left. The shoulder is at (40, 196)."""
+    w, h = 240, 316
     img = blank(w, h)
     x, y = grid(img)
     a = np.radians(18 + 56 * np.cos(2 * np.pi * t))
     lag = np.radians(18 * np.sin(2 * np.pi * t))
-    s = np.array([34., 150.])
+    s = np.array([40., 196.])
     ray = lambda ang, r: np.array([np.cos(ang), -np.sin(ang)]) * r
-    wrist = s + ray(a + .45, 52) * (.8, 1)
-    tips = [wrist + ray(a * k + off + lag, r) for k, off, r in ((1.05, .3, 84), (.86, -.04, 92), (.6, -.4, 82), (.3, -.75, 66))]
-    root = s + (58, 14)
+    wrist = s + ray(a + .45, 68) * (.8, 1)
+    tips = [wrist + ray(a * k + off + lag, r) for k, off, r in ((1.05, .3, 110), (.86, -.04, 122), (.6, -.4, 110), (.3, -.75, 92))]
+    root = s + (76, 16)
     edge = [s, wrist, tips[0]]
     for p, q in zip(tips, tips[1:] + [root]):
         mid = (p + q) / 2
@@ -91,7 +91,7 @@ def wing(t):
     m = poly(img, edge)
     ang = np.arctan2(-(y - wrist[1]), x - wrist[0])
     d = np.hypot(x - wrist[0], y - wrist[1])
-    shade(img, m, SKINS, .62 + .16 * np.sin(ang * 13) - .0022 * d + .12 * np.cos(2 * np.pi * t) * -1, .9)
+    shade(img, m, SKINS, .62 + .16 * np.sin(ang * 13) - .0017 * d + .12 * np.cos(2 * np.pi * t) * -1, .9)
     fill(img, m & ~(np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)), 'ink')
 
     def bone(p, q, thick):
@@ -104,8 +104,8 @@ def wing(t):
             fill(img, z < r, 'gold1')
             fill(img, (z < r) & (y < c[1] - r * .2), 'gold2')
     for tip in tips:
-        bone(wrist, tip, 1.8)
-    bone(s, wrist, 4.2)
+        bone(wrist, tip, 2.3)
+    bone(s, wrist, 5.6)
     for k in range(3):
         fill(img, np.hypot(x - wrist[0] + 2 + k, y - wrist[1] + 3 + 2 * k) < 2.6 - .7 * k, 'parch3')
     outline(img)
@@ -113,22 +113,29 @@ def wing(t):
 
 
 def folded():
-    """A wing at rest over the coil, wrist to the left."""
-    img = blank(110, 58)
+    """A wing folded along the flank: elbow up at the left, fingers swept back and down to the right."""
+    img = blank(136, 92)
     x, y = grid(img)
-    edge = [(4, 18), (12, 8), (24, 8), (46, 14), (74, 22), (106, 44), (86, 43), (80, 50), (62, 46), (54, 53), (38, 46), (28, 48), (16, 36), (8, 28)]
+    wrist = np.array([16., 10.])
+    tips = [(132, 50), (118, 66), (96, 78), (66, 84)]
+    edge = [(8, 16), (14, 4), (26, 5), (70, 14), (104, 30)]
+    for a, b in zip(tips, tips[1:]):
+        m = (np.array(a) + b) / 2
+        edge += [a, tuple(m + (wrist - m) * .1)]
+    edge += [tips[-1], (44, 66), (26, 58), (12, 36)]
     m = poly(img, edge)
-    ang = np.arctan2(y - 12, x - 8)
-    shade(img, m, SKINS, .62 + .24 * np.sin(ang * 21) - .008 * (y - 8), .8)
+    ang = np.arctan2(y - wrist[1], x - wrist[0])
+    shade(img, m, SKINS, .66 + .26 * np.sin(ang * 23) - .005 * (y - 8), .8)
     fill(img, m & ~(np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)), 'ink')
-    for q in ((105, 43), (81, 49), (55, 52), (29, 47)):
-        for k in np.linspace(0, 1, 200):
-            c = (12 + (q[0] - 12) * k, 14 + (q[1] - 14) * k - 7 * np.sin(np.pi * k))
-            r = 2.2 - 1.3 * k
+    for q in tips + [(14, 54)]:
+        for k in np.linspace(0, 1, 260):
+            c = (wrist[0] + (q[0] - wrist[0]) * k, wrist[1] + (q[1] - wrist[1]) * k - 9 * np.sin(np.pi * k) * (q[0] > 40))
+            r = 3 - 1.7 * k if q[0] > 40 else 4.4
             z = np.hypot(x - c[0], y - c[1])
+            fill(img, (z >= r) & (z < r + 1) & (y > c[1]) & (img != IDX['gold1']) & (img != IDX['gold2']) & m, 'ink')
             fill(img, z < r, 'gold1')
             fill(img, (z < r) & (y < c[1] - .4), 'gold2')
-            fill(img, (np.abs(y - c[1] - r - .5) < .6) & (np.abs(x - c[0]) < 1), 'ink')
+    fill(img, poly(img, [(12, 8), (20, 6), (10, 0)]), 'parch3')
     outline(img)
     return img
 

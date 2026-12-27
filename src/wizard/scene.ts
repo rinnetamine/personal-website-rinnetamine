@@ -19,8 +19,8 @@ const ANIM_FPS = 10;
 const ARRIVE = 0.82;
 /** Share of a climb in which the wall he leaves closes again. */
 const LEAVE = 0.14;
-/** The cloud banks, far to near, the last in front of the tower: rows down per row climbed, and where they slow to that. */
-const BANKS = [[0.05, 210], [0.12, 170], [0.24, 133], [0.45, 0], [1.15, 0]];
+/** The cloud banks behind the tower, far to near: rows down per row climbed, and where they slow to that. */
+const BANKS = [[0.05, 210], [0.12, 170], [0.24, 133], [0.45, 0]];
 const SLOWING = 35;
 /** Buttresses around the foot of the tower, as angles from the door. */
 const BUTTRESSES = [-1.4, 1.4, 2.6, -2.6];
@@ -242,11 +242,14 @@ export class Scene {
     buttress(true);
     ctx.drawImage(art.steps, cx - 68, GROUND_Y + 12 - top);
     if (lift < 0.6) this.shadow(wx, leg ? h - 30 : FOOT_Y - top, Math.round(26 * (1 - lift)));
+    // On his way through the clouds one passes in front of him; once above it he stays in front.
+    const clear = depth >= 0 && climb > climbs[1] + 350;
+    if (clear) this.bank(4, climb, turn, time);
     if (depth >= 0) wizard();
     if (loose !== null && loose < 1.4 && !still) this.bolt(crystal, cx, loose);
     this.fireflies(time, top);
     this.strip(art.mist, -turn * 190 - time * 5, h - 30 + Math.abs(climbs[1] - climb) * 1.25);
-    this.bank(4, climb, turn, time);
+    if (!clear) this.bank(4, climb, turn, time);
 
     image = ctx.getImageData(0, 0, w, h);
     px = new Uint32Array(image.data.buffer);
@@ -301,17 +304,22 @@ export class Scene {
 
   /**
    * One bank of the cloud sea. The nearest behind the tower is the lowest and falls at one speed; each farther one
-   * follows a little above it and slows down once he is over it, so they pass him in turn and never change order.
+   * follows a little above it and slows down once he is over it, so they pass him in turn and never change order. The one in front
+   * of the tower comes down a little faster, settles in as the lowest of them and sinks on at their speed.
    */
   private bank(i: number, climb: number, turn: number, time: number) {
     const { ctx, art, w, h } = this;
     const up = climb - (this.climbs[1] + 250);
     // On a phone the horizon sinks towards the summit, to leave the moon clear.
     const sink = this.wide ? 0 : 80 * clamp((climb - this.climbs[3]) / (this.climbs[4] - this.climbs[3]));
-    const row = (bank: number) => {
+    const row = (bank: number): number => {
+      if (bank === 4) {
+        const fall = 0.8 * (up + 250) - 66;
+        return Math.round(fall - 20 * Math.log1p(Math.exp((fall - row(3) - 28) / 20)));
+      }
       const [speed, slows] = BANKS[bank];
       const late = SLOWING * Math.log1p(Math.exp((slows - up) / SLOWING));
-      return Math.round(this.eyeAt - 20 + sink + speed * up - (0.45 - speed) * (slows ? late : 0) + (bank === 4 ? 58 : 0));
+      return Math.round(this.eyeAt - 20 + sink + speed * up - (0.45 - speed) * (slows ? late : 0));
     };
     const y = row(i);
     if (y > h || y < -art.clouds.height) return;

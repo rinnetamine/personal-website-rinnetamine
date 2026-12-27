@@ -1,0 +1,68 @@
+/* --px is one art pixel, set in WizardSite.tsx. Sizes that touch pixel art are whole multiples of it. */
+@font-face { font-family: 'Jacquard 12'; src: url('/wizard/fonts/jacquard-12-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Jacquard 12'; src: url('/wizard/fonts/jacquard-12-latin-ext-400-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: 'Jersey 10'; src: url('/wizard/fonts/jersey-10-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Jersey 10'; src: url('/wizard/fonts/jersey-10-latin-ext-400-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1EFF; }
+@font-face { font-family: 'Alegreya'; src: url('/wizard/fonts/alegreya-latin-400-normal.woff2') format('woff2'); font-display: swap; }
+@font-face { font-family: 'Alegreya'; src: url('/wizard/fonts/alegreya-latin-ext-400-normal.woff2') format('woff2'); font-display: swap; unicode-range: U+0100-02BA, U+1E00-1EFF; }
+
+html, body { margin: 0; overflow-x: clip; background: #07080f; }
+
+.wz {
+  --title: 'Jacquard 12', serif;
+  --menu: 'Jersey 10', sans-serif;
+  --read: 'Alegreya', Georgia, serif;
+  color: var(--parch4);
+  font: 20px/1.4 var(--read);
+}
+.wz-stage { position: fixed; inset: 0; overflow: clip; cursor: var(--cursor) 0 0, auto; }
+.wz canvas, .wz img { display: block; image-rendering: pixelated; }
+.wz canvas { position: absolute; top: 0; left: 0; will-change: transform; }
+
+.wz p { margin: 0; text-wrap: balance; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
+
+/* Native sizes: Jacquard 12 is 21 px per em, Jersey 10 is 18.667 px per em. */
+.wz button, .wz h2 {
+  -webkit-font-smoothing: none;
+  font: 400 calc(var(--px) * 21) / calc(var(--px) * 14) var(--title);
+}
+.wz button {
+  margin: 0;
+  padding: calc(var(--px) * 3) calc(var(--px) * 8) calc(var(--px) * 4);
+  color: var(--gold4);
+  background: none;
+  border: calc(var(--px) * 9) solid transparent;
+  border-width: calc(var(--px) * 9);
+  border-image: url('/wizard/plaque.png') 9 fill;
+  image-rendering: pixelated;
+  text-shadow: 0 var(--px) 0 var(--ink);
+  cursor: var(--cursor-lit) 0 0, pointer;
+}
+.wz button:hover, .wz button:focus-visible { border-image-source: url('/wizard/plaque-lit.png'); color: var(--spell4); }
+.wz button:focus-visible { outline: var(--px) solid var(--spell3); outline-offset: var(--px); }
+.wz button:active { transform: translateY(var(--px)); }
+
+.wz-title, .wz-next { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s steps(4), visibility 0s .25s; }
+.wz [data-shown='true'] { opacity: 1; visibility: visible; transition: opacity .25s steps(4); }
+
+.wz h1 { position: absolute; top: calc(var(--px) * 14); left: calc(var(--px) * 12); margin: 0; }
+.wz h1 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wz h1 img { width: calc(var(--px) * 176); height: calc(var(--px) * 104); }
+.wz-start { position: absolute; top: calc(var(--px) * 124); left: calc(var(--px) * 14); display: grid; gap: calc(var(--px) * 6); justify-items: start; }
+
+.wz-next { display: grid; place-content: center; justify-items: start; gap: calc(var(--px) * 6); padding: 0 calc(var(--px) * 12); }
+.wz h2 { margin: 0; color: var(--gold3); }
+.wz-next button { font: 400 calc(var(--px) * 18.6667) / calc(var(--px) * 12) var(--menu); }
+
+.wz-narrow h1 { left: calc(50% - var(--px) * 88); top: calc(var(--px) * 12); }
+.wz-narrow .wz-start { top: auto; left: 0; right: 0; bottom: calc(var(--px) * 6); justify-items: center; gap: calc(var(--px) * 2); text-align: center; }
+
+/* Landscape phones: no height for the full stack, so the name and button share the screen with the tower. */
+@media (max-height: 480px) {
+  .wz h1 { top: calc(var(--px) * 4); }
+  .wz-start { top: calc(var(--px) * 112); gap: calc(var(--px) * 2); }
+  .wz-start p { max-width: 14em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wz .wz-title, .wz .wz-next { transition: none; }
+}

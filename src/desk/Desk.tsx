@@ -39,24 +39,19 @@ function Tape({ x, y, turn, points, label }: { x: number; y: number; turn: numbe
 }
 const box = (w: number, h: number): [number, number][] => [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
 
-/** From the base, over the desk, to the head. Every sheet is a real height, so the lamp leans as the view moves. */
+/** From the base, over the desk, to the head. Every sheet has a real height, so the lamp leans as the view moves. */
 function Lamp({ on, toggle }: { on: boolean; toggle: () => void }) {
-  const base = { x: 112, y: 70, z: 22 };
-  const head = { ...LAMP, z: 170 };
-  const [dx, dy, dz] = [head.x - base.x, head.y - base.y, head.z - base.z];
-  const flat = Math.hypot(dx, dy);
+  const base = { x: 112, y: 70 };
+  const [dx, dy] = [LAMP.x - base.x, LAMP.y - base.y];
   const cone = Array.from({ length: 23 }, (_, i) => ({ z: 150 + i * 3, r: 98 - i * 1.5 - (i > 15 ? (i - 15) ** 2 * 0.5 : 0) }));
   return (
     <div className="lamp">
       <div className="disc mat lamp-foot-shadow" style={{ left: base.x, top: base.y, width: 176, height: 176 }} />
       {[2, 7, 12, 17].map((z) => <div key={z} className="disc mat lamp-foot" style={{ left: base.x, top: base.y, width: 150, height: 150, transform: `translate(-50%,-50%) translateZ(${z}px)` }} />)}
-      {[-7, 7].map((side) => (
-        <div key={side} className="lamp-arm mat" style={{
-          left: base.x, top: base.y - 4, width: Math.hypot(flat, dz),
-          transform: `translateZ(${base.z}px) rotateZ(${Math.atan2(dy, dx) / rad}deg) translateY(${side}px) rotateY(${-Math.atan2(dz, flat) / rad}deg)`,
-        }} />
-      ))}
-      <button type="button" className="lamp-switch" style={{ left: head.x, top: head.y }} aria-label="lamp" aria-pressed={on} onClick={toggle}>
+      {Array.from({ length: 13 }, (_, i) => <div key={i} className="disc mat lamp-post" style={{ left: base.x, top: base.y, transform: `translate(-50%,-50%) translateZ(${20 + i * 9}px)` }} />)}
+      {/* The arm lies level: one slanted sheet makes Chrome cut up, and sometimes lose, the level ones. */}
+      <div className="lamp-arm mat" style={{ left: base.x, top: base.y, width: Math.hypot(dx, dy), transform: `translateZ(134px) rotate(${Math.atan2(dy, dx) / rad}deg) translate(-12px,-9px)` }} />
+      <button type="button" className="lamp-switch" style={{ left: LAMP.x, top: LAMP.y }} aria-label="lamp" aria-pressed={on} onClick={toggle}>
         {cone.map(({ z, r }, i) => <span key={z} className="disc mat shade" style={{ width: r * 2, height: r * 2, transform: `translate(-50%,-50%) translateZ(${z}px)`, '--step': i } as CSSProperties} />)}
         <span className="disc mat lamp-collar" style={{ transform: 'translate(-50%,-50%) translateZ(219px)' }} />
         {[222, 226, 230].map((z) => <span key={z} className="disc mat lamp-button" style={{ transform: `translate(-50%,-50%) translateZ(${on ? z - 6 : z}px)` }} />)}

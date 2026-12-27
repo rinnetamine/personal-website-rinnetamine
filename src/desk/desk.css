@@ -108,7 +108,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .disc { position: absolute; border-radius: 50%; transform: translate(-50%, -50%); }
 .lamp-foot { background: conic-gradient(from 30deg, #2b2d30, #17181a, #34373a, #141516, #2b2d30); box-shadow: inset 0 0 0 1px #4a4d51; }
 .lamp-foot-shadow { background: radial-gradient(#10151a99 55%, transparent 70%); }
-.lamp-arm { position: absolute; height: 8px; transform-origin: 0 50%; background: linear-gradient(#f3f5f6, #aab0b4 45%, #63686c); }
+.lamp-post { width: 26px; height: 26px; background: conic-gradient(#e3e6e8, #83898e, #e9ecee, #7b8186, #e3e6e8); }
+.lamp-arm { position: absolute; height: 18px; border-radius: 9px; transform-origin: 0 0; background: linear-gradient(#8d9398, #f6f7f8 30%, #aab0b4 60%, #5e6367); }
 .lamp-switch { position: absolute; width: 196px; height: 196px; margin: -98px; border-radius: 50%; }
 .lamp-switch .disc { left: 50%; top: 50%; }
 .shade { background: conic-gradient(from calc(300deg), #4c5054, #1c1d1f 25%, #0e0f10 50%, #222426 75%, #4c5054); box-shadow: inset 0 0 1px #ffffff18; }

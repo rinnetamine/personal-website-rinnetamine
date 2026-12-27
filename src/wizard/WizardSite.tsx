@@ -1,35 +1,30 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import Book from './Book';
-import { FLOORS, books, robes, runes, spells } from './content';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { FLOORS } from './content';
 import palette from './palette.json';
-import { Scene, loadArt, type Robe, type Spell } from './scene';
+import { Scene, loadArt } from './scene';
 import './wizard.css';
 
 const colours = Object.fromEntries(Object.entries(palette).map(([name, value]) => [`--${name}`, value]));
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 const TOP = FLOORS.length - 1;
-/** Share of the way to the next floor during which a floor is still at rest. */
-const REST = 0.16;
-
-const Tip = ({ name, note }: { name: string; note?: string }) => (
-  <span className="wz-tip"><b>{name}</b>{note && <span>{note}</span>}</span>
-);
+/** The first floor is reached, wall open, from here on. */
+const REACHED = 0.97;
 
 export default function WizardSite() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const travel = useRef<(floor: number) => void>(() => {});
-  const viaStart = useRef(false);
+  /** He was sent by a control, so focus follows him to the next floor. */
+  const sent = useRef(false);
   const [scene, setScene] = useState<Scene>();
   const live = useRef<Scene>();
-  const [track, setTrack] = useState({ gate: 0, floor: 0 });
-  const trackRef = useRef(track);
+  /** Scroll distance from one floor to the next, in CSS pixels. */
+  const [track, setTrack] = useState(0);
+  const trackRef = useRef(0);
   /** The floor the visitor is resting on, or null between floors. */
   const [floor, setFloor] = useState<number | null>(0);
   const [nearest, setNearest] = useState(0);
-  const [robe, setRobe] = useState<Robe>('violet');
-  const [spell, setSpell] = useState<Spell>();
-  const [open, setOpen] = useState<(typeof books)[number]>();
+  const [freed, setFreed] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -37,26 +32,19 @@ export default function WizardSite() {
     let last = 0;
     let position = 0;
     let velocity = 0;
+    let way = 1;
+    let heading = 0;
     let tween: { from: number; to: number; start: number; ms: number } | null = null;
     let touching = false;
     let scrolledAt = 0;
 
-    const toScroll = (at: number) => {
-      const { gate, floor } = trackRef.current;
-      return at <= 1 ? at * gate : gate + (at - 1) * floor;
-    };
-    const target = () => {
-      const { gate, floor } = trackRef.current;
-      if (!gate) return 0;
-      const y = window.scrollY;
-      return Math.min(TOP, Math.max(0, y <= gate ? y / gate : 1 + (y - gate) / floor));
-    };
+    const toScroll = (at: number) => at * trackRef.current;
+    const target = () => (trackRef.current ? Math.min(TOP, Math.max(0, window.scrollY / trackRef.current)) : 0);
     const glide = (to: number, ms: number) => (tween = { from: window.scrollY, to: toScroll(to), start: performance.now(), ms });
 
     travel.current = (to) => {
       if (reduced.matches) return window.scrollTo(0, toScroll(to));
-      const from = target();
-      glide(to, from < 1 && to === 1 ? 4200 : 2200);
+      glide(to, 1200 + 7000 * Math.abs(to - target()));
     };
     const cancel = () => (tween = null);
     const touch = (event: TouchEvent) => {
@@ -75,6 +63,8 @@ export default function WizardSite() {
         if (t === 1) tween = null;
       }
       const to = target();
+      if (to !== heading) way = Math.sign(to - heading);
+      heading = to;
       if (reduced.matches) {
         position = Math.round(to);
       } else {
@@ -82,14 +72,11 @@ export default function WizardSite() {
         velocity += ((to - position) * 70 - velocity * 13) * dt;
         position = Math.min(TOP, Math.max(0, position + velocity * dt));
         if (Math.abs(to - position) < 0.0005 && Math.abs(velocity) < 0.001) position = to;
-        // nobody should be left standing in the middle of a spell
-        const base = Math.floor(to);
-        const part = to - base;
-        if (!tween && !touching && now - scrolledAt > 220 && part > (base === 0 ? 0.6 : REST) && part < 0.998) glide(part > (base === 0 ? 0.7 : 0.4) ? base + 1 : base, 1300);
+        // a wall is never left half open
+        if (!tween && !touching && now - scrolledAt > 220 && to > 0.74 && to < 0.998) glide(1, 1300);
       }
-      live.current?.render(position, now / 1000, reduced.matches);
-      const base = Math.floor(position + 0.03);
-      setFloor(position - base < (base === 0 ? 0.05 : REST) ? base : null);
+      live.current?.render(position, now / 1000, way, reduced.matches);
+      setFloor(position < 0.03 ? 0 : position > REACHED ? 1 : null);
       setNearest(Math.round(position));
     };
 
@@ -100,9 +87,9 @@ export default function WizardSite() {
         const at = target();
         const { clientWidth, clientHeight } = stage.current!;
         const next = new Scene(canvas.current!, art, clientWidth, clientHeight);
-        if (live.current) next.robe = live.current.robe;
+        if (live.current) next.freedAt = live.current.freedAt;
         live.current = next;
-        trackRef.current = { gate: next.ascent * next.scale * 1.6, floor: clientHeight * 1.5 };
+        trackRef.current = next.ascent * next.scale * 2;
         setTrack(trackRef.current);
         setScene(next);
         // keep the visitor on the same floor when the window changes size
@@ -133,35 +120,39 @@ export default function WizardSite() {
     };
   }, []);
 
-  const start = () => {
-    viaStart.current = true;
-    travel.current(1);
+  const send = (to: number) => {
+    sent.current = true;
+    travel.current(to);
+  };
+  const start = () => send(1);
+
+  const free = () => {
+    live.current!.freedAt = performance.now() / 1000;
+    setFreed(true);
+    stage.current!.querySelector<HTMLElement>('.wz-nav button')!.focus({ preventScroll: true });
   };
 
+  // With nothing focused, Enter starts the climb, and Enter or Space frees what is behind the open wall.
   useEffect(() => {
-    if (floor !== 0) return;
+    if (floor === null || (floor === 1 && freed)) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Enter' && event.target === document.body) start();
+      if (event.target !== document.body || !(event.key === 'Enter' || (event.key === ' ' && floor === 1))) return;
+      event.preventDefault();
+      (floor === 0 ? start : free)();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [floor]);
+  }, [floor, freed]);
 
   // The control that was pressed disappears with its floor, so focus moves on with the visitor.
   useEffect(() => {
-    if (floor === 0 && document.activeElement?.closest('.wz-nav')) stage.current!.querySelector<HTMLElement>('.wz-start button')!.focus({ preventScroll: true });
-    if (floor === 1 && viaStart.current) {
-      viaStart.current = false;
-      stage.current!.querySelector<HTMLElement>('#floor-1')!.focus({ preventScroll: true });
-    }
+    if (floor === null || !sent.current) return;
+    sent.current = false;
+    stage.current!.querySelector<HTMLElement>(floor === 0 ? '.wz-start button' : '.wz-free, .wz-nav button')!.focus({ preventScroll: true });
   }, [floor]);
 
   const px = scene?.scale ?? 3;
-  const at = (box?: { x: number; y: number; w: number; h: number }): CSSProperties =>
-    box ? { left: box.x * px, top: (box.y - 1) * px, width: box.w * px, height: box.h * px } : {};
-  const section = (n: number, className: string, children: ReactNode) => (
-    <section className={`wz-floor ${className}`} data-shown={floor === n} aria-labelledby={`floor-${n}`}>{children}</section>
-  );
+  const opening = scene?.opening;
   const cursor = Math.min(4, px);
 
   return (
@@ -174,66 +165,22 @@ export default function WizardSite() {
           <div className="wz-start"><button className="wz-plaque" type="button" onClick={start}>Press start</button></div>
         </section>
 
-        {section(1, 'wz-robing', <>
-          <div className="wz-scroll">
-            <h2 id="floor-1" tabIndex={-1}>{FLOORS[1]}</h2>
-            <p>Pick a robe. You keep it for the rest of the climb.</p>
-          </div>
-          {robes.map((r, i) => (
-            <button key={r.id} type="button" className="wz-spot" style={at(scene?.spots.robes[i])} aria-pressed={robe === r.id}
-              onClick={() => { setRobe(r.id); live.current!.robe = r.id; }}>
-              <Tip name={r.name} note={r.note} />
-            </button>
-          ))}
-        </>)}
-
-        {section(2, '', <>
-          <div className="wz-scroll">
-            <h2 id="floor-2">{FLOORS[2]}</h2>
-            <p>Three of these books open.</p>
-          </div>
-          {books.map((book, i) => (
-            <button key={book.id} type="button" className="wz-spot wz-tome" style={at(scene?.spots.tomes[i])} onClick={() => setOpen(book)}>
-              <span className="wz-label">{book.title}</span>
-            </button>
-          ))}
-        </>)}
-
-        {section(3, '', <div className="wz-menu">
-          <h2 id="floor-3">{FLOORS[3]}</h2>
-          <ul>
-            {spells.map((s) => (
-              <li key={s.id}>
-                <button type="button" onClick={() => { setSpell(s.id); live.current!.cast(s.id, performance.now() / 1000); }}>
-                  <span className="wz-slot"><img src={`/wizard/spell-${s.id}.png`} alt="" width={18} height={18} /></span>
-                  <span>{s.name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p aria-live="polite">{spells.find((s) => s.id === spell)?.note ?? 'Pick a spell to cast it.'}</p>
-        </div>)}
-
-        {section(4, '', <>
-          <h2 id="floor-4" className="wz-carved">{FLOORS[4]}</h2>
-          {runes.map((rune, i) => (
-            <a key={rune.id} className="wz-spot wz-rune" style={at(scene?.spots.runes[i])} href={rune.href} {...(rune.id === 'email' ? {} : { target: '_blank', rel: 'noreferrer' })}>
-              <span className="wz-label">{rune.name}</span>
-            </a>
-          ))}
-        </>)}
+        <section className="wz-floor" data-shown={floor === 1} aria-label={FLOORS[1]}>
+          {opening && !freed && <button type="button" className="wz-free" aria-label="Free the sleeping dragon" onClick={free}
+            style={{ left: opening.x * px, top: (opening.y - 1) * px, width: opening.w * px, height: opening.h * px }} />}
+          <p className="wz-hidden" role="status">{freed && 'The dragon wakes and flies out into the night.'}</p>
+        </section>
 
         <nav className="wz-nav" data-shown={nearest > 0} aria-label="Floors">
-          {nearest < TOP && <button key="up" type="button" className="wz-slot" onClick={() => travel.current(nearest + 1)}>
-            <img src="/wizard/up.png" alt="" width={18} height={18} /><Tip name={`Up: ${FLOORS[nearest + 1]}`} />
+          {nearest < TOP && <button key="up" type="button" className="wz-slot" onClick={() => send(nearest + 1)}>
+            <img src="/wizard/up.png" alt="" width={18} height={18} /><span className="wz-tip">{`Up: ${FLOORS[nearest + 1]}`}</span>
           </button>}
-          <button key="down" type="button" className="wz-slot" onClick={() => travel.current(Math.max(0, nearest - 1))}>
-            <img src="/wizard/down.png" alt="" width={18} height={18} /><Tip name={`Down: ${FLOORS[Math.max(0, nearest - 1)]}`} />
+          <button key="down" type="button" className="wz-slot" onClick={() => send(Math.max(0, nearest - 1))}>
+            <img src="/wizard/down.png" alt="" width={18} height={18} /><span className="wz-tip">{`Down: ${FLOORS[Math.max(0, nearest - 1)]}`}</span>
           </button>
         </nav>
       </main>
-      {open && <Book project={open} spread={scene!.wide} onClose={() => setOpen(undefined)} />}
-      <div style={{ height: `calc(100svh + ${track.gate + track.floor * (TOP - 1)}px)` }} />
+      <div style={{ height: `calc(100svh + ${track * TOP}px)` }} />
     </div>
   );
 }

@@ -1,12 +1,19 @@
-"""Gate scenery: sky, moon, clouds, mountains, forest, tower and courtyard."""
+"""Outdoor scenery: sky, moon, clouds, mist, mountains, forest, the tower wall and the courtyard."""
 import numpy as np
 
 from px import *
 
-TW, TH = 380, 840          # tower sprite
-CX = TW // 2
-GROUND = 784               # y where the courtyard starts, shared with Gate.tsx
+TH = 840                   # world height of the gate; the wall goes SKY rows higher
+SKY = 160
+TURN = 704                 # columns once around the shaft
+CX = TURN // 2             # column of the portal
+GROUND = 784               # y where the courtyard starts, shared with scene.ts
 R = 112                    # shaft radius
+GAL = 452                  # gallery
+COURSE = 11
+FLOOR = (111, 299)         # the dragon's floor, between two string courses
+OPEN = 4.6 - 2 * np.pi     # angle at which its wall opens, once the tower has turned that far
+TAIL = 1.3                 # the window with the tail, measured from there
 rng = np.random.default_rng(7)
 
 
@@ -114,97 +121,86 @@ def forest(w, h, seed, ramp, size):
 # ---------------------------------------------------------------- tower
 
 def tower():
-    img = blank(TW, TH)
+    """The wall unrolled: one column per step around the shaft, rows from world y -SKY to TH.
+
+    Returned as channels, not colours, because the tower turns under a fixed moon and is lit while it is drawn:
+    red is the brightness of bare stone, green the palette index of anything painted on it (255 for bare stone,
+    +64 for things that give their own light), blue the distance to the middle of the stone (128 is zero).
+    """
+    img = blank(TURN, SKY + TH)
+    shape = img.shape
     x, y = grid(img)
-    row = np.arange(TH) + .5
-    # radius: plinth flares towards the ground, gallery juts out
-    rad = np.full(TH, float(R))
-    rad += 26 * np.clip((row - (GROUND - 92)) / 92, 0, 1)**1.7
-    GAL = 452
-    rad = np.where((row > GAL - 12) & (row < GAL + 10), R + 15, rad)
-    rad = np.where((row >= GAL + 10) & (row < GAL + 34), R + 15 - 15 * np.clip((row - GAL - 10) / 24, 0, 1)**.8, rad)
-    rr = rad[:, None]
-    u = (x - CX) / rr
-    m = (np.abs(u) < 1) & (y < GROUND + 4 + 8 * np.sqrt(np.clip(1 - u**2, 0, 1)))
-    a = np.arcsin(np.clip(u, -1, 1))
-    # courses bend upwards in the middle the further they are above the eye
-    bend = np.clip((GROUND - 50 - y) / 620, -.05, 1) * 26
-    yc = y + bend * np.cos(a) - bend * .5
+    y = y - SKY
+    a = (x - CX) / R
+    glow = np.zeros(shape, bool)
+    val = np.zeros(shape) + .4
+    centre = np.zeros(shape)
 
     def stones(y0, y1, course, width, seed, base=.5, vary=.17):
-        """Masonry between two curved heights; returns the value map."""
-        sel = m & (yc >= y0) & (yc < y1)
-        k = np.floor((yc - y0) / course).astype(int)
-        fy = (yc - y0) / course - k
+        sel = (y >= y0) & (y < y1)
+        k = np.clip(np.floor((y - y0) / course).astype(int), 0, 399)
+        fy = (y - y0) / course - k
         r = np.random.default_rng(seed)
         off = r.random(400)
-        wid = width * (.8 + .5 * r.random(400))
-        q = a / wid[np.clip(k, 0, 399)] + off[np.clip(k, 0, 399)] * 7 + 50
+        count = np.round(2 * np.pi / (width * (.85 + .4 * r.random(400))))[k]   # whole stones per ring, so the ring closes
+        q = (x / TURN + off[k]) * count
         b = np.floor(q).astype(int)
         fx = q - b
-        tone = r.random((400, 128))[np.clip(k, 0, 399), b % 128]
-        px_w = wid[np.clip(k, 0, 399)] * rr * np.maximum(np.cos(a), .15)
-        ex, ey = 1 / np.maximum(px_w, 2), 1 / course
-        val = base + (tone - .5) * 2 * vary
-        val += .13 * (fy < ey * 2) + .08 * (fx < ex * 2) - .12 * (fy > 1 - ey * 2) - .1 * (fx > 1 - ex * 1.6)
-        val = np.where((fy < ey) | (fx < ex), base - .36, val)
-        return sel, val
-
-    val = np.zeros(img.shape) + .4
-    for sel, v in (stones(-60, GROUND - 92, 11, .2, 1),
-                   stones(GROUND - 92, GROUND + 40, 17, .24, 2, .52, .15)):
+        size = TURN / count
+        tone = r.random((400, 128))[k, (b % count.astype(int)) % 128]
+        ex, ey = 1 / size, 1 / course
+        v = base + (tone - .5) * 2 * vary
+        v += .13 * (fy < ey * 2) + .08 * (fx < ex * 2) - .12 * (fy > 1 - ey * 2) - .1 * (fx > 1 - ex * 1.6)
+        v = np.where((fy < ey) | (fx < ex), base - .36, v)
         val[sel] = v[sel]
-    grime = noise(TW, TH, 46, 5) * .5 + noise(TW, TH, 15, 6) * .3 + noise(TW, TH, 5, 8) * .2
-    val += (grime - .5) * .5
-    chip = noise(TW, TH, 3, 21) > .86
-    val -= chip * .1
+        centre[sel] = ((.5 - fx) * size)[sel]
 
-    # carved string courses
-    def band(yb, hgt, dent=True):
+    stones(-SKY - 5, GROUND - 92, COURSE, .2, 1)
+    stones(GROUND - 92, TH, 17, .24, 2, .52, .15)
+
+    def wrap(n):
+        """Fade the right end of a noise field into its left end."""
+        f = np.clip((np.arange(TURN) - TURN + 48) / 48, 0, 1)
+        return n * (1 - f) + n[:, :1] * f
+    grime = wrap(noise(TURN, SKY + TH, 46, 5) * .5 + noise(TURN, SKY + TH, 15, 6) * .3 + noise(TURN, SKY + TH, 5, 8) * .2)
+    val += (grime - .5) * .5 - .1 * (noise(TURN, SKY + TH, 3, 21) > .86)
+
+    def band(yb, hgt):
         nonlocal val
-        s = m & (yc >= yb) & (yc < yb + hgt)
-        f = (yc - yb) / hgt
+        s = (y >= yb) & (y < yb + hgt)
+        f = (y - yb) / hgt
         prof = np.interp(f, [0, .12, .2, .5, .62, .7, 1], [.95, .8, .5, .62, .3, .6, .28])
-        if dent:
-            t = np.floor(a / .075)
-            prof = np.where((f > .66), np.where(t % 2 == 0, .66, .12), prof)
+        prof = np.where(f > .66, np.where(np.floor(x / 8) % 2 == 0, .66, .12), prof)
         val = np.where(s, prof, val)
-        under = m & (yc >= yb + hgt) & (yc < yb + hgt + 5)
-        val = np.where(under, val - .24, val)
-    band(GROUND - 104, 14)
-    band(604, 11)
-    band(300, 11)
-    band(150, 11)
+        val = np.where((y >= yb + hgt) & (y < yb + hgt + 5), val - .24, val)
+    for yb in (GROUND - 104, 604, FLOOR[1], FLOOR[0] - 11, -90):
+        band(yb, 14 if yb > 650 else 11)
 
     # gallery: parapet slab, corbels below
-    s = m & (y > GAL - 12) & (y <= GAL + 10)
+    s = (y > GAL - 12) & (y <= GAL + 10)
     f = (y - GAL + 12) / 22
-    quat = np.abs(((a / .16) % 1) - .5)
+    quat = np.abs(((x / 17.6) % 1) - .5)
     slab = np.interp(f, [0, .1, .16, .24, .3, .8, .86, 1], [1., .85, .4, .7, .5, .5, .75, .35])
     slab = np.where((f > .3) & (f < .8) & (quat < .3) & (np.abs(f - .55) / .25 + quat / .3 < 1.05), .12, slab)
     val = np.where(s, slab, val)
-    s = m & (y > GAL + 10) & (y < GAL + 34)
-    g = (a / .15) % 1
+    s = (y > GAL + 10) & (y < GAL + 34)
+    g = (x / 17.6) % 1
     arch = (y - GAL - 10) / 24
-    cor = np.where((g < .5), .72 - .5 * arch - .3 * (g > .36), .1)
+    cor = np.where(g < .5, .72 - .5 * arch - .3 * (g > .36), .1)
     cor = np.where((g >= .5) & (arch < .28 - .28 * np.sin((g - .5) * 2 * np.pi)), .62, cor)
     val = np.where(s, cor, val)
-    s = m & (y >= GAL + 34) & (y < GAL + 46)
-    val = np.where(s, val - .3 * (1 - (y - GAL - 34) / 12), val)
+    val = np.where((y >= GAL + 34) & (y < GAL + 46), val - .3 * (1 - (y - GAL - 34) / 12), val)
+    val *= np.interp(y, [-SKY, 420, 700, GROUND], [.8, .9, 1., .96])
 
-    # cylinder light: moon from the left, falling to shadow on the right
-    light = 1.02 - .74 * (np.clip(a / (np.pi / 2), -1, 1) * .5 + .5)**.85
-    light = np.where(a < -1.32, light + .22, light)
-    light += .10 * np.exp(-((a - 1.38) / .12)**2)
-    lift = np.interp(row, [0, 420, 700, GROUND], [.78, .9, 1., .96])[:, None]
-    shade(img, m, STONE, np.clip(val * light * lift * 1.06 + .03, .03, 1), .75)
+    def stone(mask, value):
+        v = np.broadcast_to(value, shape)
+        val[mask] = v[mask]
+        img[mask] = CLEAR
 
     # ---- windows
-    def window(ang, yb, w, h, glow=True, bars=True):
-        cx = CX + np.sin(ang) * R
-        sq = np.cos(ang)
-        by = yb - (np.clip((GROUND - 50 - yb) / 620, 0, 1) * 26) * (np.cos(ang) - .5)
-        lx, ly = (x - cx) / sq, by - y
+    def window(ang, by, w, h, lit=True):
+        lx = (x - CX - ang * R + TURN / 2) % TURN - TURN / 2
+        ly = by - y
 
         def lancet(half, height, base=0):
             spring = height - half * 1.5
@@ -212,80 +208,40 @@ def tower():
             return (ly > base) & (ly < height) & (np.abs(lx) < half * np.where(ly > spring, c, 1))
         frame = lancet(w / 2 + 7, h + 8, -1)
         inner = lancet(w / 2, h)
-        cut = lancet(w / 2 + 2, h + 2, -1)
-        # voussoirs and jambs
-        ang2 = np.arctan2(ly - (h - w * .75), lx)
-        joint = np.where(ly > h - w * .75, (ang2 * 4.2) % 1 < .16, (ly % 10) < 1)
-        fv = .74 - .24 * (lx > 0) - .4 * joint - .22 * ang * 1.1 + .1 * (noise(TW, TH, 4, 31) - .5)
-        shade(img, frame, STONE, fv, .6)
-        ring = frame & ~lancet(w / 2 + 6, h + 7, -1)
-        fill(img, ring, 'night2')
-        fill(img, cut & ~inner, 'ink')
-        reveal = inner & (lx < -w / 2 + 3)
-        if glow:
+        joint = np.where(ly > h - w * .75, (np.arctan2(ly - (h - w * .75), lx) * 4.2) % 1 < .16, (ly % 10) < 1)
+        stone(frame, .8 - .12 * (lx > 0) - .4 * joint)
+        fill(img, frame & ~lancet(w / 2 + 6, h + 7, -1), 'night2')
+        fill(img, lancet(w / 2 + 2, h + 2, -1) & ~inner, 'ink')
+        lattice = ((lx + ly) % 8 < 1) | ((lx - ly) % 8 < 1)
+        if lit:
             d = np.hypot(lx * 1.1, (ly - h * .34) * .62) / (h * .5)
-            shade(img, inner, ['wood3', 'gold1', 'gold2', 'gold3', 'gold4'], 1.02 - d * .95 + .14 * (noise(TW, TH, 5, 41) - .5), .9)
-            fill(img, reveal, 'gold1')
-            if bars:
-                lat = ((lx + ly) % 8 < 1) | ((lx - ly) % 8 < 1)
-                fill(img, inner & lat, 'wood2')
+            shade(img, inner, ['wood3', 'gold1', 'gold2', 'gold3', 'gold4'], 1.02 - d * .95 + .14 * (noise(TURN, SKY + TH, 5, 41) - .5), .9)
+            fill(img, inner & (lx < -w / 2 + 3), 'gold1')
+            fill(img, inner & lattice, 'wood2')
             fill(img, inner & (np.abs(lx) < 1.1), 'wood1')
             fill(img, inner & (np.abs(ly - h * .56) < 1), 'wood1')
+            glow[inner] = True
         else:
             shade(img, inner, ['ink', 'night1', 'night2', 'night3'], .3 + .3 * (lx + ly) / h, .9)
-            fill(img, inner & (((lx + ly) % 8 < 1) | ((lx - ly) % 8 < 1)), 'ink')
+            fill(img, inner & lattice, 'ink')
             fill(img, inner & (np.abs(lx) < 1.1), 'ink')
         sill = (ly <= 0) & (ly > -7) & (np.abs(lx) < w / 2 + 11)
-        shade(img, sill, STONE, .86 + ly * .08 - .22 * (lx > 0) - .2 * ang, .5)
+        stone(sill, .92 + ly * .08)
         fill(img, (ly <= -7) & (ly > -9) & (np.abs(lx) < w / 2 + 10), 'night1')
-        return cx, by
+        return inner
 
     lights = []
-    for ang, yb, w, h, g in ((-.62, 590, 17, 48, True), (.55, 556, 17, 48, True), (0., 588, 15, 42, False), (1.12, 640, 13, 38, False),
-                             (-.78, 280, 17, 48, True), (.1, 262, 17, 48, False), (.8, 238, 17, 48, True), (-.3, 120, 17, 48, True), (.5, 90, 17, 48, False)):
-        cx, by = window(ang, yb, w, h, g)
-        if g:
-            lights.append((int(cx), int(by - h * .4)))
-    # robing-room window above the gallery, with the robe stands in silhouette
-    cx, by = window(0, 430, 50, 78, True, False)
-    base = int(by)
-    lights.append((CX, base - 36))
-    for sx, sh in ((-14, 34), (13, 38)):
-        body = poly(img, curve([(CX + sx - 4, base - sh), (CX + sx + 4, base - sh), (CX + sx + 9, base - sh + 9), (CX + sx + 6, base - sh + 14), (CX + sx + 8, base - 6),
-                                (CX + sx - 8, base - 6), (CX + sx - 6, base - sh + 14), (CX + sx - 9, base - sh + 9)]))
-        fill(img, body, 'wood1')
-        line(img, [(CX + sx, base - sh - 4), (CX + sx, base - 1)], 'wood1')
-        line(img, [(CX + sx - 5, base - 1), (CX + sx + 5, base - 1)], 'wood1')
-    for sx in (-34, 34):
-        lights.append((CX + sx, base - 20))
-
-    # ---- buttresses
-    for side in (-1, 1):
-        bx = CX + side * 116
-        for yy in range(GROUND - 150, GROUND + 9):
-            f = (yy - GROUND + 150) / 158
-            half = 13 + 5 * (f > .34) + 6 * (f > .7)
-            cap = f < .12
-            if cap:
-                half = 1 + 12 * f / .12
-            for xx in range(int(bx - half), int(bx + half)):
-                q = (xx - bx) / half
-                step = min(abs(f - .34), abs(f - .7))
-                course = int((yy - 3) / 13)
-                jx = (xx + course * 11) % 22
-                v = .62 - .2 * (q > .1) - .16 * (q > .72) + .2 * (q < -.82) + .2 * (0 <= f - .34 < .02 or 0 <= f - .7 < .02 or cap and q < 0)
-                v += (.5 - ((course * 37 + (xx + course * 11) // 22 * 53) % 17) / 17) * .2
-                if not cap and ((yy - 3) % 13 == 0 or jx == 0):
-                    v -= .3
-                if step * 158 < 3 and f < max(.34, .7) and (0 > f - .34 > -.02 or 0 > f - .7 > -.02):
-                    v -= .3
-                v *= .98 if side < 0 else .62
-                if 0 <= xx < TW and yy < TH:
-                    b = BAYER[yy % 4, xx % 4]
-                    img[yy, xx] = IDX[STONE[int(np.clip(v * 8 + .5 + (b - .5) * .7 + (grime[yy, xx] - .5) * 2.4, 0, 8))]]
-            for xx in (int(bx - half) - 1, int(bx + half)):
-                if 0 <= xx < TW and yy < TH:
-                    img[yy, xx] = IDX['ink']
+    for ang, by, w, h, lit in ((-.62, 590, 17, 48, 1), (.55, 556, 17, 48, 1), (0., 588, 15, 42, 0), (1.12, 640, 13, 38, 0), (1.9, 566, 17, 48, 1), (2.7, 590, 17, 48, 0),
+                               (-2.5, 560, 17, 48, 1), (-1.6, 584, 15, 42, 0), (0., 432, 24, 62, 1), (1.05, 436, 17, 48, 0), (2.1, 432, 24, 62, 1), (-2.1, 432, 24, 62, 1), (-1.05, 436, 17, 48, 1),
+                               (3.1, 436, 17, 48, 0), (-.5, 372, 13, 34, 0), (1.6, 366, 13, 34, 1),
+                               (OPEN + 2.2, 270, 17, 48, 1), (OPEN + 3.1, 240, 17, 48, 0), (OPEN - 2.2, 250, 17, 48, 1),
+                               (OPEN - .5, 68, 17, 48, 1), (OPEN + .45, 40, 17, 48, 0), (OPEN + 1.7, 60, 17, 48, 1)):
+        window(ang, by, w, h, lit)
+        if lit:
+            lights.append((round(ang * R), int(by - h * .4)))
+    # the window the dragon's tail hangs out of: no glass left in it
+    broken = window(OPEN + TAIL, 192, 26, 44, False)
+    fill(img, broken, 'ink')
 
     # ---- portal
     by = GROUND + 2
@@ -296,97 +252,141 @@ def tower():
         c = np.sqrt(np.clip(1 - np.clip((ly - spring) / (half * 1.25), 0, 1)**1.8, 0, 1))
         return (ly >= 0) & (ly < height) & (np.abs(lx) < half * np.where(ly > spring, c, 1))
     dist = np.arctan2(ly - 62, lx)
-    for half, height, tone, seg in ((47, 124, .82, 3.4), (41, 117, .34, 0), (38, 114, .7, 5.), (33, 108, .28, 0), (30, 105, .58, 6.2)):
+    for half, height, tone, seg in ((47, 124, .86, 3.4), (41, 117, .36, 0), (38, 114, .74, 5.), (33, 108, .3, 0), (30, 105, .62, 6.2)):
         z = arch_(half, height)
-        v = tone - .2 * (lx > 0) + .12 * (noise(TW, TH, 4, half) - .5)
+        v = tone - .1 * (lx > 0) + .12 * (noise(TURN, SKY + TH, 4, half) - .5)
         if seg:
             v = v - .42 * np.where(ly > 62, (dist * seg) % 1 < .09, (ly % 14) < 1)
-        shade(img, z, STONE, v, .6)
+        stone(z, v)
         fill(img, z & ~np.roll(z, 1, 0) | z & ~np.roll(z, 1, 1) & (lx < 0), 'stone3' if seg else 'night1')
-    # runes on the middle arch
     glyphs = ['a a\naaa\n a ', 'aa \n a \n aa', ' a \naaa\na a', 'a  \naa \na a', 'aaa\n a \na a', ' aa\na  \naaa', 'a a\n a \na a']
     for i in range(11):
         t = np.pi * (i + .5) / 11
         gx, gy = CX + np.cos(t) * 35.2, by - 63 - np.sin(t) * 45.5
-        stamp(img, int(gx) - 1, int(gy) - 1, glyphs[i % 7].split('\n'), {'a': 'spell2'})
+        stamp(img, int(gx) - 1, int(gy) - 1 + SKY, glyphs[i % 7].split('\n'), {'a': 'spell2'})
     door = arch_(26, 100)
     plank = np.floor((lx + 26) / 6.5)
     tone = np.array([.52, .66, .44, .6, .56, .42, .62, .46, .5])[np.clip(plank, 0, 8).astype(int)]
-    grain = .16 * np.sin(lx * 2.1 + 2.5 * np.sin(ly * .09 + plank)) + .16 * (noise(TW, TH, 7, 77) - .5)
+    grain = .16 * np.sin(lx * 2.1 + 2.5 * np.sin(ly * .09 + plank)) + .16 * (noise(TURN, SKY + TH, 7, 77) - .5)
     v = tone + grain - .34 * ((lx + 26) % 6.5 < 1) - .16 * (ly > 70) * (ly - 70) / 30 - .1 * (lx > 0)
     shade(img, door, WOOD, v, .6)
     fill(img, door & ~arch_(25, 98), 'ink')
     fill(img, door & (np.abs(lx) < .8), 'ink')
-    # iron: straps, studs, rings
     for yy in (18, 46, 74):
         strap = door & (np.abs(ly - yy) < 2.6)
-        shade(img, strap, STONE, .56 - .1 * (ly - yy < 0) * 2 + .1 * (np.abs(lx) % 9 < 1), .4)
+        shade(img, strap, STONE, .56 - .2 * (ly - yy < 0) + .1 * (np.abs(lx) % 9 < 1), .4)
         fill(img, door & (np.abs(ly - yy + 3) < .6), 'ink')
         for xx in range(-22, 24, 9):
-            stamp(img, CX + xx, by - yy - 1, ['ab', 'bc'], {'a': 'stone4', 'b': 'stone2', 'c': 'night2'})
-        for sg in (-1, 1):
-            ex = CX + sg * 6
-            stamp(img, ex - 2, by - yy - 4, [' a ', 'a a', ' a '][0:1], {'a': 'stone2'})
+            stamp(img, CX + xx, by - yy - 1 + SKY, ['ab', 'bc'], {'a': 'stone4', 'b': 'stone2', 'c': 'night2'})
     for sg in (-1, 1):
-        stamp(img, CX + sg * 6 - 4 + (sg > 0), by - 40, ['  gg   ', ' gGGg  ', 'gG  Gg ', 'g    g ', 'g    g ', 'gg  gg ', ' gggg  '], {'g': 'gold1', 'G': 'gold3'})
+        stamp(img, CX + sg * 6 - 4 + (sg > 0), by - 40 + SKY, ['  gg   ', ' gGGg  ', 'gG  Gg ', 'g    g ', 'g    g ', 'gg  gg ', ' gggg  '], {'g': 'gold1', 'G': 'gold3'})
 
     # ---- lanterns either side
     for sg in (-1, 1):
-        ox = CX + sg * 60
-        oy = by - 102
+        ox = CX + sg * 63
+        oy = by - 102 + SKY
         line(img, [(CX + sg * 48, oy - 4), (ox, oy - 4)], 'ink')
         line(img, [(CX + sg * 48, oy - 5), (ox, oy - 5)], 'stone2')
         line(img, [(CX + sg * 49, oy + 2), (ox - sg * 5, oy - 4)], 'stone1')
+        before = img.copy()
         stamp(img, ox - 5, oy - 3, [
             '    kk     ', '    ss     ', '   kssk    ', '  kSsssk   ', ' kSssssnk  ', ' knnnnnnk  ', ' kGgkkgGk  ', ' kGWkkWGk  ',
             ' kWWkkWWk  ', ' kWWkkWWk  ', ' kGWkkWGk  ', ' kGgkkgGk  ', ' knnnnnnk  ', '  kSssnk   ', '   ksnk    ', '    kk     '],
             {'k': 'ink', 's': 'stone1', 'S': 'stone3', 'n': 'night3', 'G': 'gold2', 'g': 'gold1', 'W': 'gold4'})
-        lights.append((ox, oy + 5))
+        glow |= img != before
+        lights.append((ox - CX, by - 97))
 
     # ---- banners
-    for ang in (-.83, .83):
-        bx = int(CX + np.sin(ang) * (R + 1))
+    for ang in (-.87, .87, 2.4, -2.4):
+        bx = int(CX + ang * R)
         t0 = GROUND - 176
-        hw = 12
+        hw = 14
         z = (np.abs(x - bx) < hw) & (y > t0) & (y < t0 + 66 - np.abs(np.abs(x - bx) - 6) * 1.2 + 4)
-        v = .52 + .2 * np.sin((x - bx) * .55 + (y - t0) * .045) - .16 * (ang > 0) - .1 * (y - t0) / 66
+        v = .56 + .2 * np.sin((x - bx) * .55 + (y - t0) * .045) - .1 * (y - t0) / 66
         shade(img, z, ROBE, v, .7)
         edge = z & ~(np.roll(z, 1, 1) & np.roll(z, -1, 1) & np.roll(z, -2, 0))
-        shade(img, edge, GOLD, .56 - .2 * (ang > 0), .5)
-        outline_ = (np.roll(z, 1, 1) | np.roll(z, -1, 1) | np.roll(z, -1, 0) | np.roll(z, 2, 0)) & ~z
-        fill(img, outline_, 'ink')
-        line(img, [(bx - hw - 3, t0 - 1), (bx + hw + 2, t0 - 1)], 'gold2')
-        line(img, [(bx - hw - 3, t0), (bx + hw + 2, t0)], 'wood2')
+        shade(img, edge, GOLD, .56, .5)
+        fill(img, (np.roll(z, 1, 1) | np.roll(z, -1, 1) | np.roll(z, -1, 0) | np.roll(z, 2, 0)) & ~z, 'ink')
+        line(img, [(bx - hw - 3, t0 - 1 + SKY), (bx + hw + 2, t0 - 1 + SKY)], 'gold2')
+        line(img, [(bx - hw - 3, t0 + SKY), (bx + hw + 2, t0 + SKY)], 'wood2')
         # d20, the same mark as the site favicon
-        stamp(img, bx - 7, t0 + 13, [
+        stamp(img, bx - 7, t0 + 13 + SKY, [
             '       G       ', '     GGgGG     ', '   GG  g  GG   ', ' GG   g g   GG ', ' Gg   g g   gG ', ' G gg ggg gg G ', ' G  SSSSSSS  G ', ' G  gS   Sg  G ',
             ' G g  S S  g G ', ' G g  S S  g G ', ' Gg    S    gG ', ' GGgggg ggggGG ', '   GG  g  GG   ', '     GGgGG     ', '       G       '],
             {'G': 'gold3', 'g': 'gold1', 'S': 'gold4'})
 
-    # ---- ivy climbing the right side
+    # ---- ivy, thickest on the shaded side
     r = np.random.default_rng(14)
     leaf = [' ab ', 'abbc', 'abcc', ' cc ']
     keys = ({'a': 'moss2', 'b': 'moss1', 'c': 'ink'}, {'a': 'moss1', 'b': 'moss1', 'c': 'ink'}, {'a': 'stone2', 'b': 'moss2', 'c': 'moss1'})
-    for x0, y0, length, drift in ((CX + 112, GROUND, 250, -.02), (CX + 122, GROUND, 170, .03), (CX + 96, GROUND, 74, .1), (CX - 104, GROUND, 90, .1), (CX - 90, GROUND, 60, .16)):
-        px_, py_ = float(x0), float(y0)
+    for x0, y0, length, drift in ((150, GROUND, 330, -.02), (176, GROUND, 260, .03), (128, GROUND, 90, .1), (-136, GROUND, 110, .1), (-118, GROUND, 66, .16),
+                                  (250, GROUND, 420, .02), (-205, GROUND, 210, -.05), (330, GROUND, 520, -.03),
+                                  (OPEN * R + 60, 440, 100, .15), (OPEN * R - 100, 440, 70, -.1), (OPEN * R + 190, 600, 380, .06), (OPEN * R - 190, 118, 150, .1)):
+        px_, py_ = CX + float(x0), float(y0)
         for i in range(length):
             py_ -= 1
             px_ += drift + 1.1 * np.sin(i * .07 + x0) * .4
             th = (1 - i / length) * 12 + 1.5
             for _ in range(2 if i < length * .7 else 1):
-                lx_, ly_ = int(px_ + r.normal(0, th * .6)), int(py_ + r.integers(-2, 3))
+                lx_, ly_ = int(px_ + r.normal(0, th * .6)) % TURN, int(py_ + r.integers(-2, 3)) + SKY
                 stamp(img, lx_, ly_, leaf, keys[r.choice(3, p=[.5, .33, .17])])
 
-    # steps
-    for i, (half, yy, h) in enumerate(((44, GROUND + 1, 7), (54, GROUND + 8, 8), (66, GROUND + 16, 9))):
-        z = (np.abs(x - CX) < half) & (y > yy) & (y < yy + h)
-        f = (y - yy) / h
-        jo = ((x - CX + i * 9) % 25 < 1)
-        shade(img, z, STONE, np.where(f < .42, .8, .42) - .2 * jo - .1 * (x > CX) + .16 * (grime - .5), .6)
+    out = np.stack([np.clip(val * 40, 0, 51).round() * 5, np.where(img == CLEAR, 255, img + 64 * glow), np.clip(centre + 128, 0, 255)], -1).round().astype(np.uint8)
+    return out, lights
+
+
+def buttress():
+    """Square in plan, so it looks the same from every side."""
+    w, h = 54, 162
+    img = blank(w, h)
+    n = noise(w, h, 5, 61)
+    for yy in range(158):
+        f = yy / 158
+        cap = f < .12
+        half = 1 + 12 * f / .12 if cap else 13 + 5 * (f > .34) + 6 * (f > .7)
+        for xx in range(int(27 - half), int(27 + half)):
+            q = (xx - 27) / half
+            course = (yy - 3) // 13
+            jx = (xx + course * 11) % 22
+            v = .62 - .2 * (q > .1) - .16 * (q > .72) + .2 * (q < -.82) + .2 * (0 <= f - .34 < .02 or 0 <= f - .7 < .02 or cap and q < 0)
+            v += (.5 - ((course * 37 + (xx + course * 11) // 22 * 53) % 17) / 17) * .2
+            if not cap and ((yy - 3) % 13 == 0 or jx == 0):
+                v -= .3
+            if 0 > f - .34 > -.02 or 0 > f - .7 > -.02:
+                v -= .3
+            img[yy + 2, xx] = IDX[STONE[int(np.clip(v * 8 + .5 + (BAYER[yy % 4, xx % 4] - .5) * .7 + (n[yy, xx] - .5) * 2, 0, 8))]]
+    outline(img)
+    return img
+
+
+def steps():
+    img = blank(136, 34)
+    x, y = grid(img)
+    for i, (half, yy, h) in enumerate(((44, 1, 7), (54, 8, 8), (66, 16, 9))):
+        z = (np.abs(x - 68) < half) & (y > yy) & (y < yy + h)
+        jo = (x - 68 + i * 9) % 25 < 1
+        shade(img, z, STONE, np.where((y - yy) / h < .42, .8, .42) - .2 * jo - .1 * (x > 68), .6)
         fill(img, z & (y > yy + h - 1), 'ink')
-    outline(img, 'ink')
-    img[:, :1] = CLEAR
-    return img, lights
+    outline(img)
+    return img
+
+
+def mist(seed):
+    """A bank of fog that repeats sideways; holes in the dither stand in for transparency."""
+    w, h = 720, 74
+    img = blank(w, h)
+    x, y = grid(img)
+    r = np.random.default_rng(seed)
+    d = np.zeros((h, w)) - 1
+    for _ in range(34):
+        cx, cy, rx, ry = r.uniform(0, w), 38 + r.normal(0, 9), r.uniform(40, 120), r.uniform(4, 13)
+        dx = (x - cx + w / 2) % w - w / 2
+        d = np.maximum(d, 1 - np.hypot(dx / rx, (y - cy) / ry))
+    b = np.tile(BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+    d *= np.sin(np.pi * y / h)
+    m = d * 1.5 > b
+    shade(img, m, ['night3', 'night4', 'night4', 'stone1', 'stone2'], np.clip(d * 1.1 + (38 - y) / 90, 0, 1), .9)
+    return img
 
 
 def ground():
@@ -437,7 +437,10 @@ if __name__ == '__main__':
     save(ridge(720, 150, 8, 120, ['night2', 'night3', 'night4', 'night4', 'stone1']), 'peaks.png')
     save(forest(720, 96, 6, ['night1', 'night2', 'night3', 'night4'], 34), 'forest-far.png')
     save(forest(720, 84, 16, ['ink', 'night1', 'night2', 'moss1'], 52), 'forest-near.png')
-    t, lights = tower()
-    save(t, 'tower.png')
+    wall, lights = tower()
+    Image.fromarray(wall, 'RGB').save(OUT / 'tower.png', optimize=True)
+    save(buttress(), 'buttress.png')
+    save(steps(), 'steps.png')
+    save(mist(3), 'mist.png')
     save(ground(), 'ground.png')
     (HERE.parent / 'lights.json').write_text(json.dumps(lights) + '\n')

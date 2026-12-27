@@ -263,12 +263,36 @@ def tower():
     def near(ang):
         return (x - CX - ang * R + TURN / 2) % TURN - TURN / 2
     d = near(OPEN_SEA)
-    run = np.random.default_rng(88).random(TURN)[np.floor(x).astype(int)]
-    reach = 30 + 150 * run**2
-    wet = (np.abs(d) < 118) & (y > SEA[1] - 60) & (y < SEA[1] + reach) & (img == CLEAR)
-    val = np.where(wet, val - .16 - .1 * (run > .6), val)
-    fill(img, wet & (run > .72) & (tall(5, 89) > .52), 'moss1')
-    fill(img, wet & joints & (tall(7, 90) > .5), 'spell1')
+    r = np.random.default_rng(88)
+    ragged = wrap(tall(26, 89) * .65 + tall(9, 90) * .35) - .5
+    depth = y - SEA[1]
+    rise = np.clip((depth + 62 + ragged * 150) / 75, 0, 1)           # from an uneven top edge
+    fall = np.clip(1.1 - depth / 175, 0, 1)
+    sides = np.clip((158 - np.abs(d) - ragged * 80) / 95, 0, 1)
+    damp = np.clip(rise * fall * sides * (1 + ragged * 1.2), 0, 1)
+    damp = damp * damp * (3 - 2 * damp)
+    bare = img == CLEAR
+    val = np.where(bare, val - .2 * damp, val)
+    b = np.tile(BAYER, (shape[0] // 4, TURN // 4))
+    mossy = wrap(tall(11, 92)) - .42
+    fill(img, bare & (damp * mossy * 3.2 > b), 'moss1')
+    fill(img, bare & joints & (damp * (1.7 * wrap(tall(13, 93)) - .25) > b * .8 + .08), 'spell1')
+    # single drips: down an upright joint, along a level one, now and then over the face of a stone
+    for i in range(64):
+        cx_ = int(CX + OPEN_SEA * R + r.normal(0, 52)) % TURN
+        cy_ = int(SKY + SEA[1] + r.normal(16, 24) - 70 * ragged[SKY + SEA[1], cx_])
+        way = r.choice([-1, 1])
+        left = int(10 + 120 * r.random()**2.2)
+        while left > 0 and cy_ < shape[0] - 1:
+            if bare[cy_, cx_] and damp[cy_, cx_] > .06:
+                img[cy_, cx_] = IDX['spell2' if r.random() < .16 * damp[cy_, cx_] + .02 else 'spell1']
+            left -= 1
+            if joints[cy_ + 1, cx_] or not joints[cy_, cx_] or r.random() < .1:
+                cy_ += 1
+            else:
+                cx_ = (cx_ + way) % TURN
+                if r.random() < .06:
+                    way = -way
     d = np.hypot(near(OPEN_HALL) / 118, (y - sum(HALL) / 2) / 118)
     leak = joints & (img == CLEAR) & (tall(9, 91) > .3 + .5 * d)
     for lim, c in ((1., 'gold1'), (.8, 'gold2'), (.55, 'gold3')):
@@ -369,7 +393,7 @@ def tower():
 
 def crown():
     """The head of the tower: rim, wall and the corbels under it. Stone brightness only, repeating sideways."""
-    w, h = CROWN, 124
+    w, h = CROWN, 100
     y, x = np.mgrid[0:h, 0:w] + .5
     n = np.random.default_rng(31)
     grain = np.tile(noise(w // 2, h, 5, 32), 2) - .5

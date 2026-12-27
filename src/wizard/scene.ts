@@ -19,13 +19,16 @@ const ANIM_FPS = 10;
 const ARRIVE = 0.82;
 /** Share of a climb in which the wall he leaves closes again. */
 const LEAVE = 0.14;
+/** The cloud banks, far to near, the last in front of the tower: rows down per row climbed, and where they slow to that. */
+const BANKS = [[0.05, 210], [0.12, 170], [0.24, 133], [0.45, 0], [1.15, 0]];
+const SLOWING = 35;
 /** Buttresses around the foot of the tower, as angles from the door. */
 const BUTTRESSES = [-1.4, 1.4, 2.6, -2.6];
 
 const NAMES = [
   'sky', 'moon', 'cloud-a', 'cloud-b', 'peaks', 'forest-far', 'forest-near', 'ground', 'mist', 'tower', 'buttress', 'steps', 'wizard', 'flyer',
-  'dragon-head', 'dragon-wing', 'dragon-folded', 'dragon-claw', 'crown', 'clouds', 'ship', 'ship-mid', 'ship-far', 'dragon-far',
-  'room-summit', 'circle', 'rune-email', 'rune-linkedin', 'rune-github',
+  'dragon-head', 'dragon-wing', 'dragon-folded', 'dragon-claw', 'crown', 'clouds', 'ship', 'ship-far', 'dragon-far',
+  'circle', 'rune-email', 'rune-linkedin', 'rune-github',
 ] as const;
 type Art = Record<(typeof NAMES)[number], HTMLImageElement>;
 
@@ -75,6 +78,8 @@ export class Scene {
   private readonly star: Star;
   private readonly terrace: Terrace;
   private readonly room: Uint8Array;
+  /** Cloud from thin to solid, in the same 4x4 dither as everything else. */
+  private readonly haze: CanvasPattern[];
   private drawn = '';
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly art: Art, cssW: number, cssH: number) {
@@ -87,18 +92,26 @@ export class Scene {
     this.orbit = this.wide ? 156 : 140;
     this.eyeAt = Math.round(h * (this.wide ? 0.5 : 0.4));
     const base = WORLD_H + this.below - h;
-    this.climbs = [0, ...ROOMS.map((room) => base - (room.eye - this.eyeAt)), base - (RIM - h - 6)];
+    this.climbs = [0, ...ROOMS.map((room) => base - (room.eye - this.eyeAt)), base - (RIM - h + 50)];
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = `${w * this.scale}px`;
     canvas.style.height = `${h * this.scale}px`;
     this.ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    this.tower = new Tower(art.tower, art.crown, w * h, Math.max(264, Math.round(w * 0.62)));
+    this.tower = new Tower(art.tower, art.crown, art.circle, w * h);
     this.sea = new Sea(art, w * h);
     this.star = new Star();
     this.terrace = new Terrace(art, w, h);
     this.dragon = new Dragon(art, !this.wide);
     this.room = new Uint8Array(w * h);
+    this.haze = BAYER.map((_, step) => {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 4;
+      const t = tile.getContext('2d')!;
+      t.fillStyle = palette.night3;
+      BAYER.forEach((v, i) => (step + 1) / 16 > v && t.fillRect(i & 3, i >> 2, 1, 1));
+      return this.ctx.createPattern(tile, 'repeat')!;
+    });
     this.runes = runeSpots(w, h);
     const reach = Math.min(96, Math.floor(w / 2) - 4);
     this.opening = { x: this.axis(1, 0) - reach, y: this.eyeAt - (ROOMS[0].eye - ROOMS[0].ceiling), w: reach * 2, h: ROOMS[0].floor - ROOMS[0].ceiling };
@@ -149,9 +162,11 @@ export class Scene {
     const cx = this.axis(leg, e, side);
     const facing = [0, ...ROOMS.map((r) => r.at), 17];
     const turn = mix(facing[leg], facing[leg + 1], smooth(clamp(leg === 0 ? (e - 0.08) / 0.92 : leg === 3 ? e / 0.75 : e)));
+    // Over the edge of the roof the view tips down, until the terrace lies open.
+    const over = smooth(clamp((e - 0.4) / 0.6));
     const settle = leg === 0 ? smooth(clamp(e * 2.5)) : 1;
     const view: View = {
-      cx, turn, eye: Math.round(mix(734, top + this.eyeAt, settle)), bend: mix(0.042, 0.14, settle),
+      cx, turn, eye: Math.round(leg === 3 ? top + mix(this.eyeAt, h - 314, over) : mix(734, top + this.eyeAt, settle)), bend: leg === 3 ? mix(0.14, 0.2, over) : mix(0.042, 0.14, settle),
       open, floor, dark: (since[2] ?? 0) > 0.9, fromX: 0, fromY: 0,
     };
 
@@ -186,7 +201,7 @@ export class Scene {
 
     this.backdrop(climb, turn, time, top);
     const below = climbs[4] - climbPx;
-    const visitors = this.terrace.draw(ctx, time, below, since.map((at) => at !== null), Math.max(project(view, RIM, 0), project(view, RIM, R)) - top + 8);
+    const visitors = this.terrace.draw(ctx, time, below, since.map((at) => at !== null));
     const buttress = (front: boolean) => {
       for (const at of BUTTRESSES) {
         const near = Math.cos(at - turn);
@@ -284,18 +299,33 @@ export class Scene {
     for (let i = 0; i < 4; i++) this.bank(i, climb, turn, time);
   }
 
-  /** One bank of the cloud sea: overhead until he is level with it, then spread out below him to the horizon. */
+  /**
+   * One bank of the cloud sea. The nearest behind the tower is the lowest and falls at one speed; each farther one
+   * follows a little above it and slows down once he is over it, so they pass him in turn and never change order.
+   */
   private bank(i: number, climb: number, turn: number, time: number) {
     const { ctx, art, w, h } = this;
     const up = climb - (this.climbs[1] + 250);
     // On a phone the horizon sinks towards the summit, to leave the moon clear.
     const sink = this.wide ? 0 : 80 * clamp((climb - this.climbs[3]) / (this.climbs[4] - this.climbs[3]));
-    const row = (k: number) => Math.round(this.eyeAt - 20 + sink + up * [0.05, 0.12, 0.24, 0.45, 1.15][k] * (up < 0 ? 6 : 1));
+    const row = (bank: number) => {
+      const [speed, slows] = BANKS[bank];
+      const late = SLOWING * Math.log1p(Math.exp((slows - up) / SLOWING));
+      return Math.round(this.eyeAt - 20 + sink + speed * up - (0.45 - speed) * (slows ? late : 0) + (bank === 4 ? 58 : 0));
+    };
     const y = row(i);
     if (y > h || y < -art.clouds.height) return;
-    if (up > 0 && i < 4) {
-      ctx.fillStyle = palette.night3;
-      ctx.fillRect(0, y + 42, w, i < 3 ? Math.max(0, row(i + 1) - y) : h);
+    if (i < 4) {
+      const y0 = Math.max(0, y + 42);
+      const y1 = Math.min(h, i < 3 ? row(i + 1) + 42 : h);
+      const thick = Math.round(16 * smooth(clamp((up + 60) / 240)));
+      if (y1 > y0 && thick > 0) {
+        ctx.save();
+        ctx.translate(0, y);
+        ctx.fillStyle = this.haze[thick - 1];
+        ctx.fillRect(0, y0 - y, w, y1 - y0);
+        ctx.restore();
+      }
     }
     this.strip(art.clouds, i * 210 + turn * [30, 55, 90, 140, 260][i] - time * (1 + i), y);
   }

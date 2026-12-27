@@ -1,5 +1,5 @@
 import palette from './palette.json';
-import { BAYER, DARK, clamp, hash, mix, pixel, ramp, read, type Frame, type Name } from './pixels';
+import { BAYER, DARK, clamp, hash, mix, pixel, ramp, read, type Frame, type Name, type Pixels } from './pixels';
 
 /** Shared with art/gate.py, which draws the wall unrolled. */
 export const R = 112;
@@ -33,10 +33,16 @@ export const ROOMS = [
 ];
 /** Radius of a room, inside the wall. */
 export const INNER = R - 15;
-/** The head of the tower, wider than the shaft: world row of its rim, and its height. */
+/** The head of the tower, a third wider than the shaft: its radius, the world row of its rim, and its height below that. */
+const HEAD = 150;
 export const RIM = -1100;
-const CROWN_H = 124;
+const CROWN_H = 100;
 const CROWN_W = 96;
+/** The battlement on the rim: how many merlons, how high they and the gaps between them are, and the radius inside it. */
+const MERLONS = 16;
+const TALL = 21;
+const LOW = 6;
+const YARD = 141;
 const REACH = 330;
 const SOFT = 44;
 /** Columns either side of its middle that the opening can reach. */
@@ -89,8 +95,10 @@ export class Tower {
   /** Of every pixel that looks into a room: where on its walls, floor or ceiling that is, and how bright the stone. */
   readonly spot: { x: Float32Array; v: Float32Array; z: Float32Array; tone: Float32Array };
   private readonly crown: Uint8Array;
+  private readonly circle: Pixels;
 
-  constructor(img: HTMLImageElement, crown: HTMLImageElement, size: number, private readonly head: number) {
+  constructor(img: HTMLImageElement, crown: HTMLImageElement, circle: HTMLImageElement, size: number) {
+    this.circle = read(circle);
     this.spot = { x: new Float32Array(size), v: new Float32Array(size), z: new Float32Array(size), tone: new Float32Array(size) };
     this.crown = Uint8Array.from(read(crown).px, (v) => v & 255);
     const { px } = read(img);
@@ -177,7 +185,8 @@ export class Tower {
           light = 1.02 - 0.74 * (a / Math.PI + 0.5) ** 0.85 + 0.1 * Math.exp(-(((a - 1.38) / 0.12) ** 2));
           if (a < -1.32) light += 0.22;
         }
-        const v = row[sy];
+        // The masonry repeats for the last few courses, up under the head.
+        const v = row[sy] < -SKY && row[sy] > RIM + 50 ? row[sy] + 3 * COURSE : row[sy];
         if (v + SKY < 0 || v + SKY >= this.rows) continue;
         const dither = BAYER[(y & 3) * 4 + (sx & 3)];
         const p = sy * w + sx;
@@ -246,10 +255,13 @@ export class Tower {
   }
 
   /** The head of the tower. It flares out over the shaft on corbels, and turns with it. */
-  private top({ px, w, h, top }: Frame, view: View) {
+  private top(frame: Frame, view: View) {
+    const { px, w, h, top } = frame;
     const { cx, eye, bend, turn } = view;
     if (RIM + CROWN_H + 60 < top || RIM - 90 > top + h) return;
-    const { head } = this;
+    const head = HEAD;
+    if (view.eye < RIM) this.roof(frame, view);
+    this.battlement(frame, view, 1);
     for (let sx = 0; sx < w; sx++) {
       const u = sx + 0.5 - cx;
       if (Math.abs(u) >= head) continue;
@@ -277,6 +289,85 @@ export class Tower {
           px[sy * w + sx] = STONE[clamp(Math.floor((this.crown[v * CROWN_W + col] / 200) * light * 8 + 0.5 + (dither - 0.5) * 0.75), 0, 8)];
         }
       }
+    }
+  }
+
+  /** The terrace seen from above: the far battlement, the round floor and the magic circle on it. */
+  private roof(frame: Frame, view: View) {
+    const { px, w, h, top } = frame;
+    const { cx, eye, bend, turn } = view;
+    this.battlement(frame, view, -1);
+    const drop = RIM - eye;
+    const { circle } = this;
+    for (let sx = Math.max(0, cx - YARD); sx < Math.min(w, cx + YARD); sx++) {
+      const u = sx + 0.5 - cx;
+      const reach = Math.sqrt(YARD * YARD - u * u);
+      const row = (z: number) => Math.round(eye + drop / (1 - (bend * z) / HEAD)) - top;
+      for (let sy = Math.max(0, row(-reach)); sy < Math.min(h, row(reach)); sy++) {
+        const z = ((1 - drop / (sy + top + 0.5 - eye)) * HEAD) / bend;
+        const p = sy * w + sx;
+        // Where this spot lies on the circle as it is drawn, which is how it looks once he has landed.
+        const ty = Math.round(264 / (1 - (0.2 * z) / HEAD) - 254.5);
+        const tx = Math.floor(u + circle.w / 2);
+        const rune = tx >= 0 && tx < circle.w && ty >= 0 && ty < circle.h ? circle.px[ty * circle.w + tx] : 0;
+        if (rune >>> 24) {
+          px[p] = rune;
+          continue;
+        }
+        const ring = Math.hypot(u, z) / 20;
+        const lap = Math.floor(ring);
+        const count = Math.max(1, Math.round(lap * 3.2 + 2));
+        const slab = (Math.atan2(z, u) / (Math.PI * 2) + turn / (Math.PI * 2) + 9) * count + lap * 0.37;
+        const joint = (ring - lap) * 20 < 1.4 || (slab - Math.floor(slab)) * ((ring * 20 * Math.PI * 2) / count) < 1.2;
+        const shade = clamp((reach + z) / 26) * 0.12 - 0.12;
+        const tone = 0.5 + 0.18 * (hash((Math.floor(slab) % count) + lap * 41) - 0.5) - 0.0005 * u - (joint ? 0.25 : 0) + shade;
+        const dither = BAYER[((sy + top) & 3) * 4 + (sx & 3)];
+        px[p] = STONE[clamp(Math.floor(tone * 8 + 0.5 + (dither - 0.5) * 0.8), 0, 8)];
+      }
+    }
+  }
+
+  /** Half of the ring of merlons on the rim: side 1 is the half towards us, seen from outside, -1 the far half, from inside. */
+  private battlement({ px, w, h, top }: Frame, view: View, side: 1 | -1) {
+    const { cx, eye, bend, turn } = view;
+    const face = side > 0 ? HEAD : YARD;
+    const beyond = side > 0 ? YARD : HEAD;
+    for (let sx = Math.max(0, cx - HEAD); sx < Math.min(w, cx + HEAD); sx++) {
+      const u = sx + 0.5 - cx;
+      const spot = (r: number) => {
+        const a = Math.asin(clamp(u / r, -1, 1));
+        const lap = ((side > 0 ? a : Math.PI - a) + turn) * (MERLONS / (Math.PI * 2)) + 40;
+        return { b: (bend * side * r * Math.cos(a)) / HEAD, lap, part: lap - Math.floor(lap), a };
+      };
+      const near = spot(face);
+      const far = spot(beyond);
+      const width = (Math.PI * 2 * face) / MERLONS;
+      const row = (v: number, b: number) => Math.round((v - b * eye) / (1 - b)) - top;
+      const paint = (from: number, to: number, tone: (sy: number) => number) => {
+        for (let sy = Math.max(0, from); sy < Math.min(h, to); sy++) {
+          const dither = BAYER[((sy + top) & 3) * 4 + (sx & 3)];
+          px[sy * w + sx] = STONE[clamp(Math.floor(tone(sy) * 8 + 0.5 + (dither - 0.5) * 0.75), 0, 8)];
+        }
+      };
+      const high = (part: number) => (part < 0.6 ? TALL : LOW);
+      // The moon stands to the left, so it falls on the outside there and on the inside to the right.
+      const light = 1.02 - 0.6 * (0.5 + (side * near.a) / Math.PI) ** 0.85;
+      // The top, as thick as the wall, when seen from above.
+      const deep = row(RIM - high(far.part), far.b);
+      const edge = row(RIM - high(near.part), near.b);
+      paint(Math.min(deep, edge), Math.max(deep, edge), () => (deep < edge === side > 0 ? 0.86 : 0.2) * (0.5 + light / 2));
+      if (Math.abs(u) >= face) continue;
+      const across = near.part * width;
+      const block = Math.floor(near.lap) * 7;
+      paint(edge, row(RIM, near.b) + 1, (sy) => {
+        const v = RIM - (eye + (sy + top - eye) * (1 - near.b));
+        const course = Math.floor(v / 8);
+        const seam = sy > edge && Math.floor((v + 1 - near.b) / 8) !== course;
+        const upright = Math.abs(across - (course & 1 ? 12 : 23)) < 0.6;
+        const cap = sy - edge < 2 ? 0.34 : 0;
+        const corner = near.part < 0.6 ? (across < 1.6 ? 0.18 : across > 0.6 * width - 1.6 ? -0.2 : 0) : -0.08;
+        return (0.6 + 0.16 * (hash(block + course * 3 + (across > (course & 1 ? 12 : 23) ? 1 : 0)) - 0.5) + cap + corner - (cap === 0 && (seam || upright) ? 0.3 : 0)) * light;
+      });
     }
   }
 }

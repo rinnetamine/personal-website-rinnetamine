@@ -1,4 +1,4 @@
-type SummitArt = Record<'cloud-a' | 'cloud-b' | 'room-summit' | 'circle' | 'ship-far' | 'dragon-far' | 'rune-email' | 'rune-linkedin' | 'rune-github', HTMLImageElement>;
+type SummitArt = Record<'cloud-a' | 'cloud-b' | 'ship-far' | 'dragon-far' | 'rune-email' | 'rune-linkedin' | 'rune-github', HTMLImageElement>;
 type Light = { x: number; y: number; r: number; k: number; warm: boolean };
 const RUNES = ['rune-email', 'rune-linkedin', 'rune-github'] as const;
 const BEAST = { w: 84, h: 64 };
@@ -9,7 +9,7 @@ export const runeSpots = (w: number, h: number) =>
     ? (h > 240 ? [0.22, 0.5, 0.78] : [0.13, 0.3, 0.76]).map((f, i) => ({ x: Math.round(w * f - 23), y: Math.round(h * (i === 1 && h > 240 ? 0.1 : 0.3)), w: 46, h: 58 }))
     : [-1, 0, 1].map((i) => ({ x: Math.round(w / 2 + 62 * i - 23), y: Math.round(h * 0.44 - 58), w: 46, h: 58 }));
 
-/** The roof of the tower and the sky over it, with whatever was set free on the way up. */
+/** The sky over the roof, with whatever was set free on the way up. */
 export class Terrace {
   /** Where the star hangs, once it is up here. */
   readonly star: { x: number; y: number };
@@ -18,13 +18,13 @@ export class Terrace {
     this.star = w >= 300 ? { x: Math.round(w * 0.65), y: Math.round(h * 0.15) } : { x: Math.round(w * 0.74), y: Math.round(h * 0.15) };
   }
 
-  /** below: rows still to climb. rim: screen row of the edge of the roof, which hides everything under it. */
-  draw(ctx: CanvasRenderingContext2D, time: number, below: number, [dragon, ship, star]: boolean[], rim: number): Light[] {
-    if (below > 460) return [];
+  /** below: rows still to climb. */
+  draw(ctx: CanvasRenderingContext2D, time: number, below: number, [dragon, ship, star]: boolean[]): Light[] {
+    if (below > 404) return [];
     const { art, w, h } = this;
     const wide = w >= 300;
     const lights: Light[] = [];
-    // The sky is far off, so it comes down slowly; the roof comes into view over its own edge.
+    // The sky is far off, so it comes down slowly.
     const above = Math.round(below * 0.7);
     if (dragon) {
       const a = time * 0.42 + 0.9;
@@ -39,14 +39,14 @@ export class Terrace {
     }
     const strip = (img: HTMLImageElement, y: number, speed: number, gap: number) => {
       const step = img.width - gap;
-      for (let x = Math.floor((time * speed) % step) - step; x < w; x += step) ctx.drawImage(img, x, y + Math.round(below * 0.3));
+      for (let x = Math.floor((time * speed) % step) - step; x < w; x += step) ctx.drawImage(img, x, y + Math.round(below * 0.34));
     };
     strip(art['cloud-b'], h - 168, 1.4, 40);
     if (ship) {
       const img = art['ship-far'];
       const size = img.width / 7;
       const x = Math.round(((time * 8 + w * 0.3) % (w + 60)) - 50);
-      const y = h - 178 + Math.round(1.5 * Math.sin(time * 1.1) + below * 0.3);
+      const y = h - 178 + Math.round(1.5 * Math.sin(time * 1.1) + below * 0.34);
       ctx.drawImage(img, (3 + Math.round(1.2 * Math.sin(time * 0.9))) * size, 0, size, img.height, x, y, size, img.height);
       lights.push({ x: x + 6, y: y + 22, r: 14, k: 0.7, warm: true }, { x: x + 35, y: y + 27, r: 12, k: 0.6, warm: true });
     }
@@ -54,22 +54,12 @@ export class Terrace {
     strip(art['cloud-b'], h - 118, 3, 60);
     if (star) lights.push({ x: this.star.x, y: this.star.y - above, r: 74, k: 0.8, warm: true });
 
-    const room = art['room-summit'];
-    const cx = Math.round(w / 2);
-    const y = h - room.height + Math.round(below * 0.45);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, w, Math.max(0, Math.min(h, Math.round(rim))));
-    ctx.clip();
-    for (let x = cx - room.width; x < w + room.width; x += room.width) ctx.drawImage(room, Math.round(x - room.width / 2), y);
-    ctx.drawImage(art.circle, Math.round(cx - art.circle.width / 2), y + room.height - 4 - art.circle.height);
-    ctx.restore();
     runeSpots(w, h).forEach((box, i) => {
       const at = box.y + Math.round(1.6 * Math.sin(time * 1.4 + i * 2) - below * 1.2);
       ctx.drawImage(art[RUNES[i]], box.x, at);
       lights.push({ x: box.x + 23, y: at + 29, r: 40, k: 0.55, warm: false });
     });
-    if (below < 60) lights.push({ x: cx, y: h - 30 + below, r: 96, k: 0.8 * (1 - below / 60), warm: false });
+    if (below < 60) lights.push({ x: Math.round(w / 2), y: h - 30 + below, r: 96, k: 0.8 * (1 - below / 60), warm: false });
     return lights;
   }
 }

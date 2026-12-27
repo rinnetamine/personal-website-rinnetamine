@@ -16,7 +16,7 @@ const DECK = -4;
 /** Where the ship goes: seconds, across, rows up. */
 const WAY: [number, number, number][] = [[0.5, 0, 0], [1.2, 6, 6], [2, 60, 12], [2.8, 150, 14], [3.8, 330, 26], [SAILED, 640, 50]];
 
-export type Fleet = Record<'ship' | 'ship-mid' | 'clouds', HTMLImageElement>;
+export type Fleet = Record<'ship' | 'clouds', HTMLImageElement>;
 
 /** A storm shut in a round room, with a ship in it. */
 export class Sea {
@@ -25,14 +25,12 @@ export class Sea {
   /** How bright the lightning is right now. */
   flash = 0;
   private readonly big: Pixels;
-  private readonly mid: Pixels;
   private readonly cloud: Pixels;
   /** How near the water is at every pixel, so waves can pass in front of the ship. */
   private readonly near: Float32Array;
 
   constructor(art: Fleet, size: number) {
     this.big = read(art.ship);
-    this.mid = read(art['ship-mid']);
     this.cloud = read(art.clouds);
     this.near = new Float32Array(size);
   }
@@ -136,8 +134,7 @@ export class Sea {
 
     this.lamps = [];
     if (here) {
-      const far = awake > 2.6;
-      const sheet = far ? this.mid : this.big;
+      const sheet = this.big;
       const sw = sheet.w / 7;
       const tilt = clamp(Math.round((Math.atan(slope) * 180) / Math.PI / 5) + 3, 0, 6);
       const x0 = Math.round(cx + sx - sw * 0.43);
@@ -150,12 +147,12 @@ export class Sea {
           if (c >>> 24 && near[p] <= depth && (room[p] || run > 0.6)) px[p] = c;
         }
       }
-      const [c, s, k] = [Math.cos(((tilt - 3) * Math.PI) / 36), Math.sin(((tilt - 3) * Math.PI) / 36), far ? 0.62 : 1];
-      this.lamps = [[-38, -31], [39, -19]].map(([a, b]) => ({ x: x0 + sw * 0.43 + (a * c - b * s) * k, y: y0 + sheet.h * 0.8 + (a * s + b * c) * k }));
+      const [c, s] = [Math.cos(((tilt - 3) * Math.PI) / 36), Math.sin(((tilt - 3) * Math.PI) / 36)];
+      this.lamps = [[-38, -31], [39, -19]].map(([a, b]) => ({ x: x0 + sw * 0.43 + a * c - b * s, y: y0 + sheet.h * 0.8 + a * s + b * c }));
       // Outside there is no water, so it takes a cloud to carry it.
       if (run > 0) {
         for (const [dx, dy, late] of [[-8, 6, 0], [-86, 10, 0.4], [-160, 15, 0.9]]) {
-          this.puff(frame, x0 + sw * 0.43 + dx * k - 70, y0 + sheet.h * 0.8 + dy * k - 8, clamp((awake - 0.8 - late) * 1.6), room);
+          this.puff(frame, x0 + sw * 0.43 + dx - 70, y0 + sheet.h * 0.8 + dy - 8, clamp((awake - 0.8 - late) * 1.6), room);
         }
       }
     }
@@ -211,13 +208,16 @@ export class Sea {
       }
     }
     for (let i = 0; i < 7; i++) {
-      const u = -72 + i * 24 + hash(i) * 12;
+      const u = (hash(i * 3 + 2) - 0.5) * 170;
       const z = Math.sqrt(R * R - u * u);
       const from = project(view, ROOM.floor - 1, z) - top;
-      const long = 24 + 58 * hash(i + 3) * (0.8 + 0.2 * Math.sin(time * 1.9 + i));
+      const long = 14 + 66 * hash(i + 3) ** 2 * (0.8 + 0.2 * Math.sin(time * 1.9 + i));
+      let aside = 0;
       for (let k = 0; k < long; k++) {
+        // It turns aside where it meets a joint.
+        if (k % 11 === 4) aside += Math.round((hash(i * 23 + k) - 0.5) * 7);
         const flow = hash(Math.floor((k - time * 70) / 3) + i * 17);
-        if (flow > 0.25 + 0.6 * (k / long)) dot(view.cx + u + (flow > 0.85 ? 1 : 0), from + k, flow > 0.8 ? FOAM : flow > 0.5 ? WATER[6] : WATER[5]);
+        if (flow > 0.25 + 0.6 * (k / long)) dot(view.cx + u + aside + (flow > 0.85 ? 1 : 0), from + k, flow > 0.8 ? FOAM : flow > 0.5 ? WATER[6] : WATER[5]);
       }
     }
   }

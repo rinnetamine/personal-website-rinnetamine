@@ -7,7 +7,7 @@ import numpy as np
 from px import *
 
 TILTS = [-15, -10, -5, 0, 5, 10, 15]    # degrees, bow down is positive
-SIZES = {'ship': (1., 124, 112), 'ship-mid': (.62, 78, 70), 'ship-far': (.38, 48, 43)}
+SIZES = {'ship': (1., 124, 112), 'ship-far': (.38, 48, 43)}
 LIGHTS = [(-38, -31), (39, -19)]        # stern and bow lantern
 
 

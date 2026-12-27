@@ -4,7 +4,8 @@ import numpy as np
 from px import *
 
 TH = 840                   # world height of the gate; the wall goes SKY rows higher
-SKY = 160
+SKY = 1012                 # a whole number of courses
+LOW = 160                  # rows above zero that belong to the lower half, drawn from its own noise
 TURN = 704                 # columns once around the shaft
 CX = TURN // 2             # column of the portal
 GROUND = 784               # y where the courtyard starts, shared with scene.ts
@@ -14,6 +15,9 @@ COURSE = 11
 FLOOR = (111, 299)         # the dragon's floor, between two string courses
 OPEN = 4.6 - 2 * np.pi     # angle at which its wall opens, once the tower has turned that far
 TAIL = 1.3                 # the window with the tail, measured from there
+SEA, HALL = (-374, -209), (-891, -682)     # ceiling and floor of the two upper openings
+OPEN_SEA, OPEN_HALL = 9.5 - 4 * np.pi, 14.2 - 4 * np.pi
+CROWN = 96                 # columns after which the crown repeats
 rng = np.random.default_rng(7)
 
 
@@ -120,6 +124,11 @@ def forest(w, h, seed, ramp, size):
 
 # ---------------------------------------------------------------- tower
 
+def tall(cell, seed):
+    """Noise over the whole wall. The lower half keeps its own field, so it does not change when the tower grows."""
+    return np.vstack([noise(TURN, SKY - LOW, cell, seed + 900), noise(TURN, LOW + TH, cell, seed)])
+
+
 def tower():
     """The wall unrolled: one column per step around the shaft, rows from world y -SKY to TH.
 
@@ -135,6 +144,7 @@ def tower():
     glow = np.zeros(shape, bool)
     val = np.zeros(shape) + .4
     centre = np.zeros(shape)
+    joints = np.zeros(shape, bool)
 
     def stones(y0, y1, course, width, seed, base=.5, vary=.17):
         sel = (y >= y0) & (y < y1)
@@ -154,16 +164,18 @@ def tower():
         v = np.where((fy < ey) | (fx < ex), base - .36, v)
         val[sel] = v[sel]
         centre[sel] = ((.5 - fx) * size)[sel]
+        joints[sel] = ((fy < ey) | (fx < ex))[sel]
 
-    stones(-SKY - 5, GROUND - 92, COURSE, .2, 1)
+    stones(-SKY, -LOW - 5, COURSE, .2, 3, .5, .2)
+    stones(-LOW - 5, GROUND - 92, COURSE, .2, 1)
     stones(GROUND - 92, TH, 17, .24, 2, .52, .15)
 
     def wrap(n):
         """Fade the right end of a noise field into its left end."""
         f = np.clip((np.arange(TURN) - TURN + 48) / 48, 0, 1)
         return n * (1 - f) + n[:, :1] * f
-    grime = wrap(noise(TURN, SKY + TH, 46, 5) * .5 + noise(TURN, SKY + TH, 15, 6) * .3 + noise(TURN, SKY + TH, 5, 8) * .2)
-    val += (grime - .5) * .5 - .1 * (noise(TURN, SKY + TH, 3, 21) > .86)
+    grime = wrap(tall(46, 5) * .5 + tall(15, 6) * .3 + tall(5, 8) * .2)
+    val += (grime - .5) * .5 - .1 * (tall(3, 21) > .86)
 
     def band(yb, hgt):
         nonlocal val
@@ -173,7 +185,7 @@ def tower():
         prof = np.where(f > .66, np.where(np.floor(x / 8) % 2 == 0, .66, .12), prof)
         val = np.where(s, prof, val)
         val = np.where((y >= yb + hgt) & (y < yb + hgt + 5), val - .24, val)
-    for yb in (GROUND - 104, 604, FLOOR[1], FLOOR[0] - 11, -90):
+    for yb in (GROUND - 104, 604, FLOOR[1], FLOOR[0] - 11, -90, -LOW - 6, SEA[1] + 13, SEA[0] - 11, -530, HALL[1] + 13, HALL[0] - 11):
         band(yb, 14 if yb > 650 else 11)
 
     # gallery: parapet slab, corbels below
@@ -190,7 +202,7 @@ def tower():
     cor = np.where((g >= .5) & (arch < .28 - .28 * np.sin((g - .5) * 2 * np.pi)), .62, cor)
     val = np.where(s, cor, val)
     val = np.where((y >= GAL + 34) & (y < GAL + 46), val - .3 * (1 - (y - GAL - 34) / 12), val)
-    val *= np.interp(y, [-SKY, 420, 700, GROUND], [.8, .9, 1., .96])
+    val *= np.interp(y, [-LOW, 420, 700, GROUND], [.8, .9, 1., .96])
 
     def stone(mask, value):
         v = np.broadcast_to(value, shape)
@@ -215,7 +227,7 @@ def tower():
         lattice = ((lx + ly) % 8 < 1) | ((lx - ly) % 8 < 1)
         if lit:
             d = np.hypot(lx * 1.1, (ly - h * .34) * .62) / (h * .5)
-            shade(img, inner, ['wood3', 'gold1', 'gold2', 'gold3', 'gold4'], 1.02 - d * .95 + .14 * (noise(TURN, SKY + TH, 5, 41) - .5), .9)
+            shade(img, inner, ['wood3', 'gold1', 'gold2', 'gold3', 'gold4'], 1.02 - d * .95 + .14 * (tall(5, 41) - .5), .9)
             fill(img, inner & (lx < -w / 2 + 3), 'gold1')
             fill(img, inner & lattice, 'wood2')
             fill(img, inner & (np.abs(lx) < 1.1), 'wood1')
@@ -235,13 +247,33 @@ def tower():
                                (-2.5, 560, 17, 48, 1), (-1.6, 584, 15, 42, 0), (0., 432, 24, 62, 1), (1.05, 436, 17, 48, 0), (2.1, 432, 24, 62, 1), (-2.1, 432, 24, 62, 1), (-1.05, 436, 17, 48, 1),
                                (3.1, 436, 17, 48, 0), (-.5, 372, 13, 34, 0), (1.6, 366, 13, 34, 1),
                                (OPEN + 2.2, 270, 17, 48, 1), (OPEN + 3.1, 240, 17, 48, 0), (OPEN - 2.2, 250, 17, 48, 1),
-                               (OPEN - .5, 68, 17, 48, 1), (OPEN + .45, 40, 17, 48, 0), (OPEN + 1.7, 60, 17, 48, 1)):
+                               (OPEN - .5, 68, 17, 48, 1), (OPEN + .45, 40, 17, 48, 0), (OPEN + 1.7, 60, 17, 48, 1),
+                               (OPEN_SEA - .55, -60, 17, 48, 1), (OPEN_SEA + .6, -92, 17, 48, 0), (OPEN_SEA + 2.4, -110, 17, 48, 1), (OPEN_SEA + 3.3, -250, 15, 42, 0),
+                               (OPEN_SEA + 1.9, -300, 17, 48, 1), (OPEN_SEA - 1.9, -270, 17, 48, 0), (OPEN_SEA - .4, -430, 17, 48, 0), (OPEN_SEA + .7, -462, 17, 48, 1),
+                               (OPEN_HALL + .5, -560, 17, 48, 0), (OPEN_HALL - .6, -590, 17, 48, 1), (OPEN_HALL + 2.4, -610, 17, 48, 0), (OPEN_HALL + 3., -760, 13, 34, 1),
+                               (OPEN_HALL - 2.2, -800, 13, 34, 0), (OPEN_HALL + 1.9, -930, 13, 34, 0)):
         window(ang, by, w, h, lit)
         if lit:
             lights.append((round(ang * R), int(by - h * .4)))
     # the window the dragon's tail hangs out of: no glass left in it
     broken = window(OPEN + TAIL, 192, 26, 44, False)
     fill(img, broken, 'ink')
+
+    # ---- the sea seeps out below its floor, and the star shines out through the joints of its own
+    def near(ang):
+        return (x - CX - ang * R + TURN / 2) % TURN - TURN / 2
+    d = near(OPEN_SEA)
+    run = np.random.default_rng(88).random(TURN)[np.floor(x).astype(int)]
+    reach = 30 + 150 * run**2
+    wet = (np.abs(d) < 118) & (y > SEA[1] - 60) & (y < SEA[1] + reach) & (img == CLEAR)
+    val = np.where(wet, val - .16 - .1 * (run > .6), val)
+    fill(img, wet & (run > .72) & (tall(5, 89) > .52), 'moss1')
+    fill(img, wet & joints & (tall(7, 90) > .5), 'spell1')
+    d = np.hypot(near(OPEN_HALL) / 118, (y - sum(HALL) / 2) / 118)
+    leak = joints & (img == CLEAR) & (tall(9, 91) > .3 + .5 * d)
+    for lim, c in ((1., 'gold1'), (.8, 'gold2'), (.55, 'gold3')):
+        fill(img, leak & (d < lim), c)
+    glow |= leak & (d < 1)
 
     # ---- portal
     by = GROUND + 2
@@ -254,7 +286,7 @@ def tower():
     dist = np.arctan2(ly - 62, lx)
     for half, height, tone, seg in ((47, 124, .86, 3.4), (41, 117, .36, 0), (38, 114, .74, 5.), (33, 108, .3, 0), (30, 105, .62, 6.2)):
         z = arch_(half, height)
-        v = tone - .1 * (lx > 0) + .12 * (noise(TURN, SKY + TH, 4, half) - .5)
+        v = tone - .1 * (lx > 0) + .12 * (tall(4, half) - .5)
         if seg:
             v = v - .42 * np.where(ly > 62, (dist * seg) % 1 < .09, (ly % 14) < 1)
         stone(z, v)
@@ -267,7 +299,7 @@ def tower():
     door = arch_(26, 100)
     plank = np.floor((lx + 26) / 6.5)
     tone = np.array([.52, .66, .44, .6, .56, .42, .62, .46, .5])[np.clip(plank, 0, 8).astype(int)]
-    grain = .16 * np.sin(lx * 2.1 + 2.5 * np.sin(ly * .09 + plank)) + .16 * (noise(TURN, SKY + TH, 7, 77) - .5)
+    grain = .16 * np.sin(lx * 2.1 + 2.5 * np.sin(ly * .09 + plank)) + .16 * (tall(7, 77) - .5)
     v = tone + grain - .34 * ((lx + 26) % 6.5 < 1) - .16 * (ly > 70) * (ly - 70) / 30 - .1 * (lx > 0)
     shade(img, door, WOOD, v, .6)
     fill(img, door & ~arch_(25, 98), 'ink')
@@ -321,7 +353,7 @@ def tower():
     keys = ({'a': 'moss2', 'b': 'moss1', 'c': 'ink'}, {'a': 'moss1', 'b': 'moss1', 'c': 'ink'}, {'a': 'stone2', 'b': 'moss2', 'c': 'moss1'})
     for x0, y0, length, drift in ((150, GROUND, 330, -.02), (176, GROUND, 260, .03), (128, GROUND, 90, .1), (-136, GROUND, 110, .1), (-118, GROUND, 66, .16),
                                   (250, GROUND, 420, .02), (-205, GROUND, 210, -.05), (330, GROUND, 520, -.03),
-                                  (OPEN * R + 60, 440, 100, .15), (OPEN * R - 100, 440, 70, -.1), (OPEN * R + 190, 600, 380, .06), (OPEN * R - 190, 118, 150, .1)):
+                                  (OPEN * R + 60, 440, 100, .15), (OPEN * R - 100, 440, 70, -.1), (OPEN * R + 190, 600, 380, .06), (OPEN * R - 190, 118, 150, .1), (OPEN_SEA * R + 150, -120, 190, -.12), (OPEN_SEA * R - 165, -150, 120, .08)):
         px_, py_ = CX + float(x0), float(y0)
         for i in range(length):
             py_ -= 1
@@ -333,6 +365,54 @@ def tower():
 
     out = np.stack([np.clip(val * 40, 0, 51).round() * 5, np.where(img == CLEAR, 255, img + 64 * glow), np.clip(centre + 128, 0, 255)], -1).round().astype(np.uint8)
     return out, lights
+
+
+def crown():
+    """The head of the tower: rim, wall and the corbels under it. Stone brightness only, repeating sideways."""
+    w, h = CROWN, 124
+    y, x = np.mgrid[0:h, 0:w] + .5
+    n = np.random.default_rng(31)
+    grain = np.tile(noise(w // 2, h, 5, 32), 2) - .5
+    v = np.full((h, w), .5)
+    k = np.floor((y - 11) / 11).astype(int)
+    q = x / 24 + (k % 2) * .5
+    tone = n.random((12, 4))[np.clip(k, 0, 11), np.floor(q).astype(int) % 4]
+    wall = (y > 11) & (y < 44)
+    v = np.where(wall, .5 + (tone - .5) * .34 - .34 * (((y - 11) % 11 < 1) | (q % 1 < 1 / 24)) + .1 * ((y - 11) % 11 < 2), v)
+    slit = wall & (np.abs(x - 48) < 2.5) & (np.abs(y - 28) < 11)
+    v = np.where(wall & (np.abs(x - 48) < 6) & (np.abs(y - 28) < 14), .72, v)
+    v = np.where(slit, .02, v)
+    rim = y <= 11
+    v = np.where(rim, np.interp(y, [0, 1, 2, 5, 6, 8, 11], [1., .95, .74, .66, .3, .5, .16]), v)
+    band = (y >= 44) & (y < 56)
+    v = np.where(band, np.interp(y, [44, 45, 47, 51, 52, 56], [.9, .8, .6, .52, .2, .3]), v)
+    v = np.where(band & (y > 47) & (y < 51) & (x % 8 < 3), .22, v)
+    f = (y - 56) / (h - 56)
+    g = (x / 24) % 1
+    rib = np.where(g < .42, .74 - .34 * f - .26 * (g > .32) + .1 * (g < .06), .06 + .1 * f)
+    arch = (g >= .42) & (f < .2 - .2 * np.sin((g - .42) / .58 * np.pi))
+    rib = np.where(arch, .6, rib)
+    rib = np.where((g < .42) & (((y - 56) % 17) < 1), rib - .3, rib)
+    v = np.where(y >= 56, rib, v)
+    return np.clip((v + grain * .18) * 40, 0, 51).round().astype(np.uint8) * 5
+
+
+def clouds(seed):
+    """A sea of cloud seen from above its top. Repeats sideways, ragged above and below."""
+    w, h = 720, 62
+    img = blank(w, h)
+    x, y = grid(img)
+    r = np.random.default_rng(seed)
+    v = np.full((h, w), -9.)
+    for _ in range(150):
+        rad = r.uniform(7, 19)
+        cx, cy = r.uniform(0, w), 34 + r.uniform(-13, 9) + (19 - rad) * .3
+        dx = (x - cx + w / 2) % w - w / 2
+        d = np.hypot(dx / 1.5, y - cy)
+        light = .62 - (dx * .16 + (y - cy) * .85) / rad * .42 - (y - 30) / h * .7
+        v = np.where(d < rad, np.maximum(light, v - .2), v)
+    shade(img, v > -5, ['night2', 'night3', 'night3', 'night4', 'stone1', 'stone2', 'stone3'], np.clip(v, 0, 1), .85)
+    return img
 
 
 def buttress():
@@ -439,6 +519,8 @@ if __name__ == '__main__':
     save(forest(720, 84, 16, ['ink', 'night1', 'night2', 'moss1'], 52), 'forest-near.png')
     wall, lights = tower()
     Image.fromarray(wall, 'RGB').save(OUT / 'tower.png', optimize=True)
+    Image.fromarray(crown(), 'L').save(OUT / 'crown.png', optimize=True)
+    save(clouds(12), 'clouds.png')
     save(buttress(), 'buttress.png')
     save(steps(), 'steps.png')
     save(mist(3), 'mist.png')

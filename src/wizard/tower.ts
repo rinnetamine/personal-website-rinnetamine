@@ -1,10 +1,10 @@
 import palette from './palette.json';
-import { BAYER, DARK, clamp, hash, pixel, ramp, read, type Frame, type Name } from './pixels';
+import { BAYER, DARK, clamp, hash, mix, pixel, ramp, read, type Frame, type Name } from './pixels';
 
 /** Shared with art/gate.py, which draws the wall unrolled. */
 export const R = 112;
 const TURN = 704;
-const SKY = 160;
+const SKY = 1012;
 const GROUND = 784;
 const GALLERY = 452;
 const COURSE = 11;
@@ -13,12 +13,30 @@ const STONE = ramp('ink', 'night1', 'night2', 'night3', 'night4', 'stone1', 'sto
 const WOOD = ramp('ink', 'wood1', 'wood1', 'wood2');
 const EDGE = ramp('spell4', 'spell3', 'spell2', 'spell1');
 
-/** Angle of the wall that opens, courses that come out of it, and the room behind. */
-export const OPEN_AT = 4.6;
-const FIRST = 11;
-const LAST = 25;
-export const ROOM = { ceiling: FIRST * COURSE, floor: (LAST + 1) * COURSE, r: R - 15 };
-export const EYE = (ROOM.ceiling + ROOM.floor) / 2;
+type Room = {
+  /** How far the tower has turned when this wall faces us, and the courses that come out of it. */
+  at: number; first: number; last: number;
+  /** World rows of the ceiling, the floor and the middle, which is level with the eye. */
+  ceiling: number; floor: number; eye: number;
+  /** Half width of the opening at each course, as a share of the shaft. */
+  gap: (course: number) => number;
+};
+const chamber = (at: number, first: number, last: number, gap: Room['gap']): Room => {
+  const [ceiling, floor] = [first * COURSE, (last + 1) * COURSE];
+  return { at, first, last, ceiling, floor, eye: (ceiling + floor) / 2, gap };
+};
+/** The three floors that open: a broken wall, a wide bowl and a round hole. Their heights are shared with art/gate.py. */
+export const ROOMS = [
+  chamber(4.6, 11, 25, (c) => [0.62, 0.86, 0.96][c - 11] ?? 1),
+  chamber(9.5, -34, -20, (c) => ({ [-34]: 0.8, [-33]: 1, [-22]: 1, [-21]: 0.96, [-20]: 0.84 })[c] ?? 1.05),
+  chamber(14.2, -81, -63, (c) => 1.06 * Math.sqrt(1 - ((c + 72) / 10.4) ** 2)),
+];
+/** Radius of a room, inside the wall. */
+export const INNER = R - 15;
+/** The head of the tower, wider than the shaft: world row of its rim, and its height. */
+export const RIM = -1100;
+const CROWN_H = 124;
+const CROWN_W = 96;
 const REACH = 330;
 const SOFT = 44;
 /** Columns either side of its middle that the opening can reach. */
@@ -43,6 +61,9 @@ export type View = {
   bend: number;
   /** 0 closed to 1 open, spreading from the staff light at (fromX, fromY): screen column, world row. */
   open: number;
+  /** Which wall that is, and whether the light behind it has gone. */
+  floor: number;
+  dark: boolean;
   fromX: number;
   fromY: number;
 };
@@ -64,9 +85,14 @@ export class Tower {
   private layer = new Uint32Array(0);
   private inside = new Uint8Array(0);
   private drawn = '';
-  private readonly gone = new Float32Array((LAST - FIRST + 1) * TURN).fill(-1);
+  private readonly gone = new Float32Array(20 * TURN);
+  /** Of every pixel that looks into a room: where on its walls, floor or ceiling that is, and how bright the stone. */
+  readonly spot: { x: Float32Array; v: Float32Array; z: Float32Array; tone: Float32Array };
+  private readonly crown: Uint8Array;
 
-  constructor(img: HTMLImageElement) {
+  constructor(img: HTMLImageElement, crown: HTMLImageElement, size: number, private readonly head: number) {
+    this.spot = { x: new Float32Array(size), v: new Float32Array(size), z: new Float32Array(size), tone: new Float32Array(size) };
+    this.crown = Uint8Array.from(read(crown).px, (v) => v & 255);
     const { px } = read(img);
     this.value = Uint8Array.from(px, (v) => v & 255);
     this.paint = Uint8Array.from(px, (v) => (v >> 8) & 255);
@@ -77,36 +103,39 @@ export class Tower {
   /** How far each stone of the opening has dissolved. Whole stones share one value, so they leave one by one. */
   private dissolve(view: View) {
     const spot = Math.asin(clamp((view.fromX - view.cx) / R, -1, 1)) * R;
-    for (let course = FIRST; course <= LAST; course++) {
-      const arch = [0.62, 0.86, 0.96][course - FIRST] ?? 1;
+    const { at, first, last, gap } = ROOMS[view.floor];
+    this.gone.fill(-1);
+    for (let course = first; course <= last; course++) {
+      const arch = gap(course);
       for (let across = -HALF; across <= HALF; across++) {
-        const c = wrap(Math.round(OPEN_AT * R + TURN / 2) + across);
+        const c = wrap(Math.round(at * R + TURN / 2) + across);
         const id = hash(course * 57 + c);
         const inside = Math.abs(across) < (1.0 + 0.1 * id) * R * arch;
-        const here = across + (OPEN_AT - view.turn) * R;
+        const here = across + (at - view.turn) * R;
         const far = Math.sqrt((here - spot) ** 2 + ((course + 0.5) * COURSE - view.fromY) ** 2);
-        this.gone[(course - FIRST) * TURN + c] = inside ? (view.open * (REACH + SOFT * 2) - far - id * SOFT) / SOFT : -1;
+        this.gone[(course - first) * TURN + c] = inside ? (view.open * (REACH + SOFT * 2) - far - id * SOFT) / SOFT : -1;
       }
     }
   }
 
-  private solidity(col: number, v: number) {
+  private solidity({ first, last }: Room, col: number, v: number) {
     const course = Math.floor(v / COURSE);
-    if (course < FIRST || course > LAST) return -1;
+    if (course < first || course > last) return -1;
     const c = col + this.offset[(Math.floor(v) + SKY) * TURN + col];
-    return this.gone[(course - FIRST) * TURN + (c < 0 ? c + TURN : c >= TURN ? c - TURN : c)];
+    return this.gone[(course - first) * TURN + (c < 0 ? c + TURN : c >= TURN ? c - TURN : c)];
   }
 
   /** Draws the tower and marks in `room` the pixels through which the inside can be seen. */
   draw(frame: Frame, view: View, room: Uint8Array) {
     const { px, w, h, top } = frame;
-    const { cx, turn, eye, bend, open, fromX, fromY } = view;
-    const key = [w, h, top, cx, turn, eye, bend, open, ...(open > 0 && open < 1 ? [fromX, fromY] : [])].join();
+    const { cx, turn, eye, bend, open, floor, dark, fromX, fromY } = view;
+    const key = [w, h, top, cx, turn, eye, bend, open, floor, dark, ...(open > 0 && open < 1 ? [fromX, fromY] : [])].join();
     if (key !== this.drawn) {
       this.drawn = key;
       this.layer = new Uint32Array(w * h);
       this.inside = new Uint8Array(w * h);
       this.build({ px: this.layer, w, h, top }, view, this.inside);
+      this.top({ px: this.layer, w, h, top }, view);
     }
     room.set(this.inside);
     for (let p = 0; p < px.length; p++) if (this.layer[p]) px[p] = this.layer[p];
@@ -115,6 +144,7 @@ export class Tower {
   private build({ px, w, h, top }: Frame, view: View, room: Uint8Array) {
     const { cx, eye, bend } = view;
     if (view.open > 0) this.dissolve(view);
+    const chamber = ROOMS[view.floor];
     const spin = view.turn * R + TURN / 2;
     const row = this.line;
     for (let sx = Math.max(0, cx - R - 27); sx < Math.min(w, cx + R + 27); sx++) {
@@ -152,9 +182,9 @@ export class Tower {
         const dither = BAYER[(y & 3) * 4 + (sx & 3)];
         const p = sy * w + sx;
         if (view.open > 0) {
-          const gone = this.solidity(col, v) - dither;
+          const gone = this.solidity(chamber, col, v) - dither;
           if (gone > 0) {
-            px[p] = this.behind(view, u, y, dither, room, p);
+            px[p] = this.behind(view, chamber, u, y, dither, room, p);
             continue;
           }
           if (gone > -0.5 && view.open < 1) {
@@ -167,7 +197,7 @@ export class Tower {
         if (paint === 255) {
           px[p] = STONE[clamp(Math.floor(((this.value[t] / 200) * light * 1.06 + 0.03) * 8 + 0.5 + (dither - 0.5) * 0.75), 0, 8)];
         } else {
-          const colour = PAINT[paint & 63];
+          const colour = view.dark && paint >= 64 && v > ROOMS[2].ceiling && v < ROOMS[2].floor ? STONE[1] : PAINT[paint & 63];
           px[p] = paint < 64 && (0.56 - light) * 1.8 > dither ? DARK.get(colour) ?? colour : colour;
         }
       }
@@ -175,33 +205,78 @@ export class Tower {
   }
 
   /** Where a stone is gone, look on: first through the thickness of the wall, then into the room. */
-  private behind(view: View, u: number, y: number, dither: number, room: Uint8Array, p: number) {
+  private behind(view: View, chamber: Room, u: number, y: number, dither: number, room: Uint8Array, p: number) {
+    const { ceiling, floor } = chamber;
     const tilt = (view.bend * (view.eye - y)) / R;
     const tone = (v: number) => STONE[clamp(Math.floor(v * 8 + 0.5 + (dither - 0.5) * 0.8), 0, 8)];
-    for (let r = R - 1; r > ROOM.r; r -= 2) {
+    for (let r = R - 1; r > INNER; r -= 2) {
       if (Math.abs(u) >= r) return STONE[1];
       const a = Math.asin(u / r);
       const v = y + tilt * r * Math.cos(a);
-      if (this.solidity(wrap(Math.floor((a + view.turn) * R + TURN / 2)), v) > dither) continue;
+      if (this.solidity(chamber, wrap(Math.floor((a + view.turn) * R + TURN / 2)), v) > dither) continue;
       const joint = Math.floor(v) % COURSE === 0 || (R - r) >> 1 === 4;
-      const lit = v >= ROOM.floor ? 0.95 : v < ROOM.ceiling + 1 ? 0.3 : u < 0 ? 0.7 : 0.82;
+      const lit = v >= floor ? 0.95 : v < ceiling + 1 ? 0.3 : u < 0 ? 0.7 : 0.82;
       return tone(lit - (R - r) * 0.016 - (joint ? 0.25 : 0));
     }
     room[p] = 1;
-    const back = Math.sqrt(ROOM.r ** 2 - u * u);
-    const edge = tilt < 0 ? ROOM.floor : ROOM.ceiling;
+    const back = Math.sqrt(INNER ** 2 - u * u);
+    const edge = tilt < 0 ? floor : ceiling;
     const z = tilt === 0 ? -R : (edge - y) / tilt;
     if (z > -back) {
       const ring = Math.hypot(u, z);
-      if (tilt > 0) return WOOD[(((u + 200) | 0) % 24 < 7 ? 2 : 0) + (z > dither * 60 - 60 ? 1 : 0)];
+      if (tilt > 0 && view.floor === 0) return WOOD[(((u + 200) | 0) % 24 < 7 ? 2 : 0) + (z > dither * 60 - 60 ? 1 : 0)];
       const spoke = Math.floor(((Math.atan2(z, u) + 4) * 3 * Math.ceil(ring / 17)) / 2);
       const joint = ring % 17 < 1.5;
-      return tone(0.36 + 0.12 * hash(spoke + Math.ceil(ring / 17) * 31) - (joint ? 0.24 : 0));
+      return tone(this.mark(p, u, edge, z, 0.36 + 0.12 * hash(spoke + Math.ceil(ring / 17) * 31) - (joint ? 0.24 : 0)));
     }
-    const a = Math.asin(u / ROOM.r);
+    const a = Math.asin(u / INNER);
     const v = Math.floor(y - tilt * back);
     const t = (v + SKY) * TURN + wrap(Math.floor((view.turn + Math.PI - a) * R + TURN / 2));
     // Darkest up under the beams and in the corners, so the round shape reads before any light falls on it.
-    return tone((this.value[t] / 200) * (0.5 + 0.26 * Math.cos(a)) * (0.7 + 0.4 * clamp((v - ROOM.ceiling) / 90)));
+    this.mark(p, u, v, -back, this.value[t] / 200);
+    return tone((this.value[t] / 200) * (0.5 + 0.26 * Math.cos(a)) * (0.7 + 0.4 * clamp((v - ceiling) / 90)));
+  }
+
+  private mark(p: number, x: number, v: number, z: number, tone: number) {
+    const { spot } = this;
+    spot.x[p] = x;
+    spot.v[p] = v;
+    spot.z[p] = z;
+    return (spot.tone[p] = tone);
+  }
+
+  /** The head of the tower. It flares out over the shaft on corbels, and turns with it. */
+  private top({ px, w, h, top }: Frame, view: View) {
+    const { cx, eye, bend, turn } = view;
+    if (RIM + CROWN_H + 60 < top || RIM - 90 > top + h) return;
+    const { head } = this;
+    for (let sx = 0; sx < w; sx++) {
+      const u = sx + 0.5 - cx;
+      if (Math.abs(u) >= head) continue;
+      const b = bend * Math.sqrt(1 - (u / head) ** 2);
+      const at = (course: number) => Math.round((RIM + course * COURSE - b * eye) / (1 - b)) - top;
+      let last = -1;
+      let col = 0;
+      let light = 0;
+      for (let course = 0; course * COURSE < CROWN_H; course++) {
+        const from = at(course);
+        const to = at(course + 1);
+        for (let sy = Math.max(0, from); sy < Math.min(h, to); sy++) {
+          const i = sy - from;
+          const v = course * COURSE + (i < 6 ? i : Math.max(5, i - (to - from - COURSE)));
+          if (v >= CROWN_H) break;
+          const radius = v < 56 ? head : Math.round(mix(head, R, clamp((v - 56) / (CROWN_H - 62)) ** 0.7));
+          if (Math.abs(u) >= radius) continue;
+          if (radius !== last) {
+            last = radius;
+            const a = Math.asin(u / radius);
+            col = ((Math.floor((a + turn) * head) % CROWN_W) + CROWN_W) % CROWN_W;
+            light = 1.02 - 0.6 * (a / Math.PI + 0.5) ** 0.85;
+          }
+          const dither = BAYER[((sy + top) & 3) * 4 + (sx & 3)];
+          px[sy * w + sx] = STONE[clamp(Math.floor((this.crown[v * CROWN_W + col] / 200) * light * 8 + 0.5 + (dither - 0.5) * 0.75), 0, 8)];
+        }
+      }
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { BAYER, clamp, hash, mix, ramp, read, smooth, type Frame, type Pixels } from './pixels';
-import { OPEN_AT, R, project, type View } from './tower';
+import { R, ROOMS, project, type View } from './tower';
 
 const HIDE = ramp('ink', 'wood1', 'wood1', 'wood2', 'blood', 'blood', 'gold1', 'gold2');
 const BELLY = ramp('wood1', 'wood2', 'parch1', 'parch2', 'parch3');
@@ -106,7 +106,7 @@ export class Dragon {
       return rise(asleep, FLY[i], 0.012 * (SLEEP.length - 1 - i), 0, i < 9 ? (9 - i) * 2.4 * Math.sin(time * 5 + i * 0.75) : 0, i < 8);
     });
     const tubes: { points: number[][]; near: boolean }[] = [{ points: spine, near: true }];
-    const closed = view.open === 0 && !up;
+    const closed = (view.open === 0 || view.floor !== 0) && !up;
     if (!closed) for (const { sleep, fly, near } of LEGS) if (near || up) tubes.push({ points: sleep.map((joint, i) => rise(joint, fly[i], 0.1, near ? 16 : -18, i * 1.2 * Math.sin(time * 6))), near });
 
     // Rings along every part, close enough together to leave no gaps.
@@ -118,7 +118,7 @@ export class Dragon {
     const joint: number[] = [];
     const open: boolean[] = [];
     // He lies in the tower, so he turns with it.
-    const [cos, sin] = [Math.cos(OPEN_AT - view.turn), Math.sin(OPEN_AT - view.turn)];
+    const [cos, sin] = [Math.cos(ROOMS[0].at - view.turn), Math.sin(ROOMS[0].at - view.turn)];
     tubes.forEach(({ points }, part) => {
       for (let i = 0; i < points.length - 1; i++) {
         // Behind a closed wall only the tail shows.

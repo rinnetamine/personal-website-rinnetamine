@@ -2,7 +2,10 @@ import palette from './palette.json';
 import lights from './lights.json';
 import { Dragon, GONE } from './dragon';
 import { BAYER, EMBERS, SPELL, WARM, clamp, fract, hash, mix, smooth } from './pixels';
-import { EYE, OPEN_AT, R, ROOM, Tower, project, type View } from './tower';
+import { SAILED, Sea } from './sea';
+import { RISEN, Star, drawStar } from './star';
+import { Terrace, runeSpots } from './summit';
+import { R, RIM, ROOMS, Tower, project, type View } from './tower';
 
 /** Everything here is in art pixels. One art pixel is `scale` CSS pixels, everywhere on the site. */
 const WORLD_H = 840;
@@ -14,12 +17,15 @@ const FLY = { w: 150, h: 116 };
 const ANIM_FPS = 10;
 /** Share of the climb after which he hovers and the wall starts to open. */
 const ARRIVE = 0.82;
+/** Share of a climb in which the wall he leaves closes again. */
+const LEAVE = 0.14;
 /** Buttresses around the foot of the tower, as angles from the door. */
 const BUTTRESSES = [-1.4, 1.4, 2.6, -2.6];
 
 const NAMES = [
   'sky', 'moon', 'cloud-a', 'cloud-b', 'peaks', 'forest-far', 'forest-near', 'ground', 'mist', 'tower', 'buttress', 'steps', 'wizard', 'flyer',
-  'dragon-head', 'dragon-wing', 'dragon-folded', 'dragon-claw',
+  'dragon-head', 'dragon-wing', 'dragon-folded', 'dragon-claw', 'crown', 'clouds', 'ship', 'ship-mid', 'ship-far', 'dragon-far',
+  'room-summit', 'circle', 'rune-email', 'rune-linkedin', 'rune-github',
 ] as const;
 type Art = Record<(typeof NAMES)[number], HTMLImageElement>;
 
@@ -46,14 +52,16 @@ const VIEWS = {
 
 export class Scene {
   readonly scale: number;
-  /** Art pixels the camera climbs from the gate to the first floor. */
-  readonly ascent: number;
+  /** How far the camera has climbed at each floor, in art pixels. */
+  readonly climbs: number[];
   /** Room for the title beside the tower; otherwise it sits on top of it. */
   readonly wide: boolean;
   /** Where the wall opens, for the control that lies over it. */
   readonly opening: { x: number; y: number; w: number; h: number };
-  /** When the dragon was set free, on the clock passed to render. */
-  freedAt: number | null = null;
+  /** Where the summit's three links hang. */
+  readonly runes: ReturnType<typeof runeSpots>;
+  /** When the dragon, the ship and the star were set free, on the clock passed to render. */
+  freedAt: (number | null)[] = [null, null, null];
   private readonly w: number;
   private readonly h: number;
   /** Extra courtyard below the wizard on narrow screens, where the start button sits. */
@@ -63,6 +71,9 @@ export class Scene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly tower: Tower;
   private readonly dragon: Dragon;
+  private readonly sea: Sea;
+  private readonly star: Star;
+  private readonly terrace: Terrace;
   private readonly room: Uint8Array;
   private drawn = '';
 
@@ -75,63 +86,82 @@ export class Scene {
     this.below = this.wide ? 0 : 20;
     this.orbit = this.wide ? 156 : 140;
     this.eyeAt = Math.round(h * (this.wide ? 0.5 : 0.4));
-    this.ascent = WORLD_H + this.below - h - (EYE - this.eyeAt);
+    const base = WORLD_H + this.below - h;
+    this.climbs = [0, ...ROOMS.map((room) => base - (room.eye - this.eyeAt)), base - (RIM - h - 6)];
     canvas.width = w;
     canvas.height = h;
     canvas.style.width = `${w * this.scale}px`;
     canvas.style.height = `${h * this.scale}px`;
     this.ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    this.tower = new Tower(art.tower);
+    this.tower = new Tower(art.tower, art.crown, w * h, Math.max(264, Math.round(w * 0.62)));
+    this.sea = new Sea(art, w * h);
+    this.star = new Star();
+    this.terrace = new Terrace(art, w, h);
     this.dragon = new Dragon(art, !this.wide);
     this.room = new Uint8Array(w * h);
+    this.runes = runeSpots(w, h);
     const reach = Math.min(96, Math.floor(w / 2) - 4);
-    this.opening = { x: this.axis(1) - reach, y: this.eyeAt - (EYE - ROOM.ceiling), w: reach * 2, h: ROOM.floor - ROOM.ceiling };
+    this.opening = { x: this.axis(1, 0) - reach, y: this.eyeAt - (ROOMS[0].eye - ROOMS[0].ceiling), w: reach * 2, h: ROOMS[0].floor - ROOMS[0].ceiling };
   }
 
-  /** Screen column of the tower. */
-  private axis(e: number, side = 0) {
+  /** Screen column of the tower, on the leg above floor `leg`. */
+  private axis(leg: number, e: number, side = 0) {
     const pan = smooth(clamp(Math.min(e, 1 - e) * 5)) * side * (this.wide ? 16 : 80);
-    return Math.round(this.w * (this.wide ? mix(0.69, 0.59, smooth(e)) : mix(0.62, 0.5, smooth(e))) - pan);
+    const [ground, up] = this.wide ? [0.69, 0.59] : [0.62, 0.5];
+    const at = leg === 0 ? mix(ground, up, smooth(e)) : leg === 3 ? mix(up, 0.5, smooth(clamp((e - 0.45) / 0.35))) : up;
+    return Math.round(this.w * at - pan);
   }
 
-  /** position: 0 is the gate, 1 the first floor. way: 1 climbing, -1 going down. still: no movement, for reduced motion. */
+  /** position: 0 is the gate, 1 to 3 the floors, 4 the summit. way: 1 climbing, -1 going down. still: no movement, for reduced motion. */
   render(position: number, seconds: number, way: number, still: boolean) {
-    const { h, wide } = this;
-    const flight = clamp(position / ARRIVE);
-    const lift = clamp(flight / 0.08);
-    const g = clamp((flight - 0.05) / 0.95);
+    const { h, wide, climbs } = this;
+    // Between two floors: the wall behind him closes, he flies round, the next wall opens.
+    const leg = Math.min(3, Math.floor(position));
+    const q = position - leg;
+    const leave = leg ? LEAVE : 0;
+    const flight = clamp((q - leave) / ((leg === 3 ? 0.97 : ARRIVE) - leave));
+    const lift = leg === 0 ? clamp(flight / 0.08) : leg === 3 ? clamp((1 - flight) / 0.06) : 1;
+    const g = leg === 0 ? clamp((flight - 0.05) / 0.95) : flight;
     const e = mix(g, smooth(g), 0.7);
-    const climb = this.ascent * e;
+    const climb = mix(climbs[leg], climbs[leg + 1], e);
     const climbPx = Math.floor(climb);
     // Whole art pixels are drawn; the remainder moves the canvas itself, so the climb is smooth on one grid.
     this.canvas.style.transform = `translate3d(0, ${(climb - climbPx - 1) * this.scale}px, 0)`;
     const tick = still ? 0 : Math.floor(seconds * ANIM_FPS);
-    const loose = this.freedAt === null ? null : still ? GONE : seconds - this.freedAt;
     const key = `${tick}|${climbPx}|${position.toFixed(4)}|${way}|${this.freedAt}`;
     if (key === this.drawn) return;
     this.drawn = key;
     const time = tick / ANIM_FPS;
     const { ctx, art, w, tower, room } = this;
+    const leaving = leg > 0 && q < LEAVE;
+    const open = leaving ? 1 - q / LEAVE : leg === 3 ? 0 : clamp((q - ARRIVE) / (1 - ARRIVE));
+    const floor = leg === 3 || leaving ? leg - 1 : leg;
+    /** Seconds since each thing was freed. */
+    const since = this.freedAt.map((at) => (at === null ? null : still ? 1e3 : seconds - at));
+    const loose = open > 0 ? since[floor] : null;
 
     const top = WORLD_H + this.below - h - climbPx;
-    // One full circle: from beside the door, across the front, behind, and round to beside the opening.
-    const from = Math.asin((wide ? -74 : -68) / this.orbit);
-    const to = Math.asin((wide ? -140 : -44) / this.orbit) + Math.PI * 2;
-    const angle = mix(from, to, e);
+    // One full circle for each floor: across the front, behind, and round to beside the opening.
+    const gate = Math.asin((wide ? -74 : -68) / this.orbit);
+    const rest = Math.asin((wide ? -140 : -44) / this.orbit) + Math.PI * 2;
+    const angle = leg === 0 ? mix(gate, rest, e) : rest + Math.PI * 2 * (leg - 1 + (leg === 3 ? Math.min(1, e / 0.72) : e));
     const [side, depth] = [Math.sin(angle), Math.cos(angle)];
-    const cx = this.axis(e, side);
-    const turn = OPEN_AT * smooth(clamp((e - 0.08) / 0.92));
-    const settle = smooth(clamp(e * 2.5));
+    const cx = this.axis(leg, e, side);
+    const facing = [0, ...ROOMS.map((r) => r.at), 17];
+    const turn = mix(facing[leg], facing[leg + 1], smooth(clamp(leg === 0 ? (e - 0.08) / 0.92 : leg === 3 ? e / 0.75 : e)));
+    const settle = leg === 0 ? smooth(clamp(e * 2.5)) : 1;
     const view: View = {
       cx, turn, eye: Math.round(mix(734, top + this.eyeAt, settle)), bend: mix(0.042, 0.14, settle),
-      open: clamp((position - ARRIVE) / (1 - ARRIVE)), fromX: 0, fromY: 0,
+      open, floor, dark: (since[2] ?? 0) > 0.9, fromX: 0, fromY: 0,
     };
 
     // Him: standing, then in the air, then hovering again on arrival.
-    const flying = flight > 0.08 && flight < 0.985;
+    const flying = leg === 0 ? flight > 0.08 && flight < 0.985 : leg === 3 ? flight > 0.02 && flight < 0.94 : flight > 0.02 && flight < 0.985;
+    const land = leg === 3 ? smooth(clamp((e - 0.7) / 0.3)) : 0;
     const bob = lift === 1 ? 2.4 * Math.sin(time * 1.9) : 0;
-    const wx = Math.round(cx + this.orbit * side);
-    const foot = Math.round(mix(FOOT_Y - (WORLD_H + this.below - h), wide ? this.eyeAt + 58 : h - 26, e) - 34 * smooth(lift) * (1 - e) - bob);
+    const wx = Math.round(mix(cx + this.orbit * side, w / 2, land));
+    const hover = wide ? this.eyeAt + 58 : h - 26;
+    const foot = Math.round((leg === 0 ? mix(FOOT_Y - (WORLD_H + this.below - h), hover, e) - 34 * smooth(lift) * (1 - e) : mix(hover, h - 30, land) - 36 * Math.sin(land * Math.PI)) - bob);
     const pose = depth > 0.6 ? VIEWS.near : depth > 0.3 ? VIEWS.mid : depth < -0.3 ? VIEWS.far : side * way > 0 ? VIEWS.away : VIEWS.closer;
     const flip = pose === VIEWS.away ? side > 0 : pose === VIEWS.closer ? side > 0 : depth * way < 0;
     const cast = loose !== null && loose < 1.1 ? Math.sin((loose / 1.1) * Math.PI) : 0;
@@ -155,6 +185,8 @@ export class Scene {
     };
 
     this.backdrop(climb, turn, time, top);
+    const below = climbs[4] - climbPx;
+    const visitors = this.terrace.draw(ctx, time, below, since.map((at) => at !== null), Math.max(project(view, RIM, 0), project(view, RIM, R)) - top + 8);
     const buttress = (front: boolean) => {
       for (const at of BUTTRESSES) {
         const near = Math.cos(at - turn);
@@ -172,23 +204,34 @@ export class Scene {
     let px = new Uint32Array(image.data.buffer);
     const shine = 44 + 26 * lift + 60 * cast;
     if (depth < 0) this.glow(px, crystal.x, crystal.y, shine * 0.7, 1, SPELL, top);
-    tower.draw({ px, w, h, top }, view, room);
-    const present = loose === null || loose < GONE;
-    if (present && e > 0.4) this.dragon.draw({ px, w, h, top }, view, room, time, loose);
-    if (view.open > 0 && (loose === null || loose < 0.9)) {
+    const frame = { px, w, h, top };
+    if (since[2] !== null && leg === 3) drawStar(frame, this.terrace.star.x, this.terrace.star.y - Math.round(below * 0.7), 8, time, () => true);
+    tower.draw(frame, view, room);
+    if (leg < 2 && (since[0] === null || since[0] < GONE) && (leg === 0 ? e > 0.4 : e < 0.5)) this.dragon.draw(frame, view, room, time, since[0]);
+    if (open > 0 && floor === 0 && (loose === null || loose < 0.9)) {
       const { x, y, glow } = this.dragon.mouth;
       this.glow(px, x, y - top, 160, 0.4 + 1.1 * glow, WARM, top, room);
       this.glow(px, x, y - top, 66, 0.25 + 1.2 * glow, EMBERS, top, room);
+    }
+    if (open > 0 && floor === 1) {
+      this.sea.draw(frame, view, room, tower.spot, time, loose);
+      if (loose === null || loose < SAILED) for (const { x, y } of this.sea.lamps) this.glow(px, x, y, 30, 0.8, WARM, top);
+    }
+    if (open > 0 && floor === 2) {
+      const { at } = this.star;
+      if (loose === null || loose < RISEN) this.glow(px, at.x, at.y, at.out ? 190 : 150, at.out ? 1.1 : 0.45, WARM, top);
+      this.star.draw(frame, view, room, tower.spot, time, loose);
     }
     ctx.putImageData(image, 0, 0);
 
     buttress(true);
     ctx.drawImage(art.steps, cx - 68, GROUND_Y + 12 - top);
-    if (lift < 0.6) this.shadow(wx, FOOT_Y - top, Math.round(26 * (1 - lift)));
+    if (lift < 0.6) this.shadow(wx, leg ? h - 30 : FOOT_Y - top, Math.round(26 * (1 - lift)));
     if (depth >= 0) wizard();
     if (loose !== null && loose < 1.4 && !still) this.bolt(crystal, cx, loose);
     this.fireflies(time, top);
-    this.strip(art.mist, -turn * 190 - time * 5, h - 30 + (this.ascent - climb) * 1.25);
+    this.strip(art.mist, -turn * 190 - time * 5, h - 30 + Math.abs(climbs[1] - climb) * 1.25);
+    this.bank(4, climb, turn, time);
 
     image = ctx.getImageData(0, 0, w, h);
     px = new Uint32Array(image.data.buffer);
@@ -200,6 +243,7 @@ export class Scene {
       const flicker = 1 - 0.12 * hash(tick + i * 31);
       this.glow(px, cx + R * Math.sin(a), project(view, row, R * facing) - top, lantern ? 46 : 38, (lantern ? 1.15 : 0.62) * flicker * clamp(facing * 3), WARM, top);
     });
+    for (const { x, y, r: radius, k, warm } of visitors) this.glow(px, x, y, radius, k, warm ? WARM : SPELL, top);
     if (depth >= 0) this.glow(px, crystal.x, crystal.y, shine, 1.05 + 0.12 * Math.sin(time * 3.1) + cast, SPELL, top);
     ctx.putImageData(image, 0, 0);
   }
@@ -213,11 +257,13 @@ export class Scene {
   /** Far things pass slowly and near things fast, both as he rises and as the view swings round the tower. */
   private backdrop(climb: number, turn: number, time: number, top: number) {
     const { ctx, art, w, h } = this;
-    const home = this.axis(0);
+    const { climbs } = this;
+    const home = this.axis(0, 0);
+    const last = smooth(clamp((climb - climbs[3]) / (climbs[4] - climbs[3])));
     ctx.fillStyle = palette.ink;
     ctx.fillRect(0, 0, w, h);
-    this.strip(art.sky, turn * 14, h - SKY_H + climb * 0.06);
-    ctx.drawImage(art.moon, Math.round(home - 210 + turn * 5), Math.round(86 + climb * 0.02));
+    this.strip(art.sky, turn * 14, h - SKY_H + Math.min(climb * 0.06, Math.max(0, SKY_H - h)));
+    ctx.drawImage(art.moon, Math.round(mix(home - 210 + turn * 5, w * (this.wide ? 0.36 : 0.22) - 52, last)), Math.round(mix(86 + climb * 0.02 - Math.max(0, climb - climbs[1]) * 0.07, h * (this.wide ? 0.16 : 0.48), last)));
     const drift = (img: HTMLImageElement, x: number, y: number, speed: number, swing: number) => {
       const span = w + img.width;
       ctx.drawImage(img, Math.round((x + time * speed + turn * swing + img.width) % span) - img.width, Math.round(y));
@@ -233,8 +279,25 @@ export class Scene {
     };
     trees(art['forest-far'], -60 + turn * 90, h - 136 + climb * 0.34, palette.night1);
     trees(art['forest-near'], -20 + turn * 130, h - 118 + climb * 0.55, palette.ink);
-    this.strip(art.mist, turn * 110 + time * 3, h - 82 + (this.ascent - climb) * 0.62);
+    this.strip(art.mist, turn * 110 + time * 3, h - 82 + Math.abs(climbs[1] - climb) * 0.62);
     this.strip(art.ground, home - art.ground.width / 2, GROUND_Y - top);
+    for (let i = 0; i < 4; i++) this.bank(i, climb, turn, time);
+  }
+
+  /** One bank of the cloud sea: overhead until he is level with it, then spread out below him to the horizon. */
+  private bank(i: number, climb: number, turn: number, time: number) {
+    const { ctx, art, w, h } = this;
+    const up = climb - (this.climbs[1] + 250);
+    // On a phone the horizon sinks towards the summit, to leave the moon clear.
+    const sink = this.wide ? 0 : 80 * clamp((climb - this.climbs[3]) / (this.climbs[4] - this.climbs[3]));
+    const row = (k: number) => Math.round(this.eyeAt - 20 + sink + up * [0.05, 0.12, 0.24, 0.45, 1.15][k] * (up < 0 ? 6 : 1));
+    const y = row(i);
+    if (y > h || y < -art.clouds.height) return;
+    if (up > 0 && i < 4) {
+      ctx.fillStyle = palette.night3;
+      ctx.fillRect(0, y + 42, w, i < 3 ? Math.max(0, row(i + 1) - y) : h);
+    }
+    this.strip(art.clouds, i * 210 + turn * [30, 55, 90, 140, 260][i] - time * (1 + i), y);
   }
 
   private shadow(cx: number, y: number, r: number) {

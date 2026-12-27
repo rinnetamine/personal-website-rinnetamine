@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { FLOORS } from './content';
+import { FLOORS, captives, runes } from './content';
 import palette from './palette.json';
 import { Scene, loadArt } from './scene';
 import './wizard.css';
@@ -7,8 +7,8 @@ import './wizard.css';
 const colours = Object.fromEntries(Object.entries(palette).map(([name, value]) => [`--${name}`, value]));
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 const TOP = FLOORS.length - 1;
-/** The first floor is reached, wall open, from here on. */
-const REACHED = 0.97;
+/** A floor counts as reached this close to it. */
+const NEAR = 0.03;
 
 export default function WizardSite() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -24,7 +24,7 @@ export default function WizardSite() {
   /** The floor the visitor is resting on, or null between floors. */
   const [floor, setFloor] = useState<number | null>(0);
   const [nearest, setNearest] = useState(0);
-  const [freed, setFreed] = useState(false);
+  const [freed, setFreed] = useState([false, false, false]);
 
   useEffect(() => {
     let alive = true;
@@ -73,11 +73,13 @@ export default function WizardSite() {
         position = Math.min(TOP, Math.max(0, position + velocity * dt));
         if (Math.abs(to - position) < 0.0005 && Math.abs(velocity) < 0.001) position = to;
         // a wall is never left half open
-        if (!tween && !touching && now - scrolledAt > 220 && to > 0.74 && to < 0.998) glide(1, 1300);
+        const part = to % 1;
+        if (!tween && !touching && now - scrolledAt > 220 && ((part > 0.74 && part < 0.998) || (to > 1 && part > 0.002 && part < 0.17))) glide(Math.round(to), 1300);
       }
       live.current?.render(position, now / 1000, way, reduced.matches);
-      setFloor(position < 0.03 ? 0 : position > REACHED ? 1 : null);
-      setNearest(Math.round(position));
+      const at = Math.round(position);
+      setFloor(Math.abs(position - at) < NEAR ? at : null);
+      setNearest(at);
     };
 
     const cleanup = [() => cancelAnimationFrame(raf)];
@@ -89,7 +91,7 @@ export default function WizardSite() {
         const next = new Scene(canvas.current!, art, clientWidth, clientHeight);
         if (live.current) next.freedAt = live.current.freedAt;
         live.current = next;
-        trackRef.current = next.ascent * next.scale * 2;
+        trackRef.current = next.climbs[1] * next.scale * 2;
         setTrack(trackRef.current);
         setScene(next);
         // keep the visitor on the same floor when the window changes size
@@ -127,16 +129,17 @@ export default function WizardSite() {
   const start = () => send(1);
 
   const free = () => {
-    live.current!.freedAt = performance.now() / 1000;
-    setFreed(true);
+    const captive = floor! - 1;
+    live.current!.freedAt[captive] = performance.now() / 1000;
+    setFreed(freed.map((was, i) => was || i === captive));
     stage.current!.querySelector<HTMLElement>('.wz-nav button')!.focus({ preventScroll: true });
   };
 
   // With nothing focused, Enter starts the climb, and Enter or Space frees what is behind the open wall.
   useEffect(() => {
-    if (floor === null || (floor === 1 && freed)) return;
+    if (floor === null || floor === TOP || freed[floor - 1]) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.target !== document.body || !(event.key === 'Enter' || (event.key === ' ' && floor === 1))) return;
+      if (event.target !== document.body || !(event.key === 'Enter' || (event.key === ' ' && floor > 0))) return;
       event.preventDefault();
       (floor === 0 ? start : free)();
     };
@@ -148,7 +151,7 @@ export default function WizardSite() {
   useEffect(() => {
     if (floor === null || !sent.current) return;
     sent.current = false;
-    stage.current!.querySelector<HTMLElement>(floor === 0 ? '.wz-start button' : '.wz-free, .wz-nav button')!.focus({ preventScroll: true });
+    stage.current!.querySelector<HTMLElement>(floor === 0 ? '.wz-start button' : floor === TOP ? '.wz-floor[data-shown=true] h2' : '.wz-free, .wz-nav button')!.focus({ preventScroll: true });
   }, [floor]);
 
   const px = scene?.scale ?? 3;
@@ -165,10 +168,25 @@ export default function WizardSite() {
           <div className="wz-start"><button className="wz-plaque" type="button" onClick={start}>Press start</button></div>
         </section>
 
-        <section className="wz-floor" data-shown={floor === 1} aria-label={FLOORS[1]}>
-          {opening && !freed && <button type="button" className="wz-free" aria-label="Free the sleeping dragon" onClick={free}
-            style={{ left: opening.x * px, top: (opening.y - 1) * px, width: opening.w * px, height: opening.h * px }} />}
-          <p className="wz-hidden" role="status">{freed && 'The dragon wakes and flies out into the night.'}</p>
+        {captives.map((captive, i) => (
+          <section key={captive.free} className="wz-floor" data-shown={floor === i + 1} aria-label={FLOORS[i + 1]}>
+            {opening && floor === i + 1 && !freed[i] && <button type="button" className="wz-free" aria-label={captive.free} onClick={free}
+              style={{ left: opening.x * px, top: (opening.y - 1) * px, width: opening.w * px, height: opening.h * px }} />}
+            <p className="wz-hidden" role="status">{freed[i] && captive.freed}</p>
+          </section>
+        ))}
+
+        <section className="wz-floor" data-shown={floor === TOP}>
+          <h2 className="wz-carved" tabIndex={-1}>{FLOORS[TOP]}</h2>
+          {scene && runes.map((rune, i) => {
+            const spot = scene.runes[i];
+            return (
+              <a key={rune.id} className="wz-spot wz-rune" href={rune.href} style={{ left: spot.x * px, top: (spot.y - 1) * px, width: spot.w * px, height: spot.h * px }}
+                {...(rune.id !== 'email' && { target: '_blank', rel: 'noreferrer' })}>
+                <span className="wz-label">{rune.name}</span>
+              </a>
+            );
+          })}
         </section>
 
         <nav className="wz-nav" data-shown={nearest > 0} aria-label="Floors">

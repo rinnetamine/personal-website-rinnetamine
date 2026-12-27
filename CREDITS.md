@@ -4,7 +4,7 @@ Assets used by the wizard site (`src/wizard/`, `public/wizard/`).
 
 ## Art
 
-The wizard, tower, scenery, title lettering, start plaque and cursors are original pixel art, drawn in code by the scripts in `src/wizard/art/` with the palette in `src/wizard/palette.json`. No asset packs are used so far.
+The wizard, tower, rooms, props, icons, title lettering, frames and cursors are original pixel art, drawn in code by the scripts in `src/wizard/art/` with the palette in `src/wizard/palette.json`. No asset packs are used so far.
 
 ## Fonts
 

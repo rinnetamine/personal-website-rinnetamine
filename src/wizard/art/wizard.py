@@ -4,6 +4,7 @@ import numpy as np
 from px import *
 
 W, H = 104, 116
+HAND = {'k': 'wood1', 'P': 'parch4', 'N': 'parch3', 'n': 'parch2', 'd': 'gold1'}
 FEET = 108
 
 
@@ -42,9 +43,24 @@ def frame(t, wind=1., lift=0., fly=0.):
     staff_bottom = FEET - 1 - 14 * lift - 2 * fly
 
     # --- back sleeve, trailing ---
+    hx, hy2 = int(round(26 + gx + 1.5 * s(1, .3))), int(round(79 + s(1, .45)))
+    stamp(img, hx - 2, hy2 - 3, [
+        '  kkkkkk ',
+        ' kNNNNnk ',
+        ' kPNNNnk ',
+        'kNPNNNndk',
+        'kNkNNNndk',
+        'kNkNdNdnk',
+        ' kkNdNdnk',
+        '  kNdNdk ',
+        '  knkndk ',
+        '   k kk  '], HAND)
     back = curve([(43, 49 + top), (37, 56 + top), (31 + gx * .3, 67 + s(1, .2)), (24 + gx + 1.5 * s(1, .3), 76 + s(1, .45)),
                   (27 + gx * .8, 81 + s(1, .5)), (36, 78), (42, 70), (46, 60 + top)])
     cloth(img, back, ROBE, lambda u, v: np.sin(u * 9 + v * 4), .33)
+    x, y = grid(img)
+    bs = poly(img, back)
+    shade(img, bs & ~np.roll(bs, -2, 0) & (y > 74) & (x < 37), GOLD, .5, .5)
     outline(img, 'ink')
 
     # --- hanging robe ---
@@ -205,7 +221,20 @@ def frame(t, wind=1., lift=0., fly=0.):
     shade(img, st, GOLD, .6 + .25 * np.sin(y), .5)
     se = (np.roll(sm, 1, 0) | np.roll(sm, -1, 1)) & ~sm & (img != CLEAR) & (x < 73)
     fill(img, se & (y > 52), 'robe1')
-    stamp(img, X - 3, int(ay) - 3, [' kkkk ', 'kNNnnk', 'nNnNnk', 'kNNnnk', 'nNnNnk', ' kkkk '], {'k': 'wood1', 'n': 'gold1', 'N': 'parch3'})
+    # fist closed around the staff: thumb on top, four fingers, wrist going into the sleeve
+    stamp(img, X - 6, int(ay) - 5, [
+        '   kkkkk   ',
+        '  kPNNNnk  ',
+        ' kNNNNnndk ',
+        ' kNnddddddk',
+        'kNNPNNNNndk',
+        'knNddddddk ',
+        'kNNPNNNNndk',
+        'knNddddddk ',
+        'knNPNNNNndk',
+        ' knddddddk ',
+        '  knNNNndk ',
+        '   kkkkkk  '], HAND)
 
     outline(img, 'ink')
     return img

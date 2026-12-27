@@ -22,47 +22,145 @@ html, body { margin: 0; overflow-x: clip; background: #07080f; }
 .wz p { margin: 0; text-wrap: balance; text-shadow: 0 2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 -2px 0 var(--ink); }
 
 /* Native sizes: Jacquard 12 is 21 px per em, Jersey 10 is 18.667 px per em. */
-.wz button, .wz h2 {
+.wz h2, .wz-plaque {
   -webkit-font-smoothing: none;
   font: 400 calc(var(--px) * 21) / calc(var(--px) * 14) var(--title);
 }
-.wz button {
-  margin: 0;
-  padding: calc(var(--px) * 3) calc(var(--px) * 8) calc(var(--px) * 4);
-  color: var(--gold4);
-  background: none;
+.wz h2 { margin: 0; outline: none; }
+.wz h3, .wz .wz-page h2, .wz-label, .wz-tip b, .wz-menu button, .wz-turn button {
+  -webkit-font-smoothing: none;
+  font: 400 calc(var(--px) * 18.6667) / calc(var(--px) * 12) var(--menu);
+}
+.wz button { margin: 0; padding: 0; border: 0; background: none; color: inherit; }
+.wz button, .wz a { cursor: var(--cursor-lit) 0 0, pointer; }
+.wz :is(button, a):focus-visible { outline: var(--px) solid var(--spell3); outline-offset: var(--px); }
+.wz-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Brass plaque: start button and book controls */
+.wz .wz-plaque, .wz .wz-turn button {
   border: calc(var(--px) * 9) solid transparent;
-  border-width: calc(var(--px) * 9);
   border-image: url('/wizard/plaque.png') 9 fill;
   image-rendering: pixelated;
+  color: var(--gold4);
   text-shadow: 0 var(--px) 0 var(--ink);
-  cursor: var(--cursor-lit) 0 0, pointer;
 }
-.wz button:hover, .wz button:focus-visible { border-image-source: url('/wizard/plaque-lit.png'); color: var(--spell4); }
-.wz button:focus-visible { outline: var(--px) solid var(--spell3); outline-offset: var(--px); }
-.wz button:active { transform: translateY(var(--px)); }
+.wz .wz-plaque { padding: calc(var(--px) * 3) calc(var(--px) * 8) calc(var(--px) * 4); }
+.wz .wz-plaque:is(:hover, :focus-visible), .wz .wz-turn button:is(:hover, :focus-visible):enabled { border-image-source: url('/wizard/plaque-lit.png'); color: var(--spell4); }
+.wz :is(.wz-plaque, .wz-slot, .wz-turn button):active { transform: translateY(var(--px)); }
 
-.wz-title, .wz-next { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .25s steps(4), visibility 0s .25s; }
+/* A floor's controls show only while the visitor rests on it */
+.wz-floor, .wz-nav { opacity: 0; visibility: hidden; transition: opacity .25s steps(4), visibility 0s .25s; }
+.wz-floor { position: absolute; inset: 0; pointer-events: none; }
+.wz-floor > *, .wz-start > * { pointer-events: auto; }
 .wz [data-shown='true'] { opacity: 1; visibility: visible; transition: opacity .25s steps(4); }
 
-.wz h1 { position: absolute; top: calc(var(--px) * 14); left: calc(var(--px) * 12); margin: 0; }
-.wz h1 span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wz h1 { position: absolute; top: calc(var(--px) * 14); left: calc(var(--px) * 12); margin: 0; pointer-events: none; }
 .wz h1 img { width: calc(var(--px) * 176); height: calc(var(--px) * 104); }
-.wz-start { position: absolute; top: calc(var(--px) * 124); left: calc(var(--px) * 14); display: grid; gap: calc(var(--px) * 6); justify-items: start; }
+.wz-start { position: absolute; top: calc(var(--px) * 124); left: calc(var(--px) * 14); }
 
-.wz-next { display: grid; place-content: center; justify-items: start; gap: calc(var(--px) * 6); padding: 0 calc(var(--px) * 12); }
-.wz h2 { margin: 0; color: var(--gold3); }
-.wz-next button { font: 400 calc(var(--px) * 18.6667) / calc(var(--px) * 12) var(--menu); }
+/* Parchment note */
+.wz-scroll {
+  position: absolute; top: calc(var(--px) * 10); left: calc(var(--px) * 12);
+  box-sizing: border-box; max-width: min(calc(var(--px) * 150), 100% - var(--px) * 24);
+  border: calc(var(--px) * 8) solid transparent; border-image: url('/wizard/scroll.png') 8 fill; image-rendering: pixelated;
+  padding: 0 calc(var(--px) * 4) calc(var(--px) * 1);
+  color: var(--wood1);
+}
+.wz-scroll p { margin-top: calc(var(--px) * 1); text-shadow: none; line-height: 1.25; }
+
+/* Buttons laid over sprites on the canvas */
+.wz .wz-spot { position: absolute; display: block; text-decoration: none; }
+.wz-label { position: absolute; bottom: calc(100% + var(--px) * 1); left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--parch4); text-shadow: 0 var(--px) 0 var(--ink), var(--px) 0 0 var(--ink), calc(var(--px) * -1) 0 0 var(--ink), 0 calc(var(--px) * -1) 0 var(--ink); }
+.wz-tome .wz-label { left: 0; right: 0; transform: none; white-space: normal; text-align: center; }
+.wz-rune .wz-label { bottom: auto; top: calc(100% + var(--px) * 3); color: var(--spell4); }
+.wz-spot:hover .wz-label { color: var(--spell3); }
+
+.wz-tip {
+  position: absolute; z-index: 2; bottom: calc(100% + var(--px) * 2); left: 50%; transform: translateX(-50%);
+  display: grid; gap: 0; width: max-content; box-sizing: border-box; padding: calc(var(--px) * 1) calc(var(--px) * 4) calc(var(--px) * 2);
+  border: calc(var(--px) * 4) solid transparent; border-image: url('/wizard/slot.png') 4 fill; image-rendering: pixelated;
+  color: var(--parch4); font: 18px/1.3 var(--read); text-align: left; visibility: hidden; pointer-events: none;
+}
+.wz-tip b { color: var(--gold3); }
+[data-shown='true'] :is(:hover, :focus-visible) > .wz-tip { visibility: visible; }
+
+/* Inventory slot */
+.wz .wz-slot { position: relative; display: block; flex: none; border: calc(var(--px) * 4) solid transparent; border-image: url('/wizard/slot.png') 4 fill; image-rendering: pixelated; }
+.wz .wz-slot > img { width: calc(var(--px) * 18); height: calc(var(--px) * 18); }
+.wz button.wz-slot:is(:hover, :focus-visible), .wz button:is(:hover, :focus-visible) > .wz-slot { border-image-source: url('/wizard/slot-lit.png'); }
+
+.wz-nav { position: absolute; right: calc(var(--px) * 5); bottom: calc(var(--px) * 6); display: grid; gap: calc(var(--px) * 4); }
+.wz-nav .wz-tip { left: auto; right: calc(100% + var(--px) * 3); bottom: calc(var(--px) * -4); transform: none; }
+
+/* Spell menu */
+.wz-menu {
+  position: absolute; right: calc(var(--px) * 42); top: calc(var(--px) * 12); width: calc(var(--px) * 148); box-sizing: border-box;
+  border: calc(var(--px) * 9) solid transparent; border-image: url('/wizard/plaque.png') 9 fill; image-rendering: pixelated;
+  padding: calc(var(--px) * 2) calc(var(--px) * 3) calc(var(--px) * 3);
+}
+.wz-menu h2, .wz-carved { color: var(--gold3); text-shadow: 0 var(--px) 0 var(--ink); }
+.wz-menu ul { list-style: none; margin: calc(var(--px) * 5) 0; padding: 0; display: grid; gap: calc(var(--px) * 3); }
+.wz-menu button { display: flex; align-items: center; gap: calc(var(--px) * 6); width: 100%; color: var(--parch4); text-align: left; }
+.wz-menu button:is(:hover, :focus-visible) { color: var(--spell3); }
+.wz-menu p { min-height: 1.25em; line-height: 1.25; }
+
+.wz .wz-carved { position: absolute; top: calc(var(--px) * 14); left: calc(var(--px) * 16); }
+
+/* Open spellbook */
+.wz-book { width: min(calc(var(--px) * 400), 100vw - var(--px) * 16); max-width: none; max-height: none; margin: auto; padding: 0; border: 0; background: none; color: var(--wood1); font: 20px/1.4 var(--read); overflow: visible; cursor: var(--cursor) 0 0, auto; }
+.wz-book::backdrop { background: rgb(7 8 15 / .72); }
+.wz-pages {
+  display: grid; height: min(calc(var(--px) * 176), 100svh - var(--px) * 54); box-sizing: border-box;
+  border: calc(var(--px) * 12) solid transparent; border-image: url('/wizard/page.png') 12 fill; image-rendering: pixelated;
+}
+.wz-pages[data-spread='true'] { position: relative; grid-template-columns: 1fr 1fr; }
+/* the fold between the pages */
+.wz-pages[data-spread='true']::after {
+  content: ''; position: absolute; top: calc(var(--px) * -6); bottom: calc(var(--px) * -6); left: calc(50% - var(--px) * 4); width: calc(var(--px) * 8);
+  background: linear-gradient(90deg, var(--parch3) 0 25%, var(--parch2) 0 37.5%, var(--parch1) 0 50%, var(--wood3) 0 62.5%, var(--parch2) 0 75%, var(--parch3) 0);
+}
+.wz-page { overflow-y: auto; min-width: 0; padding: calc(var(--px) * 4) calc(var(--px) * 8); }
+.wz-page:has(figure) { display: grid; align-content: center; }
+.wz-page p { text-shadow: none; text-wrap: pretty; }
+.wz .wz-page h2 { margin-bottom: calc(var(--px) * 3); color: var(--robe3); }
+.wz-page h3 { margin: 0 0 calc(var(--px) * 1); color: var(--robe3); }
+.wz-page p + h3 { margin-top: calc(var(--px) * 7); }
+.wz-page dl { margin: calc(var(--px) * 5) 0 0; display: grid; gap: 4px; }
+.wz-page dl div { display: flex; gap: .5em; }
+.wz-page dt { color: var(--parch1); }
+.wz-page dt::after { content: ':'; }
+.wz-page dd { margin: 0; }
+.wz-page ul { margin: 0; padding: 0 0 0 1.1em; }
+.wz-page li::marker { color: var(--robe3); }
+.wz-page .wz-links { list-style: none; padding: 0; display: grid; gap: calc(var(--px) * 3); justify-items: start; }
+.wz-page a { color: var(--robe3); text-underline-offset: 3px; }
+.wz-page figure { margin: 0; }
+.wz-page figure img { width: 100%; height: auto; box-sizing: border-box; border: var(--px) solid var(--wood2); image-rendering: auto; }
+.wz-page figcaption { margin-top: calc(var(--px) * 2); }
+.wz-turn { display: flex; justify-content: center; gap: calc(var(--px) * 4); margin-top: calc(var(--px) * 3); }
+.wz-turn button { padding: 0 calc(var(--px) * 4) calc(var(--px) * 1); }
+.wz .wz-turn button:disabled { color: var(--stone2); cursor: var(--cursor) 0 0, auto; }
 
 .wz-narrow h1 { left: calc(50% - var(--px) * 88); top: calc(var(--px) * 12); }
-.wz-narrow .wz-start { top: auto; left: 0; right: 0; bottom: calc(var(--px) * 6); justify-items: center; gap: calc(var(--px) * 2); text-align: center; }
+.wz-narrow .wz-start { top: auto; left: 0; right: 0; bottom: calc(var(--px) * 12); display: grid; justify-items: center; pointer-events: none; }
+.wz-narrow .wz-turn button { padding: 0 calc(var(--px) * 1) calc(var(--px) * 1); }
+.wz-narrow .wz-menu { left: calc(var(--px) * 8); right: calc(var(--px) * 8); width: auto; }
+.wz-narrow .wz-menu ul { grid-template-columns: repeat(3, 1fr); }
+.wz-narrow .wz-menu button { flex-direction: column; gap: calc(var(--px) * 1); }
 
-/* Landscape phones: no height for the full stack, so the name and button share the screen with the tower. */
+/* Landscape phones */
 @media (max-height: 480px) {
   .wz h1 { top: calc(var(--px) * 4); }
-  .wz-start { top: calc(var(--px) * 112); gap: calc(var(--px) * 2); }
-  .wz-start p { max-width: 14em; }
+  .wz-start { top: calc(var(--px) * 116); }
+  .wz-scroll { top: calc(var(--px) * 3); }
+  .wz-robing .wz-scroll { left: 44%; }
+  .wz-scroll p, .wz-menu p { display: none; }
+  .wz-menu { top: calc(var(--px) * 6); right: calc(var(--px) * 36); width: calc(var(--px) * 176); }
+  .wz-menu ul { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wz .wz-title, .wz .wz-next { transition: none; }
+  .wz .wz-floor, .wz .wz-nav { transition: none; }
+}
+@media (min-width: 1200px) and (min-height: 700px) {
+  .wz-book, .wz-scroll, .wz-menu { font-size: 24px; }
 }

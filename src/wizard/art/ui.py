@@ -17,7 +17,7 @@ def word(text, size):
 
 
 def title():
-    a, b = word('Artjoms', 46), word('Dvils', 46)
+    a, b = word('Wizard', 50), word('Tower', 50)
     w, h = 176, 104
     m = np.zeros((h, w), bool)
     m[3:3 + a.shape[0], 1:1 + a.shape[1]] |= a[:h - 3, :w - 1]
@@ -51,7 +51,7 @@ def title():
     outline(img, 'ink')
     outline(img, 'ink')
 
-    # flourish to the left of the surname
+    # flourish to the left of the second word
     fy = 75
     fl = blank(w, h)
     line(fl, [(4, fy), (x - 9, fy)], 'gold2')

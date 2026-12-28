@@ -1,10 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App';
-import './styles.css';
+import Terminal from './terminal/Terminal';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Terminal />
   </StrictMode>,
 );

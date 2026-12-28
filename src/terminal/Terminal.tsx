@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { flushSync } from 'react-dom';
 import { contact, person } from './cv';
 import { find } from './search';
-import { nameOf, Out, panels, rowsOf, targetOf, type PanelId, type View } from './Panels';
+import { nameOf, Out, panels, rowsOf, targetOf, usedAt, type PanelId, type View } from './Panels';
 import PlainCv from './PlainCv';
 import './terminal.css';
 
@@ -88,7 +88,7 @@ export default function Terminal() {
     setMessage('');
   }
 
-  const pick = (row: number) => open(view.panel === 'skills' ? targetOf(row) : { panel: view.panel, row });
+  const pick = (row: number, place?: number) => open(view.panel === 'skills' ? targetOf(row, place) : { panel: view.panel, row });
 
   function move(step: number) {
     const rows = rowsOf(view.panel);
@@ -187,7 +187,7 @@ export default function Terminal() {
   });
 
   const panel = view.panel === 'plain' ? null : panels[view.panel];
-  const note = message || (view.panel === 'find' ? foundText(view.query!) : '');
+  const note = message || (view.panel === 'find' ? foundText(view.query!) : usedAt(view));
 
   return (
     <div className={panel ? 'app' : 'app reading'}>

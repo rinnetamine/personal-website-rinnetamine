@@ -61,20 +61,24 @@ test('all five jobs use the same form', () => {
   cv.jobs.forEach((j, i) => assert.equal(forms[i].match(/<li/g).length, j.points.length));
 });
 
-test('the cross-reference has exactly these 13 marks', () => {
+test('the cross-reference has exactly these 22 marks', () => {
   const expected = {
     Swedbank: ['Microsoft 365', 'Entra ID', 'Active Directory', 'Intune', 'Azure', 'Helpdesk support', 'ticketing systems', 'troubleshooting'],
-    AVBaltic: ['technical documentation', 'Laravel / PHP', 'SQL / MariaDB'],
-    OffSeq: ['C#'],
+    AVBaltic: ['technical documentation', 'Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'Laravel / PHP', 'SQL / MariaDB', 'HTML / CSS', 'Git / GitHub'],
+    OffSeq: ['technical documentation', 'C#', 'HTML / CSS', 'Git / GitHub'],
     'CTF 2026': ['CTF competitions'],
   };
   const rows = draw({ panel: 'skills', row: 0 }).match(/<tr.*?<\/tr>/g).slice(1);
   assert.equal(rows.length, 21);
   const marked = rows.flatMap((r) => [...r.matchAll(/data-place="([^"]+)"/g)].map((m) => [m[1], decode(r.match(/<\/td><td>[^<]*<\/td><td>([^<]+)/)[1])]));
-  assert.deepEqual(marked, Object.entries(expected).flatMap(([place, skills]) => skills.map((s) => [place, s])));
-  assert.equal(rows.filter((r) => r.includes('<input')).length, 13);
+  assert.equal(marked.length, 22);
+  for (const [place, skills] of Object.entries(expected)) assert.deepEqual(marked.filter((m) => m[0] === place).map((m) => m[1]), skills);
+  assert.equal(rows.filter((r) => r.includes('<input')).length, 19);
   for (const row of panels.rowsOf('skills')) {
-    const to = panels.targetOf(row);
-    assert.ok(cv[to.panel][to.row].points[to.mark]);
+    for (const place of rows[row].match(/data-place/g).keys()) {
+      const to = panels.targetOf(row, place);
+      assert.ok(cv[to.panel][to.row]);
+      if (to.mark !== undefined) assert.ok(cv[to.panel][to.row].points[to.mark]);
+    }
   }
 });

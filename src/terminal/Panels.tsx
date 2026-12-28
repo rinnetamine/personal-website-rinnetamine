@@ -73,21 +73,27 @@ const lists: Record<'jobs' | 'projects' | 'education', { one: string; heads: [st
   },
 };
 
-/** Where the CV shows a skill: the panel, its row, and the point that proves it. */
-export const marks: Record<string, ['jobs' | 'projects', string, number]> = {
-  'Microsoft 365': ['jobs', 'swedbank', 1],
-  'Entra ID': ['jobs', 'swedbank', 1],
-  'Active Directory': ['jobs', 'swedbank', 1],
-  Intune: ['jobs', 'swedbank', 1],
-  Azure: ['jobs', 'swedbank', 1],
-  'Helpdesk support': ['jobs', 'swedbank', 0],
-  'ticketing systems': ['jobs', 'swedbank', 0],
-  troubleshooting: ['jobs', 'swedbank', 1],
-  'technical documentation': ['jobs', 'avbaltic', 1],
-  'Laravel / PHP': ['jobs', 'avbaltic', 0],
-  'SQL / MariaDB': ['jobs', 'avbaltic', 0],
-  'C#': ['jobs', 'offseq', 0],
-  'CTF competitions': ['projects', 'martina-ctf', 0],
+/** Where a skill was used, left to right as in the table: the panel, its row, and the point that proves it, if the CV has one. */
+export const marks: Record<string, ['jobs' | 'projects', string, number?][]> = {
+  'Microsoft 365': [['jobs', 'swedbank', 1]],
+  'Entra ID': [['jobs', 'swedbank', 1]],
+  'Active Directory': [['jobs', 'swedbank', 1]],
+  Intune: [['jobs', 'swedbank', 1]],
+  Azure: [['jobs', 'swedbank', 1]],
+  'Helpdesk support': [['jobs', 'swedbank', 0]],
+  'ticketing systems': [['jobs', 'swedbank', 0]],
+  troubleshooting: [['jobs', 'swedbank', 1]],
+  'technical documentation': [['jobs', 'avbaltic', 1], ['jobs', 'offseq', 1]],
+  Docker: [['jobs', 'avbaltic']],
+  Proxmox: [['jobs', 'avbaltic']],
+  'Linux (basic)': [['jobs', 'avbaltic']],
+  Tailscale: [['jobs', 'avbaltic']],
+  'Laravel / PHP': [['jobs', 'avbaltic', 0]],
+  'SQL / MariaDB': [['jobs', 'avbaltic', 0]],
+  'C#': [['jobs', 'offseq', 0]],
+  'HTML / CSS': [['jobs', 'avbaltic'], ['jobs', 'offseq']],
+  'Git / GitHub': [['jobs', 'avbaltic'], ['jobs', 'offseq']],
+  'CTF competitions': [['projects', 'martina-ctf', 0]],
 };
 const places = [['swedbank', 'Swedbank'], ['avbaltic', 'AVBaltic'], ['offseq', 'OffSeq'], ['martina-ctf', 'CTF 2026']];
 const skills = hardSkills.flatMap((g) => g.skills.map((name, i) => ({ name, group: i ? '' : g.name })));
@@ -104,13 +110,19 @@ export function nameOf({ panel, row }: View) {
   return panel in lists ? lists[panel as keyof typeof lists].entries[row].name : '';
 }
 
-/** Selecting a skill leads to the job or project that shows it. */
-export function targetOf(row: number): View {
-  const [panel, id, mark] = marks[skills[row].name];
+/** Names the places of a skill that was used at more than one. */
+export function usedAt({ panel, row }: View) {
+  const at = panel === 'skills' ? marks[skills[row].name] : [];
+  return at.length > 1 ? `Used at ${at.map(([, id]) => places.find((p) => p[0] === id)![1]).join(', ')}` : '';
+}
+
+/** Selecting a skill leads to the job or project where it was used, the leftmost one unless a mark was pressed. */
+export function targetOf(row: number, place = 0): View {
+  const [panel, id, mark] = marks[skills[row].name][place];
   return { panel, mark, row: (panel === 'jobs' ? jobs : projects).findIndex((e) => e.id === id) };
 }
 
-export interface PanelProps { view: View; pick: (row: number) => void; invalid: () => void; expand: (first: number) => void }
+export interface PanelProps { view: View; pick: (row: number, place?: number) => void; invalid: () => void; expand: (first: number) => void }
 
 function Records({ view, pick, invalid }: PanelProps) {
   const { one, heads, entries } = lists[view.panel as keyof typeof lists];
@@ -155,9 +167,12 @@ function Skills({ view, pick, invalid }: PanelProps) {
               <td>{mark && <Select name={s.name} on={i === view.row} open={() => pick(i)} invalid={invalid} />}</td>
               <td>{s.group}</td>
               <td>{s.name}</td>
-              {places.map(([id, name]) => (mark?.[1] === id
-                ? <td key={id} className="x" data-place={name}>X</td>
-                : <td key={id} className="dot"><span aria-hidden="true">.</span></td>))}
+              {places.map(([id, name]) => {
+                const at = mark ? mark.findIndex((m) => m[1] === id) : -1;
+                return at < 0
+                  ? <td key={id} className="dot"><span aria-hidden="true">.</span></td>
+                  : <td key={id} className="x"><button aria-label={`X, open ${name}`} data-place={name} onClick={(e) => { e.stopPropagation(); pick(i, at); }}>X</button></td>;
+              })}
             </tr>
           );
         })}

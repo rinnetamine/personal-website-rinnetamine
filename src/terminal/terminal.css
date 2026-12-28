@@ -153,10 +153,12 @@ nav button { flex: none; color: var(--blue); }
   .skills tr:has(td:nth-child(2):not(:empty)) { flex-wrap: wrap; }
   .skills tr:has(td:nth-child(2):not(:empty)):not(:first-child) { margin-top: var(--line); }
   .skills td:first-child { bottom: 4px; }
+  .skills td:nth-child(3) { flex: 1; }
   .skills td:nth-child(n + 4) { padding: 0; }
   .skills td.dot { display: none; }
-  .skills .x { display: flex; font-size: 0; }
-  .skills .x::after { content: attr(data-place); font-size: var(--size); color: var(--green); }
+  .skills .x { flex: none; }
+  .skills .x button { display: flex; font-size: 0; }
+  .skills .x button::after { content: attr(data-place); font-size: var(--size); color: var(--green); }
 
   .field { display: block; margin-bottom: 4px; }
   dt span { display: none; }

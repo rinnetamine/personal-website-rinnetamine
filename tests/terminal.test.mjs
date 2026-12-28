@@ -1,10 +1,12 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-let vite, cv, search, panels, page, paper;
+let vite, cv, search, panels, windows, texts, page, paper;
 const decode = (s) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
 before(async () => {
@@ -12,6 +14,8 @@ before(async () => {
   cv = await vite.ssrLoadModule('/src/terminal/cv.ts');
   search = await vite.ssrLoadModule('/src/terminal/search.ts');
   panels = await vite.ssrLoadModule('/src/terminal/Panels.tsx');
+  windows = await vite.ssrLoadModule('/src/terminal/Windows.tsx');
+  texts = await vite.ssrLoadModule('/src/terminal/details.ts');
   const html = renderToStaticMarkup(createElement((await vite.ssrLoadModule('/src/terminal/Terminal.tsx')).default));
   page = decode(html.replace(/<[^>]+>/g, ''));
   paper = decode(html.match(/<article.*<\/article>/s)[0].replace(/<[^>]+>/g, ''));
@@ -81,4 +85,39 @@ test('the cross-reference has exactly these 22 marks', () => {
       if (to.mark !== undefined) assert.ok(cv[to.panel][to.row].points[to.mark]);
     }
   }
+});
+
+const drawWindow = (view) => decode(renderToStaticMarkup(createElement(windows.default, { view })));
+
+test('every job and project opens a window with its own text and things to open', () => {
+  const names = (view) => windows.itemsOf(view).map((i) => i.name);
+  assert.deepEqual(cv.jobs.map((_, row) => names({ panel: 'jobs', row }).length), [8, 1, 9, 0, 4]);
+  assert.deepEqual(names({ panel: 'jobs', row: 4 }), ['technical documentation', 'C#', 'HTML / CSS', 'Git / GitHub']);
+  assert.deepEqual(names({ panel: 'projects', row: 0 }), ['CTF competitions']);
+  cv.jobs.forEach((j, row) => {
+    const html = drawWindow({ panel: 'jobs', row, level: 2 });
+    for (const s of [j.org, ...texts.words[j.id], ...names({ panel: 'jobs', row })]) assert.ok(html.includes(s), s);
+  });
+  cv.projects.forEach((p, row) => {
+    const html = drawWindow({ panel: 'projects', row, level: 2 });
+    for (const s of strings(texts.details[p.id])) assert.ok(html.includes(s), s);
+    for (const { image } of texts.details[p.id].screens) assert.ok(existsSync(`public${image}`), image);
+  });
+});
+
+test('window texts stay out of the plain CV and find', () => {
+  for (const s of Object.values(texts.words).flat()) assert.ok(!paper.includes(s) && !search.find(s).count, s);
+});
+
+test('the PDF has two pages and no phone number', () => {
+  const pdf = readFileSync('public/terminal/Artjoms_Dvils_CV.pdf');
+  const raw = pdf.toString('latin1');
+  assert.equal(raw.match(/\/Type\s*\/Page\b/g).length, 2);
+  const parts = [raw];
+  for (const m of raw.matchAll(/stream\r?\n/g)) {
+    // Not every match starts a compressed stream.
+    try { parts.push(inflateSync(pdf.subarray(m.index + m[0].length)).toString('latin1')); } catch {}
+  }
+  assert.ok(parts.length > 2);
+  for (const part of parts) assert.doesNotMatch(part, /\+371|tel:/i);
 });

@@ -3,12 +3,14 @@ import { flushSync } from 'react-dom';
 import { contact, person } from './cv';
 import { find } from './search';
 import { nameOf, Out, panels, rowsOf, targetOf, usedAt, type PanelId, type View } from './Panels';
+import CvFile from './CvFile';
 import PlainCv from './PlainCv';
+import Windows, { hasWindow, itemsOf } from './Windows';
 import './terminal.css';
 
 const keys: [string, string, PanelId?][] = [
   ['1', 'Jobs', 'jobs'], ['2', 'Skills', 'skills'], ['3', 'Projects', 'projects'], ['4', 'Education', 'education'],
-  ['5', 'Letter', 'letter'], ['6', 'About', 'about'], ['7', 'Plain CV', 'plain'], ['/', 'Find'], ['P', 'Print'], ['Esc', 'Back'],
+  ['5', 'Letter', 'letter'], ['6', 'About', 'about'], ['7', 'CV file', 'plain'], ['/', 'Find'], ['P', 'Print'], ['Esc', 'Back'],
 ];
 
 const letters: Record<string, string[]> = {
@@ -42,6 +44,8 @@ const foundText = (query: string) => { const n = find(query).count; return `${n}
 /** Opening a panel must not bring up the keyboard of a phone. */
 const hasMouse = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
+const titleOf = (id: PanelId) => (id === 'plain' ? 'CV file' : panels[id].title);
+
 export default function Terminal() {
   const [view, setView] = useState<State>(start);
   const [value, setValue] = useState(() => optionOf(view));
@@ -52,16 +56,24 @@ export default function Terminal() {
   const [position, setPosition] = useState('009/015');
   const option = useRef<HTMLInputElement>(null);
   const screen = useRef<HTMLDivElement>(null);
+  const nav = useRef<HTMLElement>(null);
   const timer = useRef(0);
 
   const type = (text: string) => { setValue(text); setCaret(text.length); };
-  const home = () => { if (hasMouse()) option.current?.focus({ preventScroll: true }); };
+  
+  /** Puts the cursor where it belongs: in the top window, on the row that a closed window came from, or on the option line. */
+  function land(now: View, before?: View) {
+    const top = [...document.querySelectorAll<HTMLElement>('.window')].pop();
+    if (top) (top.querySelector<HTMLElement>('.items [aria-current=true]') ?? top).focus({ preventScroll: true });
+    else if (before?.level && before.panel === now.panel) document.querySelector<HTMLElement>(hasMouse() ? 'tr.on .select' : '.details')?.focus({ preventScroll: true });
+    else if (hasMouse()) option.current?.focus({ preventScroll: true });
+  }
 
   /** Like a real block-mode screen: the system is busy for a moment, then the whole panel is there. */
-  function send(change: () => void) {
+  function send(next: View, change: () => void) {
     clearTimeout(timer.current);
     setMessage('');
-    const show = () => { flushSync(() => { setBusy(false); change(); }); home(); };
+    const show = () => { flushSync(() => { setBusy(false); change(); }); land(next, view); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
     setBusy(true);
     timer.current = window.setTimeout(show, 120);
@@ -69,14 +81,14 @@ export default function Terminal() {
 
   function open(next: View) {
     type(optionOf(next));
-    send(() => {
+    send(next, () => {
       const state = { ...next, depth: view.depth + 1 };
-      const same = next.panel === view.panel && next.query === view.query;
+      const same = next.panel === view.panel && next.query === view.query && next.level === view.level;
       if (same) state.depth = view.depth;
       history[same ? 'replaceState' : 'pushState'](state, '', `#${next.panel}`);
       setView(state);
-      setSaid(next.query ? foundText(next.query) : [next.panel === 'plain' ? 'Plain CV' : panels[next.panel].title, nameOf(next)].filter(Boolean).join(', '));
-      window.scrollTo(0, 0);
+      setSaid(next.query ? foundText(next.query) : [titleOf(next.panel), nameOf(next)].filter(Boolean).join(', '));
+      if (!next.level) window.scrollTo(0, 0);
     });
   }
 
@@ -88,7 +100,22 @@ export default function Terminal() {
     setMessage('');
   }
 
-  const pick = (row: number, place?: number) => open(view.panel === 'skills' ? targetOf(row, place) : { panel: view.panel, row });
+  /** Picks a row: a skill leads elsewhere, a selected job or project opens its window. */
+  function pick(row: number, place?: number) {
+    if (view.panel === 'skills') open(targetOf(row, place));
+    else open({ panel: view.panel, row, ...(row === view.row && hasWindow(view) ? { mark: view.mark, level: 2 } : {}) });
+  }
+
+  const choose = (item: number) => change({ mark: view.mark, item });
+
+  function moveItem(key: string) {
+    const all = [...document.querySelectorAll<HTMLElement>('.items button')];
+    const columns = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
+    const item = (view.item ?? 0) + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[key]!;
+    if (!all[item]) return;
+    flushSync(() => choose(item));
+    if (view.level === 2) all[item].focus();
+  }
 
   function move(step: number) {
     const rows = rowsOf(view.panel);
@@ -106,10 +133,10 @@ export default function Terminal() {
 
   function startFind() {
     const show = () => { type('find '); option.current!.focus({ preventScroll: true }); };
-    if (view.panel !== 'plain') return show();
+    if (view.panel !== 'plain' && !view.level) return show();
     // A phone opens its keyboard only inside the tap itself, so there is no pause here.
-    const state = { panel: 'jobs' as const, row: 0, depth: view.depth + 1 };
-    history.pushState(state, '', '#jobs');
+    const state: State = { panel: view.level ? view.panel : 'jobs', row: view.row, depth: view.depth + 1 };
+    history.pushState(state, '', `#${state.panel}`);
     flushSync(() => setView(state));
     show();
   }
@@ -128,7 +155,7 @@ export default function Terminal() {
     const query = text.match(/^(?:find|f|\/)\s+(.+)$/i)?.[1];
     if (query) open({ panel: 'find', row: 0, query });
     else if (keys.some(([k, , panel]) => k === text && panel)) press(text);
-    else if (!text) { if (view.panel === 'skills') pick(view.row); }
+    else if (!text) { if (view.panel === 'skills' || hasWindow(view)) pick(view.row); }
     else setMessage('Invalid option');
   }
 
@@ -138,15 +165,24 @@ export default function Terminal() {
       const target = e.target as HTMLElement;
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (value && view.panel !== 'find') return type('');
+        if (value && view.panel !== 'find' && !view.level) return type('');
         return back();
       }
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rowsOf(view.panel).length) {
+      if (view.level) {
+        if (/^Arrow(Left|Right)$/.test(e.key) || (view.level === 2 && /^Arrow(Up|Down)$/.test(e.key))) {
+          e.preventDefault();
+          return moveItem(e.key);
+        }
+        const item = itemsOf(view)[view.item ?? 0];
+        if (e.key === 'Enter' && view.level === 2 && item && target.matches('.window')) return open(item.to);
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rowsOf(view.panel).length) {
         e.preventDefault();
         return move(e.key === 'ArrowDown' ? 1 : -1);
       }
+      if (e.key === 'Enter' && target === document.body && !view.level && (view.panel === 'skills' || hasWindow(view))) return pick(view.row);
       if (target === option.current && value) return;
       const key = e.key.toUpperCase();
+      if (view.panel === 'plain' && /^[DO]$/.test(key)) return document.getElementById(key === 'D' ? 'download' : 'open-pdf')!.click();
       if (/^[1-7/P]$/.test(key)) {
         e.preventDefault();
         press(key);
@@ -155,15 +191,15 @@ export default function Terminal() {
     const onBack = (e: PopStateEvent) => {
       clearTimeout(timer.current);
       const state: State = e.state?.panel ? e.state : { panel: 'jobs', row: 0, depth: 0 };
-      flushSync(() => { setBusy(false); setMessage(''); setView(state); type(optionOf(state)); setSaid(state.panel === 'plain' ? 'Plain CV' : panels[state.panel].title); });
-      home();
+      flushSync(() => { setBusy(false); setMessage(''); setView(state); type(optionOf(state)); setSaid(titleOf(state.panel)); });
+      land(state, view);
     };
     document.addEventListener('keydown', onKey);
     window.addEventListener('popstate', onBack);
     return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onBack); };
   });
 
-  useEffect(home, []);
+  useEffect(() => land(view), []);
 
   useLayoutEffect(() => {
     if (document.activeElement === option.current) option.current?.setSelectionRange(caret, caret);
@@ -173,9 +209,12 @@ export default function Terminal() {
   useEffect(() => {
     const read = () => {
       const at = document.activeElement;
-      if (!screen.current || !at || !screen.current.contains(at)) return;
-      const [box, grid] = [at.getBoundingClientRect(), screen.current.getBoundingClientRect()];
-      const row = Math.round((box.top - grid.top) / (grid.width / 111 / 0.54 * 25 / 24));
+      const grid = nav.current!.getBoundingClientRect();
+      if (view.panel === 'plain' && !at?.closest('.bar')) return setPosition('001/001');
+      if (!at?.closest('.screen, .window, .bar')) return;
+      const box = at.getBoundingClientRect();
+      const top = screen.current?.getBoundingClientRect().top ?? 0;
+      const row = Math.round((box.top - top) / (grid.width / 111 / 0.54 * 25 / 24));
       const col = Math.round((box.left - grid.left) / (grid.width / 111)) + (at === option.current ? caret : 0);
       setPosition([row, col].map((n) => String(n).padStart(3, '0')).join('/'));
     };
@@ -190,10 +229,10 @@ export default function Terminal() {
   const note = message || (view.panel === 'find' ? foundText(view.query!) : usedAt(view));
 
   return (
-    <div className={panel ? 'app' : 'app reading'}>
-      <div className="screen" ref={screen}>
-        {panel && (
-          <>
+    <div className={panel ? 'app' : 'app reading'} onClick={(e) => { if (view.level && !(e.target as Element).closest('.window, footer')) back(); }}>
+      {panel ? (
+        <div className="stage">
+          <div className={view.level ? 'screen under' : 'screen'} ref={screen} {...(view.level ? { inert: '' } : {})}>
             <header>
               <h1 className="hidden">{person.name}</h1>
               <div className="banner" aria-hidden="true">{person.name.toUpperCase().split(' ').map((w) => <pre key={w}>{banner(w)}</pre>)}</div>
@@ -217,17 +256,18 @@ export default function Terminal() {
               </label>
             </form>
             <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} /></main>
-          </>
-        )}
-      </div>
+          </div>
+          <Windows view={view} choose={choose} open={open} close={back} />
+        </div>
+      ) : <CvFile />}
       <PlainCv />
       <footer>
-        <nav aria-label="Panels">
+        <nav ref={nav} aria-label="Panels">
           {keys.map(([key, name, id]) => (
             <button key={key} aria-current={id && id === view.panel ? 'page' : undefined} onClick={() => press(key)}>{key}={name}</button>
           ))}
         </nav>
-        <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{panel && position}</span></p></div>
+        <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{position}</span></p></div>
       </footer>
       <p className="hidden" role="status">{message || said}</p>
     </div>

@@ -4,8 +4,8 @@ import { find, lines, matches } from './search';
 
 export type PanelId = 'jobs' | 'skills' | 'projects' | 'education' | 'letter' | 'about' | 'plain' | 'find';
 
-/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. */
-export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[] }
+/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in them. */
+export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number }
 
 export const Out = ({ to }: { to: string }) => <a href={`https://${to}`}>{to}</a>;
 
@@ -14,7 +14,7 @@ const number = (n: number) => <span className="no" aria-hidden="true">{String(n)
 /** "08/2026 – present" as [from, to]; a single month has no end. */
 const period = (dates: string) => dates.split(' – ');
 
-function Field({ name, children }: { name: string; children: ReactNode }) {
+export function Field({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="field">
       <dt>{name}<span aria-hidden="true">{' . . . . . . . . .'.slice(0, 17 - name.length).padEnd(17 - name.length)}:</span></dt>
@@ -96,7 +96,7 @@ export const marks: Record<string, ['jobs' | 'projects', string, number?][]> = {
   'CTF competitions': [['projects', 'martina-ctf', 0]],
 };
 const places = [['swedbank', 'Swedbank'], ['avbaltic', 'AVBaltic'], ['offseq', 'OffSeq'], ['martina-ctf', 'CTF 2026']];
-const skills = hardSkills.flatMap((g) => g.skills.map((name, i) => ({ name, group: i ? '' : g.name })));
+export const skills = hardSkills.flatMap((g) => g.skills.map((name, i) => ({ name, group: i ? '' : g.name })));
 
 /** Rows that can be selected on a panel. */
 export function rowsOf(panel: PanelId): number[] {
@@ -149,7 +149,10 @@ function Records({ view, pick, invalid }: PanelProps) {
           {entry.points.map((p, i) => <li key={p} className={i === view.mark ? 'on' : undefined}>{number(i + 1)}{p}</li>)}
         </ol>
       )}
-      <p className="foot"><span>Record {view.row + 1} of {entries.length}</span><span className="hint">{last ? `Up = previous ${one}` : `Down = next ${one}`}</span></p>
+      <p className="foot">
+        <span>Record {view.row + 1} of {entries.length}{view.panel !== 'education' && <button className="details" onClick={() => pick(view.row)}>Enter=Details</button>}</span>
+        <span className="hint">{last ? `Up = previous ${one}` : `Down = next ${one}`}</span>
+      </p>
     </>
   );
 }

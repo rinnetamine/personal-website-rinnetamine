@@ -43,7 +43,7 @@ function Knob({ x, dial }: { x: number; dial: Dial }) {
   const drag = useRef<{ x: number; y: number; value: number } | null>(null);
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v / step) * step));
   return (
-    <div ref={useHit('po33', [X(x), Y(259), 22, 10.4, 10.4, 17], UP) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text}
+    <div ref={useHit('po33', [X(x), Y(259), 20, 10.4, 10.4, 13.6], UP) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} aria-label={label} aria-valuemin={min} aria-valuemax={max} aria-valuenow={value} aria-valuetext={text}
       onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, value }; }}
       onPointerMove={(e) => { const from = drag.current; if (from && get().power) turn(clamp(from.value + ((from.y - e.clientY + e.clientX - from.x) / 170) * (max - min))); }}
       onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}
@@ -99,9 +99,24 @@ function Po33Controls() {
   );
 }
 
+/** Help that is not printed on the real one, on a card of its own. */
+function Card() {
+  const [open] = useState(cam.w > 900);
+  return (
+    <details className="card" open={open} onPointerDown={(e) => e.stopPropagation()}>
+      <summary>how to play</summary>
+      <p>Click a function key to hold it, click again to let go.</p>
+      <p>Pattern + keys: chain patterns.</p>
+      <p>FX + keys: 16 effects.</p>
+      <p>Write, play, turn a knob: lock it to the steps.</p>
+    </details>
+  );
+}
+
 // ---- camcorder ----
 
-const swing = () => set({ lid: get().lid ? 0 : 1 });
+/** Opening also turns the camera so that the picture faces you. */
+const swing = () => { const lid = get().lid ? 0 : 1; set(lid ? { lid, lidTurn: 0, view: 'front', look: null } : { lid }); };
 /** A press on the lid opens or closes it, a drag that starts on it still turns the camera. */
 function CamcorderControls() {
   const lid = useDesk((s) => s.lid);
@@ -241,6 +256,7 @@ export default function RealDesk() {
         {held && model && <InHand key={held} id={held} />}
       </div>
       <Panel />
+      {held === 'po33' && <Card />}
       {held === 'camcorder' && <CamcorderBar />}
       {model && <ViewBar views={model.views} />}
       <Loading />

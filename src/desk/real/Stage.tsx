@@ -15,7 +15,10 @@ import { deskMaterial, makeMaterial, type Prints } from './surfaces';
 const FAR = 1900;
 /** How far from the camera a device in hand floats. */
 const NEAR = 900;
+/** Where light comes from for a device in hand: from the lamp's side, over the shoulder. */
 const SUN = new THREE.Vector3(-0.62, 1, -0.5).normalize();
+/** How high above the desk the lamp's light is thought to start, so that its pool reaches the devices. */
+const GLOW = 340;
 const rad = THREE.MathUtils.degToRad;
 const files = (name: string) => `/desk/${name}.glb`;
 const PICTURES = ['po33-front', 'po33-front-orm', 'po33-front-height', 'po33-back', 'po33-back-orm', 'po33-back-height', 'po33-cell', 'po33-cell-orm', 'cam-top', 'cam-left', 'cam-right', 'cam-back', 'cam-bottom', 'cam-lid', 'cam-ring', 'cam-view', ...['po33', 'camcorder', 'lamp'].flatMap((n) => [`${n}-ao`, `${n}-contact`])];
@@ -34,7 +37,7 @@ function mount(name: string, file: THREE.Object3D, prints: Prints, layer: number
     const from = (o.material as THREE.Material).name;
     o.material = made[from] ??= makeMaterial(from, prints, o.geometry.attributes.uv1 ? prints[`${name}-ao`] : undefined);
     const see = (o.material as THREE.Material).transparent;
-    o.castShadow = !see;
+    o.castShadow = !see && !o.name.startsWith('head') && o.parent?.name !== 'head';   // the light comes from the lamp's own shade
     o.receiveShadow = true;
     if (see) o.renderOrder = from.startsWith('print') ? 1 : 3;
   });
@@ -75,14 +78,16 @@ const STUDIO = {
     float box(vec2 p, vec2 c, vec2 h, float soft) { vec2 d = abs(p - c) - h; return smoothstep(soft, -soft, max(d.x, d.y)); }
     void main() {
       vec3 d = normalize(at);
-      vec3 light = mix(vec3(.16, .155, .165), vec3(.34, .335, .35), smoothstep(-.4, 1., d.y));
+      vec3 light = mix(vec3(.05, .05, .06), vec3(.2, .195, .21), smoothstep(-.4, 1., d.y));
       if (d.y > .02) {
         vec2 p = d.xz / d.y;
-        light += vec3(1., .975, .94) * box(p, vec2(-.9, -.5), vec2(.86, .62), .14) * mix(3.2, 6.2, smoothstep(.3, -1.6, p.x));
-        light += vec3(.95, .97, 1.) * box(p, vec2(2.1, -.1), vec2(.42, 1.9), .1) * 3.4;
-        light += vec3(1.) * box(p, vec2(.2, 2.6), vec2(2.2, .5), .25) * 1.5;
+        light += vec3(1., .96, .9) * box(p, vec2(-.95, -.55), vec2(.7, .5), .1) * mix(4., 8., smoothstep(.3, -1.6, p.x));
+        light += vec3(.95, .97, 1.) * box(p, vec2(1.75, -.1), vec2(.13, 2.2), .09) * 7.;
+        light += vec3(1., .98, .95) * box(p, vec2(.42, -.2), vec2(.05, 1.6), .06) * 5.;
+        light += vec3(.62, .6, .6) * exp(-dot(p + vec2(.25, .2), p + vec2(.25, .2)) * 2.5);
+        light += vec3(1.) * box(p, vec2(.2, 2.4), vec2(2.2, .16), .08) * 4.;
       }
-      light += vec3(.78, .76, .83) * smoothstep(0., -.7, d.y) * .35;
+      light += vec3(.78, .76, .83) * smoothstep(0., -.7, d.y) * .22;
       gl_FragColor = vec4(light, 1.);
     }`,
 };
@@ -120,6 +125,7 @@ export function Stage() {
     const po = bodies[0].parts;
     const red = new THREE.MeshStandardMaterial({ color: '#5a0a08', emissive: '#ff2a16', emissiveIntensity: 1.9 });
     const pale = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.25, clearcoat: 0.6 });
+    const clear = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
     const halo = document.createElement('canvas');
     halo.width = halo.height = 64;
     const h = halo.getContext('2d')!, spread = h.createRadialGradient(32, 32, 2, 32, 32, 32);
@@ -128,7 +134,7 @@ export function Stage() {
     const glow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     for (let i = 0; i < 23; i++) {
       const led = po[`led-${i}`] as THREE.Mesh;
-      led.material = pale;
+      led.material = i === 20 || i === 22 ? clear : pale;
       const lit = led.clone();
       lit.material = red;
       const shine = new THREE.Mesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), glow);
@@ -145,7 +151,7 @@ export function Stage() {
       return { g: c.getContext('2d')!, t };
     };
     const lcd = picture(1224, 498), view = picture(960, 540);
-    const paper = new THREE.MeshPhysicalMaterial({ color: '#6f6a63', roughness: 0.55, metalness: 0.15, emissive: '#6f6a63', emissiveIntensity: 0.1 });
+    const paper = new THREE.MeshPhysicalMaterial({ color: '#454549', roughness: 0.85, specularIntensity: 0.25, emissive: '#454549', emissiveIntensity: 0.1 });
     // The ink floats above the paper, so it throws a faint second picture on it.
     paper.map = null;
     const shadow = new THREE.MeshBasicMaterial({ map: lcd.t, transparent: true, opacity: 0.28, depthWrite: false });
@@ -177,19 +183,23 @@ export function Stage() {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2400, uv.getY(i) * 2400);
     surface.receiveShadow = true;
 
-    const sun = (size: number, half: number) => {
-      const l = new THREE.DirectionalLight('#fbf9fa', 1);
+    const shaded = <L extends THREE.DirectionalLight | THREE.SpotLight>(l: L, size: number, near: number, far: number) => {
       l.castShadow = true;
       l.shadow.mapSize.setScalar(size);
-      Object.assign(l.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 50, far: 1100 });
-      l.shadow.bias = -0.0006; l.shadow.normalBias = 0.12;
+      Object.assign(l.shadow.camera, { near, far });
       l.shadow.autoUpdate = false;
       l.layers.enableAll();
       return l;
     };
-    const deskSun = sun(4096, 330), handSun = sun(2048, 115);
-    deskSun.position.copy(SUN).multiplyScalar(600);
-    const fill = new THREE.DirectionalLight('#f4f4ff', 1);
+    const [lampX, lampZ] = deskAt(LAMP.x, LAMP.y);
+    const deskSun = shaded(new THREE.SpotLight('#ffeacb', 1, 0, 1.12, 0.6, 2), 4096, 250, 1300);
+    deskSun.position.set(lampX + 74.7, GLOW, lampZ + 7.3);
+    deskSun.target.position.set(lampX + 215, 0, lampZ + 95);
+    deskSun.shadow.bias = -0.0004; deskSun.shadow.normalBias = 0.25;
+    const handSun = shaded(new THREE.DirectionalLight('#fffaf3', 1), 2048, 50, 1100);
+    Object.assign(handSun.shadow.camera, { left: -115, right: 115, top: 115, bottom: -115 });
+    handSun.shadow.bias = -0.0006; handSun.shadow.normalBias = 0.12;
+    const fill = new THREE.DirectionalLight('#e4e0ff', 1);
     fill.position.set(1, 0.9, 0.9); fill.layers.enableAll();
 
     const sheet = (shader: typeof BLUR | typeof BACKDROP) => {
@@ -212,7 +222,7 @@ export function Stage() {
     lcdSource.current = document.querySelector('#lcd-source');
     const stopWatching = subscribe(() => { rig.dirty = true; if (get().held !== 'po33' && get().playing) rig.desk = true; });
     const settings = { hand: 0, zoom: 1, lookX: 0, lookY: 0, size: [60, 123, 26] as number[], pitch: 0, yaw: 0, roll: 0, swayX: 0, swayY: 0, light: 1 };
-    let inHand: Body | null = null, wasView = '', lastLcd: unknown[] = [], last = performance.now(), live = 0, clock = 0, slow = 0, seen = 0, sceneOf = '';
+    let inHand: Body | null = null, wasView = '', wasLid = '', lastLcd: unknown[] = [], last = performance.now(), live = 0, clock = 0, slow = 0, fast = 0, patience = 90, calm = performance.now() + 2500, sceneOf = '';
     const spot = new THREE.Vector3(), eye = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion(), v = new THREE.Vector3(), way = new THREE.Vector3(), middle = new THREE.Vector3();
     const X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1), ray = new THREE.Raycaster();
     const uprighted = new THREE.Quaternion().setFromAxisAngle(X1, Math.PI / 2);
@@ -255,9 +265,10 @@ export function Stage() {
     const draw = (ms: number) => {
       const s = get();
       const { light } = settings;
-      deskSun.intensity = handSun.intensity = 1.87 * light;
-      fill.intensity = 0.28 * light;
-      scene.environmentIntensity = 0.03 + 0.42 * light;
+      deskSun.intensity = 2.7e5 * light;
+      handSun.intensity = 2.5 * light;
+      fill.intensity = (inHand ? 0.1 : 0.5) * light;
+      scene.environmentIntensity = 0.03 + 0.5 * light;
       bulb.emissiveIntensity = 3 * light;
       pilot.emissiveIntensity = s.lamp ? 0.35 : 2.2;
       const all = !inHand;
@@ -290,19 +301,27 @@ export function Stage() {
         deskSun.visible = false; handSun.visible = true;
         handSun.shadow.needsUpdate = true;
         // In the hand it is closer to the soft boxes.
-        scene.environmentIntensity = room * (1 + 1.1 * settings.hand);
+        scene.environmentIntensity = room * (1 + 0.7 * settings.hand);
         gl.render(scene, hand);
         scene.environmentIntensity = room;
         gl.autoClear = true;
       }
       rig.frames++;
       rig.dirty = false;
-      if (!rig.ready) { rig.ready = true; dispatchEvent(new Event('desk-ready')); }
+      if (!rig.ready) { rig.ready = true; calm = performance.now() + 1500; dispatchEvent(new Event('desk-ready')); }
       rig.hits.forEach(place);
 
       // Slow computers lose soft shadows first, then glass, and sharpness last.
-      if (!rig.fixed && seen++ > 4) slow = ms > 42 ? slow + (ms > 200 ? 5 : 1) : Math.max(0, slow - 2);
-      if (slow > 14 && rig.quality > 0) { slow = 0; seen = 0; rig.quality = ms > 200 ? 0 : rig.quality - 1; setQuality(rig.quality); }
+      // Frames are not judged while things load, and a level that proved too heavy is tried again ever later.
+      if (rig.fixed || ms > 2000 || performance.now() < calm) return;
+      slow = ms > 42 ? slow + (ms > 200 ? 5 : 1) : Math.max(0, slow - 2);
+      fast = ms < 22 ? fast + 1 : 0;
+      const to = slow > 14 && rig.quality > 0 ? (ms > 200 ? 0 : rig.quality - 1) : fast > patience && rig.quality < 3 ? rig.quality + 1 : rig.quality;
+      if (to === rig.quality) return;
+      if (to < rig.quality) patience = Math.min(patience * 2, 5000);
+      slow = fast = 0;
+      rig.quality = to;
+      setQuality(to);
     };
 
     let id = requestAnimationFrame(function tick(now) {
@@ -331,6 +350,8 @@ export function Stage() {
         deskSun.shadow.needsUpdate = rig.desk = true;
       }
       if (wanted && `${s.held}${s.view}` !== wasView) aim(s.view, wanted.model!.rolls?.[s.view] ?? 0);
+      if (wanted?.model!.id === 'camcorder' && s.lid && `${s.held}${s.lid}` !== wasLid) aim('front', 0), pose.pitch = 55, pose.yaw = 4;
+      wasLid = `${s.held}${s.lid}`;
       wasView = `${s.held}${s.view}`;
       settings.hand = step(settings.hand, wanted ? 1 : 0, 110);
       if (inHand && !wanted && settings.hand === 0) { settle(inHand); inHand = null; deskSun.shadow.needsUpdate = true; moving = true; }
@@ -399,7 +420,7 @@ export function Stage() {
       }
       for (const b of bodies) if (b.model) {
         const there = b === inHand ? 1 - settings.hand : 1;
-        (b.contact.material as THREE.Material).opacity = 0.62 * there * (0.4 + 0.6 * settings.light);
+        (b.contact.material as THREE.Material).opacity = 0.8 * there * (0.4 + 0.6 * settings.light);
         b.contact.visible = there > 0.01 && b !== inHand;
       }
 
@@ -442,8 +463,10 @@ export function Stage() {
     gl.setPixelRatio(quality === 0 ? 0.75 : Math.min(devicePixelRatio, 2));
     world.deskSun.shadow.mapSize.setScalar(quality > 1 ? 4096 : 2048);
     world.deskSun.shadow.map?.dispose(); world.deskSun.shadow.map = null;
-    if (quality < 2) for (const b of world.bodies) b.root.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshPhysicalMaterial) { if (o.material.clearcoat < 1) o.material.clearcoat = 0; o.material.needsUpdate = true; }
+    for (const b of world.bodies) b.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshPhysicalMaterial)) return;
+      const coat: number = (o.material.userData.coat ??= o.material.clearcoat), now = quality < 2 && coat < 1 ? 0 : coat;
+      if (o.material.clearcoat !== now) { o.material.clearcoat = now; o.material.needsUpdate = true; }
     });
     world.deskSun.shadow.needsUpdate = rig.dirty = rig.desk = true;
   }, [quality, gl, world]);
@@ -456,7 +479,7 @@ export function Stage() {
       </Environment>
       <primitive object={world.surface} />
       {world.bodies.map((b) => <group key={b.layer}><primitive object={b.contact} /><primitive object={b.root} /></group>)}
-      <primitive object={world.deskSun} /><primitive object={world.handSun} /><primitive object={world.handSun.target} /><primitive object={world.fill} />
+      <primitive object={world.deskSun} /><primitive object={world.deskSun.target} /><primitive object={world.handSun} /><primitive object={world.handSun.target} /><primitive object={world.fill} />
     </>
   );
 }

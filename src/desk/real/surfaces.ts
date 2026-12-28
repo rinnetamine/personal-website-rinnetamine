@@ -85,11 +85,12 @@ const clear = (more: Look = {}): Look => ({ color: '#000', roughness: 0.02, tran
 
 const LOOKS: Record<string, Look> = {
   // camcorder
-  plum: { color: '#4d3c44', metalness: 0.55, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.07, grain: 'fine', bump: 0.22 },
-  'plum-dark': { color: '#3a2d33', metalness: 0.6, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.12, grain: 'fine', bump: 0.22 },
+  plum: { color: '#1a1216', metalness: 0.45, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, grain: 'fine', bump: 0.22 },
+  'plum-dark': { color: '#140e11', metalness: 0.6, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.12, grain: 'fine', bump: 0.22 },
   black: plastic('#2b282c', 0.5), dark: { color: '#040405', roughness: 0.9 },
   gloss: { color: '#08080a', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 },
   chrome: metal('#c9cacf', 0.16), 'chrome-dark': metal('#5a565c', 0.24), nickel: metal('#c4bfb2', 0.27),
+  gunmetal: metal('#6b7073', 0.4, { grain: 'fine', bump: 0.25 }), 'gunmetal-shine': metal('#7f8588', 0.26), satin: metal('#a6a6a6', 0.36, { grain: 'fine', bump: 0.5 }), smoke: { color: '#2a2a26', roughness: 0.12, clearcoat: 1 }, charge: { color: '#5a5f66', roughness: 0.3 },
   rubber: plastic('#141416', 0.82, { grain: 'knurl', bump: 1 }), battery: plastic('#2a2b2e', 0.56, { grain: 'matte', bump: 0.5 }),
   felt: { color: '#b4b4b6', roughness: 1, sheen: 0.6, sheenRoughness: 0.8, sheenColor: '#77777c', grain: 'wool', bump: 1.5 },
   webbing: { color: '#17171a', roughness: 0.95, grain: 'weave', bump: 1 },
@@ -100,9 +101,9 @@ const LOOKS: Record<string, Look> = {
   bronze: metal('#7e6a5e', 0.3), screw: metal('#48474b', 0.35), 'screen-black': { color: '#030304', roughness: 0.1 },
   'jack-green': plastic('#0f7d44', 0.4), 'jack-red': plastic('#b32424', 0.4), amber: { color: '#8a6318', roughness: 0.35 },
   // PO-33
-  'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#8b8783', 0.36, { grain: 'fine', bump: 0.2 }), plunger: plastic('#131315', 0.42),
-  solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#b4b2ad', 0.27, { grain: 'fine', bump: 0.12 }), shaft: metal('#a9a7a2', 0.32), cap: plastic('#e6e4de', 0.42),
-  'lcd-body': { color: '#1b1c1f', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 }, 'lcd-seal': { color: '#0b0b0d', roughness: 0.3 }, 'glass-clear': clear({ roughness: 0.02, ior: 1.52 }),
+  'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#dcd6ce', 0.25, { grain: 'fine', bump: 0.15 }), plunger: plastic('#131315', 0.42),
+  solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#dad6cf', 0.2, { grain: 'fine', bump: 0.08 }), shaft: metal('#c4c2bd', 0.24), cap: plastic('#e6e4de', 0.42),
+  'lcd-body': { color: '#1b1c1f', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 }, 'lcd-seal': { color: '#0b0b0d', roughness: 0.3 }, 'glass-clear': clear({ roughness: 0.02, ior: 1.52, opacity: 0.4 }),
   mic: metal('#8b7a45', 0.35), jack: plastic('#0f0f11', 0.42), plug: plastic('#1a1a1c', 0.5), wire: metal('#b9b4a8', 0.24),
   // lamp
   aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),

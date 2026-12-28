@@ -140,9 +140,9 @@ for k, x in enumerate((171, 214)):
         a = 2 * math.pi * i / 72
         r = 2.02 if i % 2 else 1.78
         teeth.append((r * math.cos(a), r * math.sin(a)))
-    shaft = plate('shaft', teeth, B1 + 7.0, B1 + 16.2, 'shaft', bevel=0.15, seg=1, matrix=Matrix.Translation((cx, cy, 0)), parent=knob)
-    cap = lathe('cap', [(15.4, 2.2), (15.5, 2.75), (15.8, 2.98), (17.5, 2.98), (17.9, 2.86), (18.1, 2.5), (18.15, 0)], 'cap', Matrix.Translation((cx, cy, B1)), 64)
-    cut(cap, plate('slot', rrect(cx - 2.0, cy - 0.5, cx + 2.0, cy + 0.5, 0.48), B1 + 17.55, B1 + 20, 'cap', bevel=0.01))
+    shaft = plate('shaft', teeth, B1 + 7.0, B1 + 11.8, 'shaft', bevel=0.15, seg=1, matrix=Matrix.Translation((cx, cy, 0)), parent=knob)
+    cap = lathe('cap', [(11.3, 2.2), (11.4, 2.75), (11.7, 2.98), (13.4, 2.98), (13.8, 2.86), (14.0, 2.5), (14.05, 0)], 'cap', Matrix.Translation((cx, cy, B1)), 64)
+    cut(cap, plate('slot', rrect(cx - 2.0, cy - 0.5, cx + 2.0, cy + 0.5, 0.48), B1 + 13.45, B1 + 16, 'cap', bevel=0.01))
     soften(cap, 0.12)
     adopt(cap, knob)
     join(f'knob-part-{k}', [shaft, cap], knob)
@@ -191,11 +191,14 @@ CX0, CX1 = 47, 225
 for k, y in enumerate((139, 184)):
     m = Matrix.Translation((BX(CX0), Y(y), 5.42)) @ Matrix.Rotation(math.radians(-90), 4, 'Y')
     m = m @ Matrix.Rotation(math.radians(0), 4, 'Z')
-    parts.append(lathe('nub', [(0, 0), (0, 1.6), (0.15, 1.8), (1.1, 1.85), (1.15, 3.2), (1.35, 4.3)], 'nickel', m, 48, close=False))
-    skin = lathe('sleeve', [(1.3, 3.7), (1.05, 4.2), (1.0, 4.7), (1.2, 5.1), (1.6, 5.25), (43.4, 5.25), (43.9, 5.1), (44.1, 4.7), (44.05, 4.3)], 'cell', m, 96, close=False)
+    # One closed solid: a raised contact on plus, a flat disc on minus. The printed sleeve is wrapped round it.
+    parts.append(lathe('core', [(0, 0), (0, 1.55), (0.12, 1.82), (0.3, 1.9), (1.3, 1.95), (1.42, 2.1), (1.42, 5.0), (43.6, 5.0), (43.95, 4.4), (44.3, 4.2), (44.4, 3.9), (44.4, 0)], 'nickel', m, 64))
+    skin = lathe('sleeve', [(1.6, 3.5), (1.15, 3.6), (1.0, 3.9), (1.0, 4.7), (1.2, 5.1), (1.6, 5.25), (43.4, 5.25), (43.9, 5.1), (44.1, 4.7), (44.05, 4.4), (43.8, 4.3)], 'cell', m, 96, close=False)
     me = skin.data
-    uv = me.uv_layers.new(name='UVMap')
     inv = m.inverted()
+    if sum(p.normal.dot(p.center - m @ Vector((0, 0, 22))) * p.area for p in me.polygons) < 0:
+        me.flip_normals()   # an open skin does not know its outside
+    uv = me.uv_layers.new(name='UVMap')
     for p in me.polygons:
         a0 = None
         for li in p.loop_indices:
@@ -207,7 +210,6 @@ for k, y in enumerate((139, 184)):
     skin['uv'] = 1
     adopt(skin, cells)
     skin.name = f'sleeve-{k}'
-    parts.append(lathe('base', [(43.6, 4.5), (44.3, 4.1), (44.4, 3.6), (44.4, 0)], 'nickel', m, 48, close=False))
 join('cell-ends', parts, cells)
 # holders
 for y in (139, 184):
@@ -238,6 +240,9 @@ for o in list(bpy.data.objects):
     if not o.name.startswith(('switch-', 'feet-', 'key-', 'led-')):   # 23 copies that share one mesh
         finish(o)
 if '--fast' not in sys.argv:
+    # The cells sit apart meanwhile, or their holders' shade would stay on them when they are taken out.
+    cells.location.z -= 300
     bake([o for o in bpy.data.objects if o not in hide], 'po33-ao.webp', 2048, 64, 12, hide=hide)
+    cells.location.z += 300
     contact('po33')
 export('po33')

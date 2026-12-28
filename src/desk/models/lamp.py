@@ -36,10 +36,11 @@ for p in shade.data.polygons:
         p.material_index = len(shade.data.materials) - 1
 cap = lathe('cap', [(85.6, 3.2), (86.8, 3.2), (87.2, 2.8), (87.2, 0)], 'aluminium', s, 40)
 bulb = lathe('bulb', [(58, 0), (58.6, 4), (60.4, 7.4), (63.4, 9.2), (66.6, 8.6), (70, 6), (74, 4.4)], 'bulb', s, 48, close=False)
-body = join('lamp', [foot, frame, post, arm, knuckle, knob, shade, cap])
+body = join('lamp', [foot, frame, post, knuckle])
+head = join('head', [arm, knob, shade, cap])   # apart, because the light comes from here and throws no shadow of it
 for o in list(bpy.data.objects):
     finish(o)
 if '--fast' not in sys.argv:
-    bake([body, bpy.data.objects['rocker-part']], 'lamp-ao.webp', 1024, 64, 30, hide=[bulb])
+    bake([body, head, bpy.data.objects['rocker-part']], 'lamp-ao.webp', 1024, 64, 30, hide=[bulb])
     contact('lamp')
 export('lamp')

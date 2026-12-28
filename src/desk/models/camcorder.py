@@ -36,7 +36,10 @@ cut(shell, top_only(ring(73.4, 0.7, 0.5), 52), top_only(ring(71.0, 0.7, 0.5), 52
 seam = plate('seam', rrect(15, 2, 30, 90, 0.2), 54.6, 55.1, 'dark', bevel=0.01)
 cut(shell, seam)
 cut(shell, plate('shoe-gap', rrect(-13.5, 75.1, 8.5, 101.6, 1.4), 63.2, 80, 'dark', bevel=0.01))
-cut(shell, plate('panel-gap', rrect(-11.8, -5, 6.8, 48.6, 2.2), 62.4, 80, 'dark', bevel=0.01))
+def arch(x0, x1, y0, y1, rise, n=16):
+    """An outline with a bowed far end."""
+    return [(x0, y0), (x1, y0)] + [(x1 + (x0 - x1) * i / n, y1 - rise + rise * math.sin(math.pi * i / n) ** 0.8) for i in range(n + 1)]
+cut(shell, plate('panel-gap', arch(-11.85, 6.85, -5, 48.65, 3.6), 60.8, 80, 'dark', bevel=0.01))
 cut(shell, side('back', (0, 0, 0), -11.8, 55.4, 6.8, 80, -1.2, 5, r=2, m='dark', b=0.01))
 cut(shell, left(-5, 3.6, 87.4, 57.4, -1.4, 5, m='dark', b=0.01))                     # inner plate lies in here
 cut(shell, left(85.6, 23.6, 102.6, 50.4, -5, 5, m='dark', r=1, b=0.01))              # room for the hinge arm to turn
@@ -55,25 +58,62 @@ cover = roof_piece(rrect(-13.2, 75.4, 8.2, 101.3, 1.2), 75, 101, 'cover', 'plum'
 cut(cover, plate('notch', [(-6.2, 103), (-7.4, 99.6), (2.4, 99.6), (1.2, 103)], 62, 80, 'plum', bevel=0.01))
 soften(cover, 0.3, 3)
 notch = roof_piece([(-6.0, 101.2), (-7.0, 99.8), (2.0, 99.8), (1.0, 101.2)], 97, 102, 'notch', 'black', 0.9)
-panel = roof_piece(rrect(-11.6, -4, 6.6, 48.4, 2), 0.2, 48, 'panel', 'gloss', 0.12)
-cut(panel, box(-40, -20, 0, 40, 0.15, 90, m='gloss', b=0.01))
-cut(panel, lathe('dish-cut', [(-3.6, 0.0), (-3.3, 3), (-2.4, 6), (-1, 8.1), (0.5, 9.1), (3, 10)], 'gloss', Matrix.Translation((-2.5, 39.4, 65.6)), 64))
-cut(panel, plate('lever-hole', rrect(-9.2, 15.6, 4.2, 29.8, 1.8), 62.9, 80, 'gloss', bevel=0.01))
-for y0, y1 in ((8.8, 12.6), (2.3, 5.2)):
-    cut(panel, plate('key-hole', rrect(-7.6, y0, 2.6, y1, 1.8), 63, 80, 'gloss', bevel=0.01))
-soften(panel, 0.2)
-panel_floor = plate('floor', rrect(-11.5, 0.6, 6.5, 48.3, 2), 60.8, 62.8, 'black', bevel=0.05)
-bowl = lathe('bowl', [(0.0, 0.0), (0.12, 2.5), (0.6, 5), (1.7, 7.4), (3.4, 9.0), (3.62, 9.15)], 'chrome', Matrix.Translation((-2.5, 39.4, 62.15)), 64, close=False)
+# accessory shoe mark, raised a little: a slanted hook with a dot
+mm = lambda pts: [(-1 + (x - 285) / 78, 84.8 - (y - 985) / 78) for x, y in pts]
+mark = [mm([(205, 930), (500, 915), (500, 1195), (265, 1210), (290, 1130), (350, 1105), (360, 1020), (340, 975), (300, 985), (195, 1215), (75, 1200)]), mm(circle(440, 838, 58, 24))]
+for shape in mark:
+    big = [tuple(Vector(p) + (Vector(p) - sum((Vector(q) for q in shape), Vector((0, 0))) / len(shape)).normalized() * 0.16) for p in shape]
+    cut(cover, cut(plate('moat', big, 60, 80, 'dark', bevel=0.01), plate('core', shape, 59, 81, 'plum', bevel=0.01), plate('under', section(-0.3), 70, 105, 'plum', bevel=0.01, matrix=along())))
+# polished band across the roof between the two seams
+chrome_seam = top_only(plate('seam-band', section(0.03), 71.75, 73.35, 'chrome', bevel=0.12, matrix=along()), 52.1)
 
-# zoom lever: a ribbed metal saddle
-ribs = []
-for i in range(9):
-    y = 17.6 + i * 1.25
-    ribs += [(y, 0), (y + 0.2, 0.5), (y + 0.85, 0.5), (y + 1.05, 0)]
-prof = [(16.4, -2.5), (16.4, 1.2), (17.0, 1.9)] + [(y, 2.1 + 0.9 * math.sin(math.pi * (y - 16.4) / 12.6) + h) for y, h in ribs] + [(28.4, 1.9), (29.0, 1.2), (29.0, -2.5)]
-lever = plate('lever', prof, -8.4, 3.4, 'chrome', bevel=0.35, seg=3, matrix=Matrix.Translation((0, 0, 65.4)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
-photo = plate('photo', rrect(-7.3, 9.1, 2.3, 12.3, 1.55), 62.8, 65.75, 'chrome-dark', bevel=0.5, seg=4)
-mode = plate('mode', rrect(-7.3, 2.6, 2.3, 4.9, 1.1), 62.8, 65.6, 'chrome-dark', bevel=0.4, seg=4)
+# one satin plate, inset in the roof, that carries everything behind the lens end
+C = -2.5
+plate_o = arch(-11.6, 6.6, -4, 48.4, 3.6)
+panel = roof_piece(plate_o, 0.2, 48, 'panel', 'gunmetal', 0.1)
+cut(panel, box(-40, -20, 0, 40, 0.15, 90, m='gunmetal', b=0.01))
+def lens(name, y, z, half, wide, high, bow):
+    """A polished bump, pointed at both ends and bent like a smile."""
+    o = lathe(name, [(math.sin(math.radians(a)), math.cos(math.radians(a))) for a in range(-90, 91, 6)], 'chrome', None, 64)
+    for v in o.data.vertices:
+        x, w, h = v.co
+        thin = 1 - x * x
+        v.co = (C + x * half, y + w * wide * math.sqrt(max(0, thin)) + bow * thin, z - 0.9 * (x * half / 9) ** 2 + h * high)
+    return o
+slot_o = [(C - 7.2, 20.0), (C + 7.2, 20.0)] + [(C + 7.2 - 14.4 * i / 14, 30.6 + 1.7 * math.sin(math.pi * i / 14)) for i in range(15)]
+grown = [(C + (x - C) * 1.09, 26 + (y - 26) * 1.11) for x, y in slot_o]
+cut(panel, plate('slot', grown, 62.0, 80, 'dark', bevel=0.01))
+slot_rim = cut(roof_piece(grown, 17, 35, 'slot-rim', 'chrome-dark', 0.02), plate('open', slot_o, 58, 82, 'chrome-dark', bevel=0.01))
+soften(slot_rim, 0.22, 3)
+crest = lens('crest', 33.5, 65.7, 6.9, 1.35, 0.6, 2.3)
+lip = lens('lip', 19.3, 65.7, 5.6, 1.0, 0.6, -0.7)
+# recesses round the two buttons; the second one runs out over the back edge
+cut(panel, plate('photo-hole', rrect(C - 5.6, 11.2, C + 5.6, 16.4, 2.6), 63.2, 80, 'dark', bevel=0.01))
+cut(panel, plate('mode-step', rrect(C - 5.9, -6, C + 5.9, 8.5, 0.9), 65.0, 80, 'gunmetal', bevel=0.01))
+cut(panel, plate('mode-hole', rrect(C - 5.1, 4.3, C + 5.1, 7.9, 1.0), 62.6, 80, 'dark', bevel=0.01))
+soften(panel, 0.28, 3)
+# the shallow dish is a piece of its own, so that its rim stays crisp
+DISH = Matrix.Translation((C, 41.4, 0)) @ Matrix.Diagonal((1, 0.72, 1, 1))
+cut(panel, plate('dish-hole', [tuple((DISH @ Vector((x, y, 0))).xy) for x, y in circle(0, 0, 6.6, 96)], 63.6, 80, 'gunmetal', bevel=0.01))
+dish = lathe('dish', [(1.25 * (r / 6.68) ** 2, r) for r in (0, 1, 2, 3, 4, 5, 5.8, 6.3, 6.68)], 'gunmetal', None, 96, close=False)
+for v in dish.data.vertices:
+    x, y, h = v.co
+    v.co = (C + x, 41.4 + 0.72 * y, 65.86 - 1.25 + h - 0.9 * (x / 9) ** 2)
+if sum(p.normal.z for p in dish.data.polygons) < 0:
+    dish.data.flip_normals()
+panel_floor = plate('floor', rrect(-11.5, 0.6, 6.5, 44, 2), 60.8, 62.3, 'black', bevel=0.05)
+gates = [plate('gate', rrect(C + a, 20.4, C + b, 30.8, 0.4), 62.2, 63.6, 'smoke', bevel=0.25) for a, b in ((-6.7, -4.9), (4.9, 6.7))]
+# zoom slider: a ribbed square cap that slides across, ribs from front to back
+cross = Matrix(((1, 0, 0, C), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+half = 4.05
+prof = [(-half, 62.4), (-half, 66.7), (-half + 0.35, 67.2)]
+for k in range(6):
+    x = -2.95 + k * 1.1
+    prof += [(x, 67.45), (x + 0.08, 66.95), (x + 0.32, 66.95), (x + 0.4, 67.45)]
+prof += [(half - 0.35, 67.2), (half, 66.7), (half, 62.4)]
+lever = plate('lever', prof[::-1], 20.9, 30.5, 'satin', bevel=0.4, seg=3, matrix=cross)
+photo = plate('photo', rrect(C - 4.9, 11.9, C + 4.9, 15.7, 1.9), 62.8, 66.9, 'gunmetal-shine', bevel=0.75, seg=5)
+mode = plate('mode', rrect(C - 4.75, 4.65, C + 4.75, 7.55, 0.8), 62.8, 65.95, 'gunmetal-shine', bevel=0.4, seg=4)
 
 # ---- front ring, rubber grip and lens ----
 bezel = plate('bezel', section(0.25), 103.7, FRONT, 'chrome-dark', bevel=0.9, seg=4, matrix=along())
@@ -275,9 +315,12 @@ lead = tube('lead', [(35.4, 36, 29.4), (33, 31, 29.2), (29.5, 23, 28), (26.5, 14
 lead_root = side('right', (20.4, 0, 0), 2.0, 9.4, 6.6, 15.4, -1, 1.9, r=1.4, b=0.6)
 
 # ---- back: mode window, charge light, battery ----
-window = plate('window', rrect(-11.5, 55.7, 6.5, 65.8, 1.8), -0.9, 0.0, 'gloss', bevel=0.1, matrix=on('back', (0, 0, 0)))
-cut(window, plate('keep', [(x, z) for x, z in section(-0.35)], -5, 5, 'gloss', bevel=0.01, matrix=on('back', (0, 0, 0))), how='INTERSECT')
-charge = plate('charge', rrect(7.6, 57.2, 10.4, 58.6, 0.3), -0.5, 0.25, 'amber', bevel=0.1, matrix=on('back', (0, 0, 0)))
+within = lambda sink, m: plate('keep', [(x, z) for x, z in section(-sink)], -5, 5, m, bevel=0.01, matrix=on('back', (0, 0, 0)))
+fold = cut(plate('fold', rrect(-11.6, 60.9, 6.6, 67, 0.1), -0.9, 0.12, 'gunmetal', bevel=0.02, matrix=on('back', (0, 0, 0))), within(0.1, 'gunmetal'), how='INTERSECT')
+soften(fold, 0.3, 3)
+fold_edge = cut(plate('fold-edge', rrect(-11.6, 60.55, 6.6, 60.95, 0.1), -0.9, 0.2, 'chrome-dark', bevel=0.08, matrix=on('back', (0, 0, 0))))
+window = plate('window', rrect(-11.5, 55.7, 6.5, 60.5, 1.4), -0.9, 0.0, 'gloss', bevel=0.1, matrix=on('back', (0, 0, 0)))
+charge = plate('charge', rrect(7.6, 57.2, 10.4, 58.6, 0.3), -0.5, 0.3, 'charge', bevel=0.1, matrix=on('back', (0, 0, 0)))
 bat = plate('battery', rrect(-20.6, 1.2, 13.4, 51.4, 2.6, 8), 0.3, 11.4, 'battery', bevel=1.5, seg=5, matrix=on('back', (0, 0, 0)))
 cut(bat, plate('label-well', rrect(-7.6, 8.6, 0.0, 43.4, 1.2), 11.05, 20, 'battery', bevel=0.01, matrix=on('back', (0, 0, 0))))
 cut(bat, plate('nick', circle(-3.8, 43.4, 0.9, 20), 11.05, 20, 'battery', bevel=0.01, matrix=on('back', (0, 0, 0))))
@@ -305,15 +348,15 @@ tongue = under(-13.6, 92.8, -3.0, 100.6, -1.2, 0.25, m='rubber', r=1.4, b=0.4)
 
 # ---- printing ----
 body = [shell, cover, panel, wall]
-decal('print-top', 'top', (-20.6, 44, 14, 98), (-24, 0, 24, 108), [shell, cover], step=0.5, lift=0.07)
-decal('print-top2', 'top', (-11.4, 0.4, 6.4, 30.5), (-24, 0, 24, 108), [panel], material='print-top', step=1)
+decal('print-top', 'top', (-21.3, 49, 14, 102), (-24, 0, 24, 108), [shell, cover, chrome_seam], step=0.5, lift=0.07)
+decal('print-top2', 'top', (-11.3, 0.9, 6.3, 19.4), (-24, 0, 24, 108), [panel, photo, mode], material='print-top', step=0.4)
 decal('print-left', 'left', (-104.8, 40.6, -98.9, 45.8), (-108, 0, 0, 60), [gtile], material='print-left', step=1)
 decal('print-wall', 'left', (-84.6, 4.4, -0.8, 56.6), (-108, 0, 0, 60), [wall], material='print-left', step=0.6)
 decal('print-door', 'right', (18.6, 33, 29.6, 52), (0, 0, 108, 60), [door], material='print-right', step=1)
 decal('print-side', 'right', (0.6, 36, 17, 54), (0, 0, 108, 60), [shell], material='print-right', step=1)
 decal('print-side2', 'right', (60, 34, 90, 50), (0, 0, 108, 60), [shell], material='print-right', step=1)
 decal('print-zoom', 'right', (91.6, 34.4, 102.6, 52.6), (0, 0, 108, 60), [zoomplate], material='print-right', step=1)
-decal('print-window', 'back', (-11.2, 55.9, 6.3, 64.6), (-24, 0, 24, 66), [window], material='print-back', step=2)
+decal('print-window', 'back', (-11.2, 55.9, 6.3, 60.2), (-24, 0, 24, 66), [window], material='print-back', step=2)
 decal('print-charge', 'back', (5.5, 51.8, 17.2, 56.8), (-24, 0, 24, 66), [shell], material='print-back', step=2)
 decal('print-battery', 'back', (-18.5, 6, 3, 46), (-24, 0, 24, 66), [bat], material='print-back', step=0.3)
 decal('print-bottom', 'bottom', (-7.8, 0.8, 20, 92), (-24, 0, 24, 108), [plate_b, door_b, latch], material='print-bottom', step=0.6)
@@ -338,7 +381,7 @@ band('print-ring', 10.2, 13.8, 20.64, 120, 300, 'print-ring')
 print('LID back end', min((skin.matrix_world @ v.co).y for v in skin.data.vertices), 'BODY back end', min(v.co.y for v in shell.data.vertices), 'lid length', max(v.co.y for v in skin.data.vertices) - min(v.co.y for v in skin.data.vertices))
 
 # ---- gather ----
-fixed = join('body', [shell, cover, notch, panel, panel_floor, bowl, lever, photo, mode, bezel, gap, face, rubber, gtile, neck, filt, bell, trim, iris, wall, *well, *ports, *screws, *hinge, stop_b, stop_w, door, zoomplate, web, pad, binding, *anchor, plug, tipn, *boot, lead, lead_root, window, charge, bat, bat_gap, plate_b, bush, door_b, latch, tongue])
+fixed = join('body', [shell, cover, notch, chrome_seam, panel, panel_floor, *gates, slot_rim, dish, crest, lip, lever, photo, mode, fold, fold_edge, bezel, gap, face, rubber, gtile, neck, filt, bell, trim, iris, wall, *well, *ports, *screws, *hinge, stop_b, stop_w, door, zoomplate, web, pad, binding, *anchor, plug, tipn, *boot, lead, lead_root, window, charge, bat, bat_gap, plate_b, bush, door_b, latch, tongue])
 hand = join('arm-part', [bracket, pinhole])
 lid = join('lid', [skin, tray, border])
 for o in list(bpy.data.objects):

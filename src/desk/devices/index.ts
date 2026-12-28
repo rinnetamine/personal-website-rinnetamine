@@ -3,7 +3,8 @@ import type { GadgetId } from '../store';
 import * as camcorder from './camcorder';
 import type { Control, Keys, Port } from './control';
 import * as cybershot from './cybershot';
+import * as ds3 from './ds3';
 import * as flipper from './flipper';
 import * as psp from './psp';
 
-export const DEVICES: Partial<Record<GadgetId, { CONTROLS: Control[]; PORTS: Port[]; KEYS?: Keys }>> = { camcorder, cybershot, flipper, psp };
+export const DEVICES: Partial<Record<GadgetId, { CONTROLS: Control[]; PORTS: Port[]; KEYS?: Keys }>> = { camcorder, cybershot, flipper, psp, '3ds': ds3 };

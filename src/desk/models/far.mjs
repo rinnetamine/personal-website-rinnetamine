@@ -17,15 +17,18 @@ const SHARP = 2;
 const scales = Object.fromEntries([...readFileSync(new URL('./prints.tsx', import.meta.url), 'utf8').matchAll(/name: '([\w-]+)', box: \[[^\]]+\], scale: (\d+)/g)].map(([, name, scale]) => [name, +scale]));
 const files = readdirSync(dir);
 const NORMAL = 0.2, ERROR = 0.0004;
+/** Nobody sees these before the full copy is here: what lies inside a case, and the pictures on undersides. */
+const INSIDE = /^(disc|label|battery|stick|sd|game|stylus|fill)/, UNDER = /^(ds|sw|po33|fl|psp)-back|^(cam|cy)-bottom/;
 await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 for (const f of files.filter((name) => name.endsWith('.glb') && (!only.length || only.includes(name.slice(0, -4))))) {
   const doc = (await io.read(dir + f)).setLogger(new Logger(Verbosity.ERROR));
   await doc.transform(dequantize(), weld());
+  const inside = new Set(doc.getRoot().listNodes().filter((node) => node.getMesh() && INSIDE.test(node.getName())).map((node) => node.getMesh()));
   for (const mesh of doc.getRoot().listMeshes()) for (const part of mesh.listPrimitives()) {
     const read = (name) => { const a = part.getAttribute(name), out = new Float32Array(a.getCount() * a.getElementSize()), row = []; for (let i = 0; i < a.getCount(); i++) out.set(a.getElement(i, row), i * a.getElementSize()); return out; };
     // Flat faces keep facing where they did, so that they mirror the same light as before. With less weight on that, star-shaped facets show around the holes in glossy cases.
-    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(part.getIndices().getArray()), read('POSITION'), 3, read('NORMAL'), 3, [NORMAL, NORMAL, NORMAL], null, 0, ERROR);
+    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(part.getIndices().getArray()), read('POSITION'), 3, read('NORMAL'), 3, [NORMAL, NORMAL, NORMAL], null, 0, inside.has(mesh) ? 0.05 : ERROR);
     // Numbers with short tails pack better, and a grain that shifts by a hundredth of its tile looks the same.
     for (const name of ['TEXCOORD_0', 'TEXCOORD_1']) { const a = part.getAttribute(name); a?.setArray(a.getArray().map((v) => (Math.abs(v) > 1 ? Math.round(v * 128) / 128 : v))); }
     part.setIndices(part.getIndices().clone().setArray(fewer));
@@ -35,7 +38,7 @@ for (const f of files.filter((name) => name.endsWith('.glb') && (!only.length ||
 }
 const browser = await chromium.launch(), page = await browser.newPage();
 for (const f of files.filter((name) => name.endsWith('.webp') && !/contact/.test(name))) {
-  const name = f.slice(0, -5), ratio = name.endsWith('-ao') ? 0.25 : Math.min(1, SHARP / scales[name]);
+  const name = f.slice(0, -5), ratio = name.endsWith('-ao') ? 0.25 : Math.min(1, (UNDER.test(name) ? 0.6 : SHARP) / scales[name]);
   const small = await page.evaluate(async ([data, k, quality]) => {
     const image = await createImageBitmap(await (await fetch(`data:image/webp;base64,${data}`)).blob());
     const w = Math.max(1, Math.round(image.width * k)), h = Math.max(1, Math.round(image.height * k));

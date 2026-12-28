@@ -6,7 +6,7 @@ import { makeMaterial } from './surfaces';
 
 const lathe = (points: [number, number][], material: THREE.Material, round = 32) => new THREE.Mesh(new THREE.LatheGeometry(points.map(([y, r]) => new THREE.Vector2(r, y)), round), material);
 
-export function plug({ shape, at, out, wide = 8 }: Port, layer: number) {
+export function plug({ shape, at, out, wide = 8, aside }: Port, layer: number) {
   const group = new THREE.Group(), rubber = makeMaterial('plug', {}), steel = makeMaterial('nickel', {}), way = toScene(...out);
   // Built along Y, away from the device.
   if (shape === 'round') group.add(lathe([[-3, 0], [-3, 1.7], [0.4, 1.7], [0.4, 0]], steel), lathe([[0.3, 0], [0.3, 3], [0.8, 3.5], [11, 3.5], [12, 3], [12.2, 2], [18, 1.5], [18, 0]], rubber));
@@ -33,6 +33,7 @@ export function plug({ shape, at, out, wide = 8 }: Port, layer: number) {
   }
   group.position.copy(toScene(...at));
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize());
+  if (aside) group.rotateY(Math.PI / 2);
   group.traverse((o) => { o.layers.set(layer); o.castShadow = true; o.receiveShadow = true; });
   return group;
 }

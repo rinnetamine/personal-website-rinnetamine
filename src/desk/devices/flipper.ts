@@ -99,8 +99,17 @@ function feed() {
   setFlipper({ meals: me().meals + 1 });
   setTimeout(() => setFlipper({ meals: Math.max(0, me().meals - 1) }), 15000);
 }
+/** It has swum over to the 3DS. */
+export const away = (s = get()) => s.pairs.includes('dolphin visit');
+/** Nobody is home, so whoever wants something of it can only call. */
+function call() { sound(chirp, 0.4, 1.2); setFlipper({ calls: me().calls + 1 }); emit('call', {}); }
+/** What it wears once it is back from a visit. */
+export const SOUVENIRS = ['nothing', 'a cap', 'a shell', 'glasses', 'a bow'];
+export const leave = () => { sound(chirp, 0.5, 0.9); sound(splash, 0.7, 0.8); };
+export const comeHome = () => { const f = me(); setFlipper({ souvenir: 1 + (f.souvenir % (SOUVENIRS.length - 1)), xp: f.xp + 2 }); cheer(25); jumped = performance.now(); say("i'm back!"); };
+on('infrared', ({ from }) => { if (from !== 'flipper' && powered() && !away()) { jumped = performance.now(); say('oh, hello!'); cheer(4); } });
 /** It notices when Flipper is carried across the desk. */
-export function jolt() { if (!powered()) return; jumped = performance.now(); say('whoa!'); cheer(-2); }
+export function jolt() { if (!powered() || away()) return; jumped = performance.now(); say('whoa!'); cheer(-2); }
 
 // ---- keys ----
 
@@ -118,10 +127,10 @@ export function press(key: Key) {
   beep(PITCH[key], 0.16);
   const by = key in TURN ? TURN[key as keyof typeof TURN] : 0, tall = key === 'up' || key === 'down';
   const roll = (n: number) => setFlipper({ row: (row + by + n) % n });
-  if (key === 'back') { hush(); if (page === 'home') { say('hm?'); cheer(1); } else if (page === 'menu' || page === 'passport' || page === 'beat') go('home'); else go('menu', menuRow); return; }
+  if (key === 'back') { hush(); if (page === 'home' && away()) call(); else if (page === 'home') { say('hm?'); cheer(1); } else if (page === 'menu' || page === 'passport' || page === 'beat') go('home'); else go('menu', menuRow); return; }
   switch (page) {
     case 'home':
-      if (key === 'ok') go('menu', menuRow); else if (key === 'up') pet(); else if (key === 'left') feed(); else if (key === 'right') go('passport'); else go('saved');
+      if (key === 'ok') go('menu', menuRow); else if (away() && key !== 'right' && key !== 'down') call(); else if (key === 'up') pet(); else if (key === 'left') feed(); else if (key === 'right') go('passport'); else go('saved');
       return;
     case 'menu':
       if (tall) { roll(MENU.length); menuRow = me().row; } else if (key === 'left') go('home'); else go(MENU[row][0]);
@@ -202,7 +211,7 @@ const GLYPHS: Record<string, [width: number, top: number, rows: number[]]> = {
   i: [1, 0, [1, 0, 1, 1, 1, 1, 1]], j: [2, 0, [1, 0, 1, 1, 1, 1, 1, 2]], k: [4, 0, [8, 8, 9, 10, 12, 10, 9]], l: [1, 0, [1, 1, 1, 1, 1, 1, 1]], m: [5, 2, [30, 21, 21, 21, 21]], n: [4, 2, [14, 9, 9, 9, 9]], o: [4, 2, [6, 9, 9, 9, 6]], p: [4, 2, [14, 9, 9, 14, 8, 8]], q: [4, 2, [7, 9, 9, 7, 1, 1]], r: [3, 2, [5, 6, 4, 4, 4]],
   s: [4, 2, [7, 8, 6, 1, 14]], t: [3, 0, [2, 2, 7, 2, 2, 2, 1]], u: [4, 2, [9, 9, 9, 9, 7]], v: [5, 2, [17, 17, 10, 10, 4]], w: [5, 2, [17, 21, 21, 21, 10]], x: [4, 2, [9, 9, 6, 9, 9]], y: [4, 2, [9, 9, 9, 7, 1, 6]], z: [4, 2, [15, 1, 6, 8, 15]],
   0: [4, 0, [6, 9, 9, 9, 9, 9, 6]], 1: [2, 0, [1, 3, 1, 1, 1, 1, 1]], 2: [4, 0, [6, 9, 1, 2, 4, 8, 15]], 3: [4, 0, [14, 1, 1, 6, 1, 1, 14]], 4: [4, 0, [9, 9, 9, 15, 1, 1, 1]], 5: [4, 0, [15, 8, 14, 1, 1, 9, 6]], 6: [4, 0, [6, 8, 8, 14, 9, 9, 6]], 7: [4, 0, [15, 1, 1, 2, 2, 4, 4]], 8: [4, 0, [6, 9, 9, 6, 9, 9, 6]], 9: [4, 0, [6, 9, 9, 7, 1, 1, 6]],
-  '-': [3, 3, [7]], '.': [1, 6, [1]], ':': [1, 3, [1, 0, 0, 1]], '!': [1, 0, [1, 1, 1, 1, 1, 0, 1]], '?': [4, 0, [6, 9, 1, 2, 2, 0, 2]], '+': [3, 3, [2, 7, 2]], '%': [4, 1, [9, 1, 2, 4, 8, 9]], ' ': [2, 0, []],
+  '-': [3, 3, [7]], "'": [1, 0, [1, 1]], ',': [1, 6, [1, 1]], '.': [1, 6, [1]], ':': [1, 3, [1, 0, 0, 1]], '!': [1, 0, [1, 1, 1, 1, 1, 0, 1]], '?': [4, 0, [6, 9, 1, 2, 2, 0, 2]], '+': [3, 3, [2, 7, 2]], '%': [4, 1, [9, 1, 2, 4, 8, 9]], ' ': [2, 0, []],
 };
 const wide = (t: string) => [...t].reduce((sum, c) => sum + (GLYPHS[c] ?? GLYPHS['?'])[0] + 1, -1);
 function write(g: CanvasRenderingContext2D, t: string, x: number, y: number, align: 'left' | 'right' | 'center' = 'left') {
@@ -301,9 +310,9 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, t: number) {
       list(f.saved.map(({ name, kind }) => [name, kind]), 14); hint('right: erase', 'ok: play'); return;
     case 'settings': title('settings'); list([['backlight', f.light ? 'on' : 'off'], ['buzzer', f.quiet ? 'off' : 'on'], ['switch off']], 14); hint('', 'ok: change'); return;
     case 'passport': {
-      box(0, 0, 128, 64); paint(g, DOLPHIN, 6, 14); g.fillRect(4, 40, 40, 1);
+      box(0, 0, 128, 64); if (!away(s)) { paint(g, DOLPHIN, 6, 14); wear(g, f.souvenir, 6, 14, back); } g.fillRect(4, 40, 40, 1);
       const m = Math.round(mood(s, t));
-      write(g, 'name: fin', 50, 8); write(g, `level ${level(s)}`, 50, 20); write(g, m > 75 ? 'mood: happy' : m > 40 ? 'mood: fine' : 'mood: bored', 50, 32);
+      write(g, 'name: fin', 50, 8); write(g, `level ${level(s)}`, 50, 20); write(g, f.souvenir ? `has ${SOUVENIRS[f.souvenir]}` : m > 75 ? 'mood: happy' : m > 40 ? 'mood: fine' : 'mood: bored', 50, 32);
       box(50, 44, 72, 7); g.fillRect(52, 46, Math.round(68 * m / 100), 3); write(g, `${f.saved.length} caught`, 6, 48);
       return;
     }
@@ -320,8 +329,18 @@ let heard: (number | null)[] = [];
 export const hear = (notes: (number | null)[]) => { heard = notes; };
 export { beep };
 
+/** Drawn over the dolphin, whose upper left corner is given. */
+function wear(g: CanvasRenderingContext2D, what: number, x: number, y: number, back: string) {
+  const ink = g.fillStyle;
+  if (what === 1) { g.fillRect(x + 9, y - 1, 10, 3); g.fillRect(x + 11, y - 3, 6, 2); g.fillRect(x + 6, y + 1, 4, 1); }
+  if (what === 2) { for (const [i, j, w] of [[18, -4, 3], [17, -3, 5], [16, -2, 7], [16, -1, 7]]) g.fillRect(x + i, y + j, w, 1); g.fillStyle = back; for (const i of [17, 19, 21]) g.fillRect(x + i, y - 2, 1, 2); }
+  if (what === 3) { g.fillRect(x + 5, y + 5, 5, 4); g.fillRect(x + 11, y + 5, 5, 4); g.fillRect(x + 10, y + 6, 1, 1); g.fillRect(x + 16, y + 5, 4, 1); g.fillStyle = back; g.fillRect(x + 6, y + 6, 1, 1); g.fillRect(x + 12, y + 6, 1, 1); }
+  if (what === 4) { g.fillRect(x + 13, y - 1, 2, 2); for (const d of [-1, 1]) for (let i = 0; i < 3; i++) g.fillRect(x + (d < 0 ? 12 - i : 15 + i), y - 1 - i, 1, 2 + 2 * i); }
+  g.fillStyle = ink;
+}
+
 function home(g: CanvasRenderingContext2D, s: DeskState, now: number, ink: string, back: string) {
-  const f = s.flipper, t = now / 1000, m = mood(s, now), sleeps = !s.lamp && s.held !== 'flipper';
+  const f = s.flipper, t = now / 1000, m = mood(s, now), gone = away(s), sleeps = !gone && !s.lamp && s.held !== 'flipper';
   write(g, `level ${level(s)}`, 3, 1);
   if (f.card) { g.fillRect(96, 1, 5, 7); g.fillRect(101, 3, 1, 5); }
   if (f.usb) { g.fillRect(88, 1, 2, 4); g.fillRect(87, 4, 4, 1); g.fillRect(88, 5, 2, 4); }
@@ -330,8 +349,10 @@ function home(g: CanvasRenderingContext2D, s: DeskState, now: number, ink: strin
   // It jumps when it is happy to see you, lies low when it is bored, and bobs with the swell.
   const leap = (now - jumped) / 900, high = leap > 0 && leap < 1 ? Math.sin(leap * Math.PI) * 11 : 0;
   const y = 22 + Math.round(Math.sin(t * (m > 40 ? 1.6 : 0.8)) * 1.5 - high + (m < 40 ? 4 : 0) + (sleeps ? 3 : 0)), shut = sleeps || t % 4 > 3.8;
-  DOLPHIN.forEach((row, j) => [...row].forEach((p, i) => { if (p === '#' && !(shut && j === 6 && i < 9 && i > 6)) g.fillRect(28 + i, y + j, 1, 1); }));
-  if (shut) g.fillRect(34, y + 7, 3, 1);
+  if (gone) { for (let i = 0; i < 3; i++) if ((t * 1.5) % 4 > i) { g.fillRect(14 - i * 4, 26 - i * 2, 1, 5 + i * 4); } write(g, 'fin is on the 3ds', 64, 27, 'center'); }
+  else DOLPHIN.forEach((row, j) => [...row].forEach((p, i) => { if (p === '#' && !(shut && j === 6 && i < 9 && i > 6)) g.fillRect(28 + i, y + j, 1, 1); }));
+  if (shut && !gone) g.fillRect(34, y + 7, 3, 1);
+  if (!gone) wear(g, f.souvenir, 28, y, back);
   const meal = (now - ate) / 700;
   if (meal > 0 && meal < 1) { const x = 8 + meal * 16, fy = 14 + meal * 15; g.fillRect(x, fy + 1, 5, 2); g.fillRect(x + 1, fy, 3, 4); g.fillRect(x + 6, fy, 1, 4); }
   // sea
@@ -340,9 +361,9 @@ function home(g: CanvasRenderingContext2D, s: DeskState, now: number, ink: strin
     g.fillStyle = back; g.fillRect(x, top, 1, 6); g.fillStyle = ink; g.fillRect(x, top, 1, 1);
     if ((x + Math.floor(t * 6)) % 9 < 4) g.fillRect(x, top + 5, 1, 1);
   }
-  const words = now < said.until ? said.text : sleeps ? 'zzz' : m < 25 ? 'so bored' : '';
+  const words = gone ? '' : now < said.until ? said.text : sleeps ? 'zzz' : m < 25 ? 'so bored' : '';
   if (words) { const w = wide(words) + 8; g.fillRect(66, 13, w, 1); g.fillRect(66, 24, w, 1); g.fillRect(65, 14, 1, 10); g.fillRect(65 + w, 14, 1, 10); g.fillRect(63, 25, 2, 1); write(g, words, 70, 15); }
-  else { g.beginPath(); g.arc(104, 23, 6, 0, 7); g.fill(); g.fillStyle = back; g.beginPath(); g.arc(101, 21, 5, 0, 7); g.fill(); g.fillStyle = ink; }
+  else if (!gone) { g.beginPath(); g.arc(104, 23, 6, 0, 7); g.fill(); g.fillStyle = back; g.beginPath(); g.arc(101, 21, 5, 0, 7); g.fill(); g.fillStyle = ink; }
   g.fillStyle = back; g.fillRect(0, 54, 128, 10); g.fillStyle = ink;
-  write(g, 'left: feed', 3, 55); write(g, 'up: pet', 51, 55); write(g, 'ok: menu', 125, 55, 'right');
+  if (gone) write(g, 'up: call it', 3, 55); else { write(g, 'left: feed', 3, 55); write(g, 'up: pet', 51, 55); } write(g, 'ok: menu', 125, 55, 'right');
 }

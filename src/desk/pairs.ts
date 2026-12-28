@@ -3,13 +3,14 @@ import { play, stop } from './audio';
 import { emit, on } from './bus';
 import * as camcorder from './devices/camcorder';
 import * as cybershot from './devices/cybershot';
+import * as ds3 from './devices/ds3';
 import * as flipper from './devices/flipper';
 import * as psp from './devices/psp';
 import { photos } from './film';
 import { melody, type Pattern } from './pattern';
 import { APART, fit, gap, NEAR } from './place';
 import { photoSound } from './sounds';
-import { get, set, setCam, setCyber, setFlipper, setPsp, show, subscribe, type GadgetId } from './store';
+import { get, set, setCam, setCyber, setDs, setFlipper, setPsp, show, subscribe, type DsPage, type FlipperPage, type GadgetId } from './store';
 
 export interface Pair {
   name: string;
@@ -59,14 +60,25 @@ const wakePsp = () => hold('psp', () => {
     if (open.psp && !get().open.psp) psp.door(true);
   };
 });
-/** What Flipper and the PSP show depends on which of their pairs are running, whichever started last. */
-const flipperShows = () => { const { pairs } = get(), page = pairs.includes('buzzer beat') ? 'beat' : pairs.includes('tune garage') ? 'tunes' : null; if (page) setFlipper({ on: true, page, row: 0 }); };
+const wake3ds = () => hold('3ds', () => {
+  const { ds: { on: was, page, row } } = get(), shut = !ds3.lidOpen();
+  if (shut) ds3.lid(true);
+  setDs({ on: true });
+  return () => { ds3.go(page); setDs({ on: was, row }); if (shut) ds3.lid(false); };
+});
+/** The device that this one works with, and the last one to come if there are several. */
+export const partner = (id: GadgetId) => { const of = PAIRS.find(({ name }) => name === newest((n) => PAIRS.some((p) => p.name === n && p.of.includes(id))))?.of; return of ? of[of[0] === id ? 1 : 0] : null; };
+const newest = (fits: (name: string) => boolean) => [...get().pairs].reverse().find(fits);
+/** A device in several pairs shows the one that started last. When that ends, it goes back to the one before. */
+const shows = <T,>(screens: Record<string, T>): T | null => { const name = newest((n) => n in screens); return name ? screens[name] : null; };
+const flipperShows = () => { const page = shows<FlipperPage>({ 'buzzer beat': 'beat', 'tune garage': 'tunes', 'dolphin visit': 'home' }); if (page) setFlipper({ on: true, page, row: 0 }); };
 const pspShows = () => {
-  const { pairs, psp: { app } } = get(), next = pairs.includes('tune garage') ? 'race' : pairs.includes('song to disc') ? 'music' : null;
+  const { psp: { app } } = get(), next = shows<'race' | 'music'>({ 'tune garage': 'race', 'song to disc': 'music', 'live map': 'race' });
   if (!next) return;
   setPsp({ on: true, battery: true, ...(app !== next && { app: next, row: 0, drive: false }) });
   if (next === 'race') void psp.loadRace();
 };
+const dsShows = () => { const page = shows<DsPage>(ds3.SHARED); if (page && page !== get().ds.page) ds3.go(page); };
 /** Turns a device so that its lens looks at another one. */
 const face = (id: 'camcorder' | 'cybershot', other: GadgetId, degrees: number) => hold(`turn ${id}`, () => {
   const { at, yaw: { [id]: was = 0 } } = get();
@@ -194,6 +206,61 @@ export const PAIRS: Pair[] = [
       return all(deaf, () => clearTimeout(waiting), () => { if (!get().pairs.includes('buzzer beat')) flipper.hush(); }, flipperShows, pspShows, sleep);
     },
   },
+  {
+    name: 'piano roll', of: ['po33', '3ds'], does: 'The lower screen of the 3DS is a piano roll for the pattern, and the upper one shows the sounds in depth.',
+    start() {
+      const sleep = all(wakeSampler(), wake3ds(), music());
+      dsShows();
+      return all(dsShows, sleep);
+    },
+  },
+  {
+    name: 'dolphin visit', of: ['flipper', '3ds'], does: 'The dolphin leaves Flipper over infrared, visits the pond on the 3DS, and comes home changed.',
+    start() {
+      const sleep = all(wakeFlipper(), wake3ds());
+      flipper.leave();
+      flipperShows(); dsShows();
+      return all(flipper.comeHome, flipperShows, dsShows, sleep);
+    },
+  },
+  {
+    name: 'live map', of: ['3ds', 'psp'], does: 'The 3DS shows a live map of the race on the PSP, and what is drawn on it stands on the track.',
+    start() {
+      const sleep = all(wake3ds(), wakePsp());
+      dsShows(); pspShows();
+      // One ramp to begin with shows what the pen does.
+      setDs({ hurdles: [{ z: 700, x: 0, kind: 'ramp' }] });
+      return all(() => setDs({ hurdles: [], tool: 'ramp' }), dsShows, pspShows, sleep);
+    },
+  },
+  {
+    name: 'fisheye depth', of: ['3ds', 'camcorder'], does: 'The picture of the camcorder appears on the 3DS in depth, and the 3D slider bends it.',
+    start() {
+      const sleep = all(face('camcorder', '3ds', 90), wakeCamcorder(), wake3ds()), { light, zoom } = get().camcorder;
+      dsShows();
+      return all(camcorder.stopRecording, () => setCam({ light, zoom }), () => setDs({ bulge: [0.5, 0.5] }), dsShows, sleep);
+    },
+  },
+  {
+    name: '3d photo', of: ['3ds', 'cybershot'], does: 'The Cyber-shot takes two photos from slightly different spots, and the 3DS joins them into one with depth.',
+    start() {
+      const sleep = all(face('cybershot', '3ds', 60), wakeCyber(), wake3ds()), { flash } = get().cybershot;
+      setDs({ pair: [], aside: -2 });
+      dsShows();
+      // It shows how once: a photo, a step aside, another photo. A visitor who takes one goes on alone.
+      let next: ReturnType<typeof setTimeout>, own = false;
+      const take = () => { own = true; void cybershot.shoot(); };
+      const deaf = on('photo', ({ from, id }) => {
+        if (from !== 'cybershot') return;
+        const { pair } = get().ds, two = pair.length === 1;
+        setDs({ pair: two ? [...pair, id] : [id] });
+        if (own && !two) next = setTimeout(() => { if (get().ds.pair.length === 1) { setDs({ aside: 2 }); next = setTimeout(take, 500); } }, 1200);
+        own = false;
+      });
+      next = setTimeout(take, 900);
+      return all(deaf, () => clearTimeout(next), () => { setDs({ pair: [], aside: 0 }); setCyber({ flash }); }, dsShows, sleep);
+    },
+  },
 ];
 
 const COLUMNS = 48;
@@ -206,23 +273,25 @@ export function columns(picture: HTMLCanvasElement) {
 }
 const emitSound = (slot: number, picture: HTMLCanvasElement) => emit('sound', { from: 'cybershot', slot, samples: photoSound(columns(picture)) });
 
-/** Starts a pair once both lie side by side, and ends it once they are apart. */
+/** Starts a pair once a device is put down beside its partner, and ends it once they are apart. */
 export function watchPairs() {
   const ends = new Map<string, () => void>();
-  let seen = get().at, holding = get().dragging, busy = false;
+  let seen = get().at, busy = false;
   const check = () => {
     const s = get();
-    if (busy || (s.at === seen && s.dragging === holding)) return;
+    if (busy || (s.at === seen && !s.moved)) return;
     busy = true;
+    const tried = new Set<string>();   // a pair that ends because its devices opened and slid apart is not started again
     for (let again = true; again;) {
-      seen = get().at; holding = get().dragging; again = false;
+      seen = get().at;
       for (const { name, of: [a, b], start } of PAIRS) {
-        const mm = gap(a, b), end = ends.get(name);
+        const mm = gap(a, b), end = ends.get(name), { dragging, moved } = get();
         if (end && mm > APART) { ends.delete(name); set({ pairs: get().pairs.filter((n) => n !== name) }); end(); }
-        else if (!end && mm <= NEAR && !get().dragging) { set({ pairs: [...get().pairs, name] }); ends.set(name, start()); }
+        else if (!end && mm <= NEAR && !dragging && (moved === a || moved === b) && !tried.has(name)) { tried.add(name); set({ pairs: [...get().pairs, name] }); ends.set(name, start()); }
       }
       again = get().at !== seen;
     }
+    if (get().moved) set({ moved: null });
     busy = false;
   };
   const deaf = subscribe(check);

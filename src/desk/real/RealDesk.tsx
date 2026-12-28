@@ -8,13 +8,14 @@ import { deviceSound, knock, lampClick, plug, plugHeadphones, plugLineIn, unlock
 import * as camcorder from '../devices/camcorder';
 import type { Control } from '../devices/control';
 import * as cybershot from '../devices/cybershot';
+import { lid } from '../devices/ds3';
 import { DEVICES } from '../devices';
 import { jolt } from '../devices/flipper';
 import { door } from '../devices/psp';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
 import { PAIRS, watchPairs, type Pair } from '../pairs';
-import { covers, drop, gap, move, nudge } from '../place';
+import { covers, drop, gap, keepFree, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
 import { ratchet } from '../sounds';
 import { get, set, type GadgetId, type View } from '../store';
@@ -114,6 +115,7 @@ const HELP: Partial<Record<GadgetId, string[]>> = {
   camcorder: ['Swing the screen out to switch it on.', 'START/STOP records up to 6 seconds, the play key shows the clips.', 'Its other keys and jacks are behind the screen.', 'Beside the sampler, the beat cuts your clips. Beside the Cyber-shot, they film each other.'],
   cybershot: ['Slide the cover down, then turn it over to see its screen.', 'Point it by turning it.', 'Swipe through the album.', 'Beside the sampler, a photo becomes a sound.'],
   flipper: ['Your arrow keys, Enter and Backspace press its buttons too. Hold Shift to turn it instead.', 'Feed and pet the dolphin, or it gets bored.', 'Everything that it catches is pretend, and plays on the buzzer.', 'Beside the sampler, it learns your beat. Beside the PSP, its tunes open parts of the racing game.'],
+  '3ds': ['Draw on the lower screen under sketch tune: every line is a melody. The stylus in the rear edge draws finer.', 'The 3D slider on the right edge of the lid sets the depth. Turn the device to look around in it.', 'Your arrow keys, Enter (A) and Backspace (B) press its buttons too. Hold Shift to turn it instead. SELECT shows help.', 'Closing the lid puts it to sleep. Beside each of the others it opens something new.'],
   psp: ['Your arrow keys, Enter (cross) and Backspace (circle) press its buttons too. Hold Shift to turn it instead.', 'Night road is under game: hold left and right to steer, cross for speed, R for nitro.', 'The disc, battery and memory stick come out.', 'Beside the sampler, your chain of patterns becomes a song on the disc.'],
 };
 function Card({ id }: { id: GadgetId }) {
@@ -126,12 +128,12 @@ function Card({ id }: { id: GadgetId }) {
   );
 }
 
-// ---- the cameras, Flipper and the PSP ----
+// ---- the cameras, Flipper, the PSP and the 3DS ----
 
 /** Every key, slide, cover, jack and touch key of a device, from the list in its own file. A drag that starts on one still turns the device. */
 function DeviceControls({ device, controls }: { device: GadgetId; controls: Control[] }) {
   const s = useDesk((state) => state);
-  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <DeviceKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
+  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.pen ? <Paper key={c.id} device={device} control={c} /> : c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <DeviceKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
 }
 function DeviceKey({ device, control: { id, box, faces, part, press: act, swipe, held }, name, on }: { device: GadgetId; control: Control; name: string; on?: boolean }) {
   const key = `${device}.${id}`, from = useRef<number | null>(null);
@@ -150,11 +152,24 @@ function DeviceKey({ device, control: { id, box, faces, part, press: act, swipe,
     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') push(true); if (swipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); swipe(e.key === 'ArrowLeft' ? -1 : 1); } }}
     onClick={() => { const swiped = Number.isNaN(from.current); from.current = null; if (!swiped) act!(); }} />;
 }
-function Slide({ device, control: { id, name, box, faces, slide, spring }, value }: { device: GadgetId; control: Control; value: number }) {
+/** A screen that is drawn on. The scene says which spot lies under the finger, however the device is turned. */
+function Paper({ device, control: { id, name, box, faces, pen } }: { device: GadgetId; control: Control }) {
+  const draw = (e: PointerEvent, how: 'down' | 'move' | 'up') => { const at = rig.touch(e.clientX, e.clientY, pen!.part); if (at) pen!.at(...at, how); else if (how === 'up') pen!.at(0, 0, how); };
+  return <Hit device={device} box={box} faces={faces} className="hit paper" data-control={id} aria-label={`${name as string}. Arrow keys move the pen, Enter puts it down or lifts it.`}
+    onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); draw(e, 'down'); }}
+    onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) draw(e, 'move'); }}
+    onPointerUp={(e) => draw(e, 'up')} onPointerCancel={(e) => draw(e, 'up')}
+    onKeyDown={(e) => {
+      const by = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key];
+      if (by) pen!.step(by[0], by[1]); else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) pen!.tap(); else return;
+      e.preventDefault();
+    }} />;
+}
+function Slide({ device, control: { id, name, box, faces, part, slide, spring }, value }: { device: GadgetId; control: Control; value: number }) {
   const from = useRef<{ x: number; y: number; value: number } | null>(null);
   const to = (v: number) => { const next = Math.round(Math.min(1, Math.max(0, v)) * 20) / 20; if (next !== value) slide!(next); };
   const back = () => { from.current = null; if (spring !== undefined && value !== spring) slide!(spring); };
-  return <div ref={useHit(device, box, faces) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} data-control={id} aria-label={name as string} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}
+  return <div ref={useHit(device, box, faces, part) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} data-control={id} aria-label={name as string} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}
     onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, value }; }}
     onPointerMove={(e) => { if (from.current) to(from.current.value + (e.clientX - from.current.x + from.current.y - e.clientY) / 110); }}
     onPointerUp={back} onPointerCancel={back} onKeyUp={back} onBlur={back}
@@ -179,7 +194,7 @@ function OpenBar({ id }: { id: GadgetId }) {
   const open = useDesk((s) => !!s.open[id]), [what, view] = OPENS[id]!;
   return (
     <div className="viewbar extra" role="group" aria-label={what} onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" aria-pressed={open} onClick={() => { if (id === 'cybershot') cybershot.slide(!open); else if (id === 'psp') door(!open); else set({ open: { ...get().open, [id]: !open } }); if (!open) set({ view, look: null }); }}>{open ? 'close' : 'open'} {what}</button>
+      <button type="button" aria-pressed={open} onClick={() => { if (id === 'cybershot') cybershot.slide(!open); else if (id === 'psp') door(!open); else lid(!open); if (!open) set({ view, look: null }); }}>{open ? 'close' : 'open'} {what}</button>
     </div>
   );
 }
@@ -300,6 +315,13 @@ export default function RealDesk() {
     };
     fit();
     addEventListener('resize', fit);
+    // The sound buttons stay in their corner while the desk moves below them.
+    const panel = root.current!.querySelector('.panel')!, free = () => {
+      const { left, bottom } = panel.getBoundingClientRect(), pan = Math.max(0, (WORLD.w * cam.k - cam.w) / 2);
+      if (cam.k) keepFree([(left - cam.w / 2 - pan) / cam.k + WORLD.w / 2, -4000, 9000, (bottom + 6 - cam.h / 2) / cam.k + WORLD.h / 2]);
+    };
+    const watch = new ResizeObserver(free);
+    watch.observe(panel); watch.observe(root.current!);
     const stop = onFrame(() => {
       // A device that is held against the edge of the screen takes the view along.
       const d = drag.current;
@@ -316,7 +338,7 @@ export default function RealDesk() {
     addEventListener('keydown', onKey);
     addEventListener('pointerup', unlock);
     const apart = watchPairs();
-    return () => { stop(); apart(); removeEventListener('resize', fit); removeEventListener('keydown', onKey); removeEventListener('pointerup', unlock); };
+    return () => { stop(); apart(); watch.disconnect(); removeEventListener('resize', fit); removeEventListener('keydown', onKey); removeEventListener('pointerup', unlock); };
   }, []);
 
   if (!works) return <main className="desk"><p className="loading">This desk needs WebGL, and this browser has it turned off or does not have it.</p></main>;
@@ -384,7 +406,7 @@ export default function RealDesk() {
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
       </div>
-      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper and the PSP work together, and so do the sampler and the two cameras.</p>
+      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper, the PSP and the 3DS all work with each other. The two cameras work with the sampler, the 3DS and each other.</p>
       <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
       {PAIRS.filter((p) => pairs.includes(p.name)).map((p) => <PairName key={p.name} {...p} />)}
       <Panel />

@@ -34,6 +34,12 @@ const rect = (id: GadgetId, s: DeskState): Rect => {
 export const covers = (id: GadgetId) => rect(id, get());
 /** The lamp's foot and arm take the corner. */
 const LAMP: Rect = [40, 60, 440, 270];
+/** What the sound buttons in the corner of the screen cover, wherever the view is moved. */
+let panel: Rect | null = null;
+/** How high a device stands, in millimetres. Seen from above and a little from the front, its top reaches further up the screen than its place on the desk. */
+const TALL: Record<GadgetId, number> = { po33: 18, camcorder: 76, flipper: 26, switch: 14, cybershot: 56, psp: 19, '3ds': 30 };
+const RISE = 0.34;
+const obstacles = (id: GadgetId): Rect[] => (panel ? [LAMP, [panel[0], panel[1], panel[2], panel[3] + TALL[id] * RISE * MM]] : [LAMP]);
 
 /** How far apart two devices are in millimetres, or Infinity when they only meet corner to corner. */
 export function gap(a: GadgetId, b: GadgetId, s = get()) {
@@ -55,38 +61,45 @@ const push = (p: Rect, q: Rect): [number, number] | null => {
 };
 
 type At = DeskState['at'];
-const moved = (at: At, id: GadgetId, x: number, y: number): At => ({ ...at, [id]: clamp(id, [x, y], get()) });
-export const move = (id: GadgetId, x: number, y: number) => set({ at: moved(get().at, id, x, y) });
+const put = (at: At, id: GadgetId, x: number, y: number): At => ({ ...at, [id]: clamp(id, [x, y], get()) });
+export const move = (id: GadgetId, x: number, y: number) => set({ at: put(get().at, id, x, y) });
 
 /** Puts a device down: it slides off whatever is in its way, and pushes the others where it has no room itself. */
-export const drop = (id: GadgetId) => set({ at: settled(get().at, id), dragging: null });
+export const drop = (id: GadgetId) => set({ at: settled(get().at, id), dragging: null, moved: id });
 /** Finds room again for a device that has just opened or turned. One that is held finds it when it is put down. */
 export const fit = (id: GadgetId) => { if (get().dragging !== id) set({ at: settled(get().at, id) }); };
+/** Keeps this part of the desk free, and moves away whatever lies there. */
+export function keepFree(rect: Rect) {
+  panel = rect;
+  const { at, dragging } = get();
+  if (!dragging) set({ at: settled(at, 'po33') });
+}
 /** Moves a device by key. Where another one is in the way, it lands behind it. */
 export function nudge(id: GadgetId, dx: number, dy: number) {
   const { at } = get(), [x, y] = at[id], far = Math.abs(dx + dy);
   for (let n = 1; n < 40; n++) {
-    const next = settled(moved(at, id, x + dx * n, y + dy * n), id), gone = ((next[id][0] - x) * dx + (next[id][1] - y) * dy) / far;
-    if (gone >= far * 0.6) { set({ at: next }); return; }
+    const next = settled(put(at, id, x + dx * n, y + dy * n), id), gone = ((next[id][0] - x) * dx + (next[id][1] - y) * dy) / far;
+    if (gone >= far * 0.6) { set({ at: next, moved: id }); return; }
   }
 }
 /** Where everything lies once this device has been put down. */
 function settled(at: At, id: GadgetId): At {
   const all = [id, ...(Object.keys(at) as GadgetId[]).filter((o) => o !== id)], lies = (a: GadgetId) => rect(a, { ...get(), at });
-  const slide = (a: GadgetId, off: Rect) => { const way = push(lies(a), off), [x, y] = at[a]; if (way) at = moved(at, a, x + way[0], y + way[1]); return !!way; };
-  at = moved(at, id, ...at[id]);
+  const slide = (a: GadgetId, off: Rect) => { const way = push(lies(a), off), [x, y] = at[a]; if (way) at = put(at, a, x + way[0], y + way[1]); return !!way; };
+  at = put(at, id, ...at[id]);
   for (let round = 0, clear = false; round < 24 && !clear; round++) {
     clear = true;
     all.forEach((a, i) => {
-      if (slide(a, LAMP)) clear = false;
-      for (const b of all.slice(0, i)) if (slide(b === id ? b : a, lies(b === id ? a : b))) { clear = false; slide(b === id ? a : b, lies(b === id ? b : a)); }
+      for (const off of obstacles(a)) if (slide(a, off)) clear = false;
+      // Every other round the other one of the two makes way, so that a device between two others gets out.
+      for (const b of all.slice(0, i)) { const [first, second] = b === id || round % 2 ? [b, a] : [a, b]; if (slide(first, lies(second))) { clear = false; slide(second, lies(first)); } }
     });
   }
-  // On a crowded desk pushing can go round in circles. Whatever still lies in another then takes the nearest free place.
-  const blocked = (a: GadgetId) => [LAMP, ...all.filter((b) => b !== a).map(lies)].some((r) => push(lies(a), r));
-  for (const a of all.reverse()) {
-    const [x, y] = at[a];
-    for (let n = 1; n < 1200 && blocked(a); n++) { const far = Math.sqrt(n) * 32; at = moved(at, a, x + Math.cos(n * 2.4) * far, y + Math.sin(n * 2.4) * far); }
-  }
+  // On a crowded desk pushing can go round in circles. Then the device in hand keeps its place, and of the others, the largest first, each that lies in one before it takes the nearest free place.
+  const size = (a: GadgetId) => { const [l, t, r, b] = lies(a); return (r - l) * (b - t); };
+  [id, ...all.slice(1).sort((a, b) => size(b) - size(a))].forEach((a, i, order) => {
+    const [x, y] = at[a], blocked = () => [...obstacles(a), ...order.slice(0, i).map(lies)].some((r) => push(lies(a), r));
+    for (let n = 1; n < 1200 && blocked(); n++) { const far = Math.sqrt(n) * 32; at = put(at, a, x + Math.cos(n * 2.4) * far, y + Math.sin(n * 2.4) * far); }
+  });
   return at;
 }

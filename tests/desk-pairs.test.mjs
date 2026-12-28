@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 // just enough of a page: canvases that are half dark and half bright
-const context = new Proxy({}, { get: (own, key) => own[key] ?? (key === 'getImageData' ? (_x, _y, w, h) => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => ((i >> 2) % w < w / 2 ? 20 : 230)) }) : () => ({ addColorStop() {} })) });
+const context = new Proxy({}, { get: (own, key) => own[key] ?? (key === 'getImageData' ? (_x, _y, w, h) => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => ((i >> 2) % w < w / 2 ? 20 : 230)) }) : key === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ({ addColorStop() {} })) });
 globalThis.document = { createElement: () => ({ width: 960, height: 540, getContext: () => context }) };
 globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 5);
 globalThis.cancelAnimationFrame = clearTimeout;
@@ -19,12 +19,12 @@ async function load(path) {
   return import(urls[name]);
 }
 await load('pattern');
-const { get, set, setCyber, setFlipper, setPsp } = await load('store');
+const { get, set, setCyber, setFlipper, setPsp, setDs } = await load('store');
 const { on, emit, eyes, flash } = await load('bus');
 // Sound needs a browser. Here it only counts.
 urls.audio = asUrl(`import { set } from '${urls.store}'; export const heard = []; export const deviceSound = (make) => heard.push(make.name); export const playTape = () => {}, record = () => {}, stopTape = () => {}, playSong = async () => {}, stopSong = () => 0, songLevel = () => {}, songSeconds = () => 0, spectrum = () => new Uint8Array(128), hum = () => {}, lampClick = () => {}, play = () => set({ playing: true }), stop = () => set({ playing: false });`);
-const { gap, move, drop, nudge, NEAR, APART } = await load('place');
-const { photos, reels } = await load('film');
+const { gap, move, drop, nudge, keepFree, covers, MM, NEAR, APART } = await load('place');
+const { photos, reels, keep } = await load('film');
 const { photoSound } = await load('sounds');
 await load('devices/control');
 const camcorder = await load('devices/camcorder');
@@ -32,23 +32,31 @@ const cybershot = await load('devices/cybershot');
 const flipper = await load('devices/flipper');
 await load('songs');
 // The game knows the PSP and the PSP fetches the game, so here the game gets a PSP without it.
-urls.race = asUrl(`import { get, setPsp } from '${urls.store}'; export const reset = () => {}, boost = () => {}, draw = () => {}; export const heard = (name) => setPsp({ unlocked: [...new Set([...get().psp.unlocked, name])] });`);
+urls.race = asUrl(`import { get, setPsp } from '${urls.store}'; export const reset = () => {}, tick = () => {}, field = () => [], boost = () => {}, draw = () => {}; export const heard = (name) => setPsp({ unlocked: [...new Set([...get().psp.unlocked, name])] });`);
 const psp = await load('devices/psp');
+// The apps of the 3DS fetch the 3DS and it fetches them, so here it gets a camera without them.
+urls.ds3apps = asUrl(`import { keep } from '${urls.film}'; export const stereoShot = async () => keep(document.createElement('canvas')), tune = () => {}, forget = () => {}, top = () => {}, low = () => {};`);
+const ds3 = await load('devices/ds3');
 const { PAIRS, watchPairs, columns } = await load('pairs');
+const { keysOf, join } = await load('devices/ds3apps');
+const race = await load('devices/race');
 
 let shots = 0;
 eyes.shoot = async () => { shots++; return document.createElement('canvas'); };
 watchPairs();
 
-const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [700, 600], switch: [360, 1000], cybershot: [1340, 1080], psp: [950, 900], '3ds': [300, 520] };
+const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [730, 600], switch: [360, 1000], cybershot: [1340, 1080], psp: [950, 900], '3ds': [240, 520] };
 const truthy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
-const cool = ({ at, pairs, dragging, open, yaw, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ...rest }) => ({ ...rest, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
-const beside = { 'music video': ['camcorder', 1160 + 90 + 39 * 3 + 45, 260], 'photo sound': ['cybershot', 1160 - 90 - 45 * 3 - 45, 200], 'film each other': ['camcorder', 1340 + 135 + 39 * 3 + 45, 900], 'buzzer beat': ['flipper', 1070 - 150 - 45, 200], 'song to disc': ['psp', 1300, 386 + 45 + 108], 'tune garage': ['flipper', 950, 792 - 45 - 60] };
+const cool = ({ at, pairs, dragging, open, yaw, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, souvenir, calls, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ds: { info, cell, spot, ...handheld }, ...rest }) => ({ ...rest, ds: handheld, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
+const beside = { 'music video': ['camcorder', 1160 + 90 + 39 * 3 + 45, 260], 'photo sound': ['cybershot', 1160 - 90 - 45 * 3 - 45, 200], 'film each other': ['camcorder', 1340 + 135 + 39 * 3 + 45, 900], 'buzzer beat': ['flipper', 1070 - 150 - 45, 200], 'song to disc': ['psp', 1300, 386 + 45 + 108], 'tune garage': ['flipper', 950, 792 - 45 - 60],
+  'piano roll': ['po33', 240 + 201 + 90 + 45, 520], 'dolphin visit': ['flipper', 240 + 201 + 150 + 45, 520], 'live map': ['psp', 240 + 201 + 255 + 45, 520], 'fisheye depth': ['camcorder', 240 + 201 + 117 + 45, 520], '3d photo': ['cybershot', 240 + 201 + 135 + 45, 520] };
+/** Puts devices down one by one, as a visitor does. */
+const lay = (places) => { for (const [id, [x, y]] of Object.entries(places)) { move(id, x, y); drop(id); } };
 const bring = (name) => { const [id, x, y] = beside[name]; move(id, x, y); drop(id); };
 const part = (name) => { const [id] = beside[name]; move(id, ...FAR[id]); drop(id); };
 /** Runs one pair from start to end, and checks that everything is as it was. */
 async function through(name, check) {
-  set({ at: FAR, dragging: null });
+  set({ moved: null, at: beside[name][2] === 520 && name !== 'dolphin visit' ? { ...FAR, flipper: [1400, 700], switch: [360, 1080], po33: [1300, 200] } : FAR, dragging: null });
   const before = cool(get());
   bring(name);
   assert.deepEqual(get().pairs, [name]);
@@ -61,9 +69,9 @@ async function through(name, check) {
 
 test('every two of the finished devices have exactly one pair, with an effect described', () => {
   const waiting = ['camcorder + flipper', 'cybershot + flipper', 'camcorder + psp', 'cybershot + psp'];
-  const done = ['camcorder', 'cybershot', 'flipper', 'po33', 'psp'];
+  const done = ['3ds', 'camcorder', 'cybershot', 'flipper', 'po33', 'psp'];
   for (const a of done) for (const b of done) if (a < b && !waiting.includes(`${a} + ${b}`)) assert.equal(PAIRS.filter(({ of }) => of.includes(a) && of.includes(b)).length, 1, `${a} + ${b}`);
-  assert.equal(PAIRS.length, 6);
+  assert.equal(PAIRS.length, 11);
   for (const { does } of PAIRS) assert.ok(does.length > 20);
 });
 
@@ -156,11 +164,140 @@ test('Flipper + PSP: the PSP hears a tune, and it opens a part of the game', () 
   assert.ok(psp.has('comet') && !psp.has('frost'));
 }));
 
+test('PO-33 + 3DS: a line of the pen on the lower screen is a row of notes in the pattern', () => through('piano roll', async () => {
+  const { slot, pattern, patterns } = get();
+  assert.ok(get().playing && ds3.powered() && get().ds.page === 'roll');
+  setDs({ page: 'roll' });
+  const { x, y, w, h } = ds3.ROLL, blank = patterns[pattern][slot].findIndex((n) => n === null), at = [x + blank * w + 3, y + 5 * h + 3];
+  ds3.pen(...at, 'down'); ds3.pen(0, 0, 'up');
+  assert.equal(get().patterns[pattern][slot][blank], 10);
+  ds3.pen(...at, 'down'); ds3.pen(0, 0, 'up');
+  assert.equal(get().patterns[pattern][slot][blank], null);
+  set({ patterns });
+}));
+
+test('Flipper + 3DS: the dolphin is away, hears a call, and comes home changed', async () => {
+  const was = get().flipper.souvenir;
+  await through('dolphin visit', async () => {
+    assert.ok(flipper.away() && get().flipper.page === 'home' && get().ds.page === 'pond');
+    let called = 0; const deaf = on('call', () => called++);
+    flipper.press('up'); deaf();
+    assert.equal(called, 1);
+  });
+  assert.ok(!flipper.away() && get().flipper.souvenir !== was);
+});
+
+test('3DS + PSP: what is drawn on the map stands on the track, and lifts or slows the car', () => through('live map', async () => {
+  assert.ok(get().ds.page === 'map' && get().psp.app === 'race');
+  const { length } = get().ds.hurdles;
+  ds3.pen(...ds3.loop(get().psp.track, 0.6), 'down'); ds3.pen(0, 0, 'up');
+  assert.equal(get().ds.hurdles.length, length + 1);
+  assert.ok(Math.abs(get().ds.hurdles.at(-1).z - 0.6 * 2600) < 30);
+  for (const kind of ['ramp', 'crate']) {
+    race.reset(); let now = 1000, air = 0, slow = 1; race.tick(get(), now, new Set());
+    setDs({ hurdles: [-0.8, -0.4, 0, 0.4, 0.8].map((x) => ({ z: 300, x, kind })) });
+    for (let i = 0; i < 160; i++) { race.tick(get(), (now += 50), new Set()); air = Math.max(air, race.standing().air); if (race.standing().z > 300 && race.standing().z < 330) slow = Math.min(slow, race.standing().speed); }
+    assert.ok(race.standing().z > 300, `${kind} was reached`);
+    assert.ok(kind === 'ramp' ? air > 0.5 : air === 0 && slow < 0.7, `${kind} ${air} ${slow}`);
+  }
+}));
+
+test('3DS + camcorder: the 3DS shows its picture, and touching it moves the bulge', () => through('fisheye depth', async () => {
+  assert.ok(camcorder.looking() && get().ds.page === 'eye');
+  ds3.pen(80, 50, 'down'); ds3.pen(0, 0, 'up');
+  assert.deepEqual(get().ds.bulge, [0.25, 0.25]);
+}));
+
+test('3DS + Cyber-shot: two photos from two spots, taken without help', () => through('3d photo', async () => {
+  assert.equal(get().ds.page, 'stereo');
+  const from = get().ds.aside;
+  await wait(2900);
+  assert.equal(get().ds.pair.length, 2);
+  assert.notEqual(get().ds.aside, from);
+}));
+
+test('a device that is pushed aside starts nothing, also when it ends up beside a partner', () => {
+  const ids = Object.keys(FAR);
+  let pushed = 0;
+  for (let i = 0; i < 400; i++) {
+    const id = ids[i % 7], before = get().at;
+    move(id, (i * 397) % 1920, (i * 263) % 1200);
+    const running = get().pairs;
+    drop(id);
+    for (const name of get().pairs) if (!running.includes(name)) assert.ok(PAIRS.find((p) => p.name === name).of.includes(id), `${name} after ${id}`);
+    for (const { name, of: [a, b] } of PAIRS) if (a !== id && b !== id && !get().pairs.includes(name) && gap(a, b) <= NEAR && (before[a] !== get().at[a] || before[b] !== get().at[b])) pushed++;
+  }
+  assert.ok(pushed > 0, 'it did happen that two partners were pushed together');
+  set({ at: FAR, moved: null });
+  assert.deepEqual(get().pairs, []);
+});
+
+test('the 3DS and the PSP with Flipper: each screen shows only its newest pair, and goes back to the one before', () => {
+  set({ at: { ...FAR, '3ds': [240, 520], psp: [741, 520], flipper: [1500, 700], switch: [360, 1080] }, moved: null });
+  drop('psp');
+  assert.deepEqual([get().pairs.join(), get().ds.page, get().psp.app], ['live map', 'map', 'race']);
+  lay({ po33: [741, 520 + 108 + 45 + 186] });
+  assert.deepEqual([get().pairs.join(), get().ds.page, get().psp.app], ['live map,song to disc', 'map', 'music']);
+  lay({ po33: [1300, 200] });
+  assert.deepEqual([get().pairs.join(), get().ds.page, get().psp.app], ['live map', 'map', 'race']);
+  set({ at: FAR, moved: null });
+  assert.ok(!get().pairs.length && get().ds.page === 'home' && get().psp.app === null);
+});
+
+test('no device comes to rest under the sound buttons', () => {
+  const ids = Object.keys(FAR), tall = { po33: 18, camcorder: 76, flipper: 26, switch: 14, cybershot: 56, psp: 19, '3ds': 30 };
+  for (const panel of [[1650, 0, 1920, 120], [900, 0, 1420, 190]]) {
+    keepFree(panel);
+    for (let i = 0; i < 80; i++) {
+      const id = ids[i % 7];
+      move(id, panel[0] + ((i * 97) % 400) - 60, (i * 53) % 300); drop(id);
+      for (const a of ids) { const [l, t, r, b] = covers(a); assert.ok(l >= panel[2] || r <= panel[0] || t >= panel[3] + tall[a] * 0.3 * MM || b <= panel[1], `${a} after ${id} (${i}) ${covers(a)}`); }
+    }
+  }
+  keepFree([0, 0, 0, 0]); set({ at: FAR, moved: null });
+});
+
+test('every key of the 3DS changes something on every page', async () => {
+  const before = get(), photo = keep(document.createElement('canvas'));
+  setDs({ on: true }); set({ open: { ...get().open, '3ds': true }, dragging: null }); camcorder.swing(true);
+  const start = get().ds;
+  for (const page of ['home', 'sketch', 'camera', 'album', 'boat', 'pond', 'settings', 'roll', 'map', 'eye', 'stereo']) for (const full of [true, false])
+    for (const key of ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'select', 'home', 'start']) {
+      setDs({ ...start, page, sd: full, photos: full ? [photo, photo + 1] : [], strokes: full ? [{ points: [[10, 10], [200, 90]], colour: 0, thick: false }] : [], boat: { ...start.boat, run: full }, hurdles: full ? [{ z: 900, x: 0, kind: 'ramp' }] : [], pair: full ? [photo, photo] : [] });
+      const was = JSON.stringify(get());
+      ds3.press(key);
+      await wait(4);
+      assert.notEqual(JSON.stringify(get()), was, `${key} on ${page} (${full})`);
+    }
+  camcorder.stopRecording(); camcorder.swing(false);
+  set({ ...before, moved: null });
+});
+
+test('shutting the lid puts the 3DS to sleep, and it goes on where it was', () => {
+  const before = get();
+  setDs({ on: true, page: 'sketch' }); ds3.lid(true);
+  assert.ok(ds3.powered());
+  ds3.lid(false);
+  assert.ok(!ds3.powered());
+  ds3.press('b'); ds3.pen(50, 50, 'down');
+  assert.deepEqual([get().ds.page, get().ds.strokes.length], ['sketch', before.ds.strokes.length]);
+  ds3.lid(true);
+  assert.ok(ds3.powered() && get().ds.page === 'sketch');
+  set({ ...before, moved: null });
+});
+
+test('a drawn line is a melody: high is high, and a gap is silent', () => {
+  const keys = keysOf([[0, 200], [160, 0]]);
+  assert.ok(keys[0] < keys[3] && keys[3] < keys[7]);
+  assert.deepEqual(keys.slice(8), Array(8).fill(null));
+  assert.equal(join(document.createElement('canvas'), document.createElement('canvas')).length, 4);
+});
+
 test('the sampler, Flipper and the PSP together run their three pairs, and end one by one', () => {
-  set({ at: { ...FAR, po33: [1160, 260], psp: [1160, 590], flipper: [875, 400] }, dragging: null });
-  drop('switch');
+  set({ at: { ...FAR, po33: [1160, 260] }, dragging: null });
+  lay({ flipper: [875, 400], psp: [1160, 590] });
   assert.deepEqual([...get().pairs].sort(), ['buzzer beat', 'song to disc', 'tune garage']);
-  assert.ok(get().flipper.page === 'beat' && get().psp.app === 'race' && get().psp.writing !== null);
+  assert.ok(get().flipper.page === 'tunes' && get().psp.app === 'race' && get().psp.writing !== null);
   move('po33', 1160, 200); set({ at: { ...get().at, po33: [1800, 1000] } });
   assert.deepEqual(get().pairs, ['tune garage']);
   assert.ok(!get().playing && get().flipper.page === 'tunes' && get().psp.writing === null);
@@ -202,8 +339,8 @@ test('without its battery and mains the PSP goes dark and the music stops', () =
 });
 
 test('all three run at once, and one ending leaves the others alone', () => {
-  set({ at: { ...FAR, psp: [775, 280], po33: [1160, 600], cybershot: [1160, 900], camcorder: [1420, 720] }, dragging: null });
-  drop('flipper');
+  set({ at: { ...FAR, psp: [775, 280], po33: [1160, 600], cybershot: [1700, 1080] }, dragging: null });
+  lay({ camcorder: [1420, 720], cybershot: [1160, 900] });
   assert.equal(get().pairs.length, 3, get().pairs.join());
   const [x, y] = get().at.cybershot;
   set({ dragging: 'cybershot' }); move('cybershot', 300, 300);

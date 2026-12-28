@@ -108,7 +108,7 @@ const G = {
 // ---- materials ----
 
 /** `bend`: real sheets are never quite flat. The surface leans this many degrees 50 mm out from the middle, so a reflection is a soft patch that travels as the device turns.
- * `rim`: how brightly rounded edges catch the light, so that a black key stands out from a black case.
+ * `rim`: how brightly rounded edges catch the lamp on the side that faces it, so that a black key stands out from a black case.
  * `fold`: a second half of the case has its middle this far up. */
 type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number; bend?: number; fold?: number; rim?: number };
 const metal = (color: string, roughness: number, more: Look = {}): Look => ({ color, metalness: 1, roughness, ...more });
@@ -135,7 +135,7 @@ const LOOKS: Record<string, Look> = {
   'glass-inner': { color: '#03050b', roughness: 0.03, specularColor: '#434c5c' },
   'glass-screen': clear({ roughness: 0.05, ior: 1.42 }),
   bronze: metal('#7e6a5e', 0.3), screw: metal('#48474b', 0.35), 'screen-black': { color: '#030304', roughness: 0.1 },
-  'jack-green': plastic('#0f7d44', 0.4), 'jack-red': plastic('#b32424', 0.4), amber: { color: '#8a6318', roughness: 0.35 },
+  'jack-green': plastic('#0f7d44', 0.4), 'jack-red': plastic('#b32424', 0.4), amber: { color: '#8a6318', roughness: 0.35 }, 'led-wifi': { color: '#8a6318', roughness: 0.35 },
   // PO-33
   'pcb-green': plastic('#1f5b41', 0.42), 'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#dcd6ce', 0.25, { grain: 'fine', bump: 0.15 }), plunger: plastic('#131315', 0.42),
   solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#dad6cf', 0.2, { grain: 'fine', bump: 0.08 }), shaft: metal('#c4c2bd', 0.24), cap: plastic('#e6e4de', 0.42),
@@ -191,12 +191,14 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
   if (bend) material.onBeforeCompile = (s) => {
     const black = !look.metalness, mm = 1 / G[kind!]().repeat.x, slope = Math.tan(THREE.MathUtils.degToRad(bend)) / 50;
     // How far a spot faces straight out of the device. Edges are found by this, so they stay the same as it turns.
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up_;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nup_ = normalize(objectNormal).y;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up_;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, north_;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nup_ = normalize(objectNormal).y; east_ = normalMatrix * vec3(1., 0., 0.); north_ = normalMatrix * vec3(0., 0., -1.);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, north_;')
+      // On long thin triangles the frame that is made from neighbouring pixels breaks into dots, so without a grain it is not used at all.
+      .replace('#include <normal_fragment_maps>', bump ? '#include <normal_fragment_maps>' : '')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         vec2 out_ = vNormalMapUv * ${mm.toFixed(1)};
         out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.5, .5);
-        vec3 lean = tbn[0] * out_.x + tbn[1] * out_.y;
+        vec3 lean = abs(up_) > .8 ? east_ * out_.x + north_ * out_.y : tbn[0] * out_.x + tbn[1] * out_.y;
         normal = normalize(normal + lean);
         #ifdef USE_CLEARCOAT
         clearcoatNormal = normalize(clearcoatNormal + lean);
@@ -207,7 +209,11 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
         clearcoatSpecularIndirect *=   .68 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
         reflectedLight.directSpecular *= 0.;
         float away = 1. - abs(up_);
-        reflectedLight.indirectDiffuse += ${rim.toFixed(2)} * RECIPROCAL_PI * iblIrradiance * smoothstep(.03, .25, away) * (1. - smoothstep(.35, .7, away));` : `#include <lights_fragment_end>
+        float facing = 0.;
+        #if NUM_SPOT_LIGHTS > 0
+        facing = max(0., dot(normal, normalize(spotLights[0].position + vViewPosition)));
+        #endif
+        reflectedLight.indirectDiffuse += ${rim.toFixed(2)} * RECIPROCAL_PI * iblIrradiance * smoothstep(.0, .3, away) * (1. - smoothstep(.3, .9, away)) * (.15 + smoothstep(.35, 1., facing));` : `#include <lights_fragment_end>
         vec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .78, level = inversesqrt(1. + glare * glare);
         reflectedLight.directSpecular *= level; reflectedLight.indirectSpecular *= level;`);
   };

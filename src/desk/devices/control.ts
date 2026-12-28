@@ -21,6 +21,8 @@ export interface Control {
   slide?: (value: number) => void;
   /** A picture that is swiped sideways. */
   swipe?: (by: -1 | 1) => void;
+  /** A surface that is drawn on, by what lies under the finger: 0 to 1 across the 3D part `part`. */
+  pen?: { part: string; at: (x: number, y: number, how: 'down' | 'move' | 'up') => void; /** Moves the pen by key, or sets it down and lifts it. */ step: (dx: number, dy: number) => void; tap: () => void };
   /** Called when it goes down and when it is let go, for keys that a game wants held. */
   held?: (down: boolean) => void;
   /** Where a slide springs back to when it is let go. */
@@ -32,4 +34,4 @@ export interface Control {
 export type Keys = Record<string, string>;
 
 /** A plug that is seen while something is plugged in. */
-export interface Port { on: (s: DeskState) => boolean; shape: 'round' | 'flat' | 'legs' | 'cord' | 'board'; part?: string; at: [number, number, number]; out: [number, number, number]; wide?: number }
+export interface Port { on: (s: DeskState) => boolean; shape: 'round' | 'flat' | 'legs' | 'cord' | 'board'; part?: string; at: [number, number, number]; out: [number, number, number]; wide?: number; /** The cable leaves sideways, where a lid lies above it. */ aside?: boolean }

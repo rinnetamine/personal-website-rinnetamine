@@ -5,7 +5,7 @@ X, Y = lambda x: (x - 268) / 4, lambda y: (415 - y) / 4
 R = lambda x0, y0, x1, y1, r: rrect(X(x0), Y(y1), X(x1), Y(y0), r)
 T, AXIS = 12.4, 35.5          # the face of the lower half, and the line the lid turns on
 ACROSS = lambda x: Matrix.Translation((x, AXIS, T)) @ Matrix.Rotation(math.radians(90), 4, 'Y')
-extra = []
+extra, keys = [], []
 
 # ---- lower half ----
 case = lambda d: rrect(-66.5 + d, -36.2 + d, 66.5 - d, 34.6 - d, 6.4 - d, 10)
@@ -21,26 +21,27 @@ extra.append(plate('panel', R(130, 295, 410, 551, 1.1), T - 0.55, T + 0.12, 'pia
 extra.append(plate('touch', R(140, 302, 396, 498, 0.4), T - 0.6, T - 0.2, 'gloss', bevel=0.05))
 quad('screen-3ds-low', 'top', (0, 0, T - 0.12), (X(146), Y(491), X(390), Y(307)), 'screen')
 quad('glass', 'top', (0, 0, T - 0.05), (X(142), Y(496), X(394), Y(304)), 'glass-screen')
-for x0, x1 in ((134, 224), (225, 317), (318, 408)):
-    extra.append(plate('flat', R(x0, 516, x1, 548, 0.4), T - 0.6, T + 0.05, 'piano-key', bevel=0.12, seg=3))
+for name, x0, x1 in (('select', 134, 224), ('home', 225, 317), ('start', 318, 408)):
+    keys.append(plate(f'k-{name}', R(x0, 516, x1, 548, 0.4), T - 0.6, T + 0.05, 'piano-key', bevel=0.18, seg=3))
 # circle pad
 cut(body, deep(circle(X(67), Y(364), 10.6, 80), 0.35), deep(circle(X(67), Y(364), 9.2, 80), 3.2, 'dark'))
 extra += [lathe('dish', [(-3.3, 0), (-3.3, 9.1), (-0.3, 9.1), (-0.9, 8.4), (-2.4, 7.2), (-2.6, 0)], 'ds-ring', at(67, 364), 80),
-          lathe('stem', [(-2.8, 0), (-2.8, 4.2), (0.4, 3.6), (0.4, 0)], 'stick', at(67, 364), 40),
-          lathe('pad', [(0.2, 0), (0.2, 6.4), (0.45, 7.0), (0.95, 7.2), (1.4, 7.05), (1.65, 6.6), (1.62, 6.0), (1.35, 5.0), (1.2, 3), (1.15, 0)], 'pad-grey', at(67, 364), 80)]
+          lathe('stem', [(-2.8, 0), (-2.8, 4.2), (0.4, 3.6), (0.4, 0)], 'stick', at(67, 364), 40)]
+keys.append(lathe('k-circle', [(0.2, 0), (0.2, 6.4), (0.45, 7.0), (0.95, 7.2), (1.4, 7.05), (1.65, 6.6), (1.62, 6.0), (1.35, 5.0), (1.2, 3), (1.15, 0)], 'pad-grey', at(67, 364), 80))
 # direction pad
 arm, half = 8.6, 2.75
 cross = lambda g: [(X(67) + x, Y(472) + y) for x, y in fillet([(half + g, half + g), (half + g, arm + g), (-half - g, arm + g), (-half - g, half + g), (-arm - g, half + g), (-arm - g, -half - g), (-half - g, -half - g), (-half - g, -arm - g), (half + g, -arm - g), (half + g, -half - g), (arm + g, -half - g), (arm + g, half + g)], [0.25, 0.8, 0.8] * 4, 4)]
 cut(body, deep(cross(0.28), 2.6, 'dark'))
-pad = plate('dpad', cross(0), T - 2.4, T + 1.5, 'piano-key', bevel=0.4, seg=4)
+pad = plate('dpad', cross(0), T - 2.4, T + 1.5, 'piano-key', bevel=0.75, seg=5)
 for a in range(4):
     cut(pad, plate('mark', rrect(-0.24, 3.9, 0.24, 7.0, 0.1), 1.36, 3, 'pad-grey', bevel=0.01, matrix=at(67, 472) @ Matrix.Rotation(math.radians(90 * a), 4, 'Z')))
-extra.append(pad)
-for x, y in ((466, 339), (436, 371), (498, 371), (470, 402)):
+rock = empty('k-dpad', (X(67), Y(472), T))
+adopt(pad, rock)
+for name, x, y in (('x', 466, 339), ('y', 436, 371), ('a', 498, 371), ('b', 470, 402)):
     cut(body, deep(circle(X(x), Y(y), 3.95, 48), 2.6, 'dark'))
-    extra.append(lathe('key', [(-2.5, 0), (-2.5, 3.65), (0.85, 3.65), (1.2, 3.5), (1.42, 3.1), (1.52, 2.2), (1.56, 0)], 'piano-key', at(x, y), 56))
+    keys.append(lathe(f'k-{name}', [(-2.5, 0), (-2.5, 3.65), (0.55, 3.65), (0.95, 3.52), (1.24, 3.2), (1.44, 2.7), (1.56, 1.9), (1.62, 0)], 'piano-key', at(x, y), 56))
 cut(body, deep(R(430.4, 505.4, 450.6, 525.6, 1.1), 2, 'dark'))
-extra += [plate('power', R(431.4, 506.4, 449.6, 524.6, 0.9), T - 1.8, T + 0.35, 'piano-key', bevel=0.25, seg=3)]
+keys += [plate('k-power', R(431.4, 506.4, 449.6, 524.6, 0.9), T - 1.8, T + 0.35, 'piano-key', bevel=0.25, seg=3)]
 
 # ---- silver spine: card slot, stylus, infrared window, charger socket ----
 spine = plate('spine', rrect(28.9, 0.02, 35.9, 8.5, 0.9, 5), -50, 50, 'silver', bevel=0.12, matrix=Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
@@ -52,8 +53,12 @@ cut(spine, sink(S(-17.5, 1.7, 15.5, 6.1, 0.3), 6.2), sink(S(-42, 2.4, -34, 6.0, 
 wave = [(-19.5, 40), (-19.5, 33.4), (-15, 32.9), (-10, 31.3), (0, 30.3), (8, 31.2), (12.5, 32.9), (17.5, 33.4), (17.5, 40)]
 cut(spine, plate('scoop', fillet(wave, [0.1, 1, 4, 8, 20, 8, 4, 1, 0.1], 6), -2, 1.72, 'silver', bevel=0.01), plate('scoop', fillet([(-22.4, 40), (-22.4, 32.6), (-28.6, 32.6), (-28.6, 40)], [0.1, 2.8, 2.8, 0.1], 8), -2, 2.4, 'silver', bevel=0.01))
 extra.append(soften(spine, 0.15, 2, 45))
-extra += [plate('card', S(-17, 2.0, 15, 5.8, 0.3), -5.8, -2.4, 'black', bevel=0.2, matrix=rear), plate('ir', S(-41.8, 2.6, -34.2, 5.8, 0.2), -0.6, -0.12, 'gloss', bevel=0.08, matrix=rear),
-          lathe('stylus', [(-6.2, 0), (-6.2, 2.4), (-0.7, 2.4), (-0.35, 2.15), (-0.2, 1.4), (-0.15, 0)], 'piano-key', rear @ Matrix.Translation((25.5, 4.1, 0)), 40),
+# What can be pulled out is as long as the real thing, and lies inside the case until then.
+game = plate('game', S(-17, 2.0, 15, 5.8, 0.3), -33, -2.4, 'pad-grey', bevel=0.2, matrix=rear)
+cut(game, plate('dent', S(-14, 5.45, 12, 9, 0.3), -30, -9, 'pad-grey', bevel=0.01, matrix=rear))
+game = join('game', [game, plate('label', S(-13.6, 5.3, 11.6, 5.55, 0.2), -29.6, -9.4, 'orange', bevel=0.05, matrix=rear)])
+stylus = lathe('stylus', [(-58, 0), (-57.6, 0.5), (-54, 0.95), (-53, 1.5), (-52, 1.9), (-9, 1.9), (-8.4, 2.4), (-0.7, 2.4), (-0.35, 2.15), (-0.2, 1.4), (-0.15, 0)], 'piano-key', rear @ Matrix.Translation((25.5, 4.1, 0)), 40)
+extra += [plate('ir', S(-41.8, 2.6, -34.2, 5.8, 0.2), -0.6, -0.12, 'gloss', bevel=0.08, matrix=rear),
           plate('plug', S(31.6, 3.7, 34.4, 4.7, 0.1), -5.5, -1.4, 'black', bevel=0.05, matrix=rear)]
 extra += [plate('pin', rrect(-33 + i * 0.8 - 0.2, 4.7, -33 + i * 0.8 + 0.2, 4.95, 0.02), -5.5, -1.6, 'solder-gold', bevel=0.02, matrix=rear) for i in range(-1, 2)]
 # shoulder keys behind the corners
@@ -63,7 +68,9 @@ for side in (1, -1):
     gap = cut(zone(0.22), plate('keep', case(1.8), -1, 30, 'dark', bevel=0.01))
     cut(body, gap if side > 0 else mirror(gap))
     cut(k, plate('in', case(1.75), -1, 30, 'dark', bevel=0.01))
-    extra.append(soften(k if side > 0 else mirror(k), 0.2, 2, 45))
+    k = soften(k if side > 0 else mirror(k), 0.35, 3, 45)
+    k.name = 'k-r' if side > 0 else 'k-l'
+    keys.append(k)
 
 # ---- underside ----
 under = on('bottom')
@@ -85,14 +92,20 @@ for x, m in ((478, 'amber'), (446, 'led-blue')):
     extra.append(plate('led', rrect(X(x) - 2.0, 5.3, X(x) + 2.0, 6.4, 0.5), -0.9, 0.02, m, bevel=0.12, seg=2, matrix=low))
 cut(body, sink(rrect(X(60), 3.6, X(86), 6.9, 0.5), 1.4, low, 'ds-black'))
 left, right = on('left', (-66.5, 0, 0)), on('right', (66.5, 0, 0))
-cut(body, cut(sink(rrect(-24.4, 2.4, -0.6, 7.6, 0.9), 0.3, left), sink(rrect(-24.15, 2.65, -0.85, 7.35, 0.7), 2, left, 'ds-black')))
-for mm, y0, y1, k0, k1 in ((left, 3.6, 20.4, 7.4, 12.6), (right, -12.4, -1.2, -6.4, -1.9)):
+# `left` draws with +X towards you. The card lies behind a flap.
+cut(body, sink(rrect(-24.4, 2.4, -0.6, 7.6, 0.9), 1.2, left), sink(rrect(-24, 3.4, -1.0, 6.6, 0.3), 34, left))
+flap = plate('flap', rrect(-24.15, 2.65, -0.85, 7.35, 0.7), -1.1, 0, 'ds-black', bevel=0.12, seg=2, matrix=left)
+swing = empty('sd-door', (-66.2, 12.5, 2.7))
+adopt(flap, swing)
+sd = plate('sd', fillet([(-23.6, 1.2), (-1.4, 1.2), (-1.4, 29), (-5, 33), (-23.6, 33)], [0.8, 0.8, 0.5, 0.5, 0.8], 4), 3.9, 6.0, 'stick-duo', bevel=0.15, matrix=Matrix(((0, 1, 0, -66.5), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
+sd = join('sd', [sd, plate('label', rrect(-22, 5, -3, 24, 0.5), 5.9, 6.06, 'shell-white', bevel=0.02, matrix=Matrix(((0, 1, 0, -66.5), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))])
+for name, mm, y0, y1, k0, k1 in (('volume', left, 3.6, 20.4, 7.4, 12.6), ('wifi', right, -12.4, -1.2, -6.4, -1.9)):
     cut(body, sink(rrect(y0, 4.3, y1, 7.5, 1.55), 1.0, mm))
-    knob = plate('slider', rrect(k0, 4.55, k1, 7.25, 1.2), -0.9, 0.55, 'piano-key', bevel=0.35, seg=3, matrix=mm)
+    knob = plate(f'k-{name}', rrect(k0, 4.55, k1, 7.25, 1.2), -0.9, 0.55, 'piano-key', bevel=0.35, seg=3, matrix=mm)
     cut(knob, *[plate('rib', rrect(k0 + (k1 - k0) * f - 0.2, 4.9, k0 + (k1 - k0) * f + 0.2, 6.9, 0.1), 0.3, 2, 'piano-key', bevel=0.01, matrix=mm) for f in (0.35, 0.5, 0.65)])
-    extra.append(knob)
+    keys.append(knob)
 cut(body, sink(circle(-16.8, 5.9, 0.8, 20), 1, right))
-extra.append(lathe('led', [(-0.9, 0), (-0.9, 0.72), (-0.05, 0.7), (0.08, 0.4), (0.1, 0)], 'amber', right @ Matrix.Translation((-16.8, 5.9, 0)), 20))
+extra.append(lathe('led', [(-0.9, 0), (-0.9, 0.72), (-0.05, 0.7), (0.08, 0.4), (0.1, 0)], 'led-wifi', right @ Matrix.Translation((-16.8, 5.9, 0)), 20))
 soften(body, 0.12, 2, 45)
 
 # ---- lid ----
@@ -122,7 +135,7 @@ for s in (1, -1):
 # depth slider in the right edge
 side = on('right', (66.5, 0, 0))
 cut(lid, sink(rrect(LY(202), T - 4.6, LY(152), T - 1.6, 1.4), 1.3, side))
-top.append(plate('depth', rrect(LY(174), T - 4.3, LY(158), T - 1.9, 1.1), -1.2, 0.6, 'silver-dark', bevel=0.3, seg=3, matrix=side))
+depth = adopt(plate('k-depth', rrect(LY(174), T - 4.3, LY(158), T - 1.9, 1.1), -1.2, 0.6, 'silver-dark', bevel=0.3, seg=3, matrix=side), quad_parent)
 # outside: a polished sheet, two cameras
 back = on('bottom', (0, 0, Z0))
 O = lambda x0, y0, x1, y1, r: rrect(X(x0), LY(y1), X(x1), LY(y0), r)
@@ -139,11 +152,12 @@ lid = join('lid', [soften(lid, 0.12, 2, 45), *top])
 adopt(lid, quad_parent)
 decal('print-lid-face', 'top', (X(470), LY(200), X(524), LY(158)), sheet(202, -263.6, 54, 42), [lid], quad_parent, step=3, lift=0.02, material='print-ds-lid')
 
-decal('print-face', 'top', (X(140), Y(548), X(520), Y(320)), sheet(-128, -95, 380, 228), [body, *extra], step=1.2, material='print-ds-face')
+decal('print-face', 'top', (X(140), Y(548), X(520), Y(320)), sheet(-128, -95, 380, 228), [body, pad, *extra, *keys], step=1.2, material='print-ds-face')
 decal('print-back', 'bottom', (X(110), Y(495), X(430), Y(318)), sheet(-158, -97, 320, 177), [body], step=4, material='print-ds-back')
 decal('print-edge', 'back', (X(290), 1.4, X(490), 8), sheet(22, -32, 200, 26.4), [body], step=2, material='print-ds-edge')
-decal('print-left', 'left', (-24, 2.2, 24, 8), sheet(-96, -32, 192, 23.2), [body], step=1.5, material='print-ds-left')
+decal('print-left', 'left', (0, 2.2, 24, 8), sheet(-96, -32, 192, 23.2), [body], step=1.5, material='print-ds-left')
+decal('print-flap', 'left', (-23.9, 2.9, -1.1, 7.1), sheet(-96, -32, 192, 23.2), [flap], swing, step=1.5, material='print-ds-left')
 decal('print-right', 'right', (-24, 2.2, 8, 8), sheet(-96, -32, 128, 23.2), [body], step=1.5, material='print-ds-right')
 
 solid = join('ds3', [body, *extra])
-build('ds3', [solid, lid], 2048, 48, 14)
+build('ds3', [solid, lid, pad, flap, sd, game, stylus, depth, *keys], 2048, 48, 14, apart=[(swing, (-60, 0, 0)), (sd, (-120, 0, 0)), (game, (0, 90, -40)), (stylus, (0, 160, -40))])

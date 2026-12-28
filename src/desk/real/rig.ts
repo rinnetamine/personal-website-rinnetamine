@@ -23,6 +23,8 @@ export const rig = {
   hint: null as { id: GadgetId; x: number; z: number; from: number } | null,
   frames: 0,
   ready: false,
+  /** Where a point of the screen lies on a flat part of the device in hand, from 0 to 1 across it. */
+  touch: (_x: number, _y: number, _part: string): [x: number, y: number] | null => null,
   /** Whether a point of the screen lies on the device in hand. */
   onDevice: (_x: number, _y: number): boolean => false,
 };

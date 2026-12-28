@@ -36,12 +36,12 @@ key = lambda g: fillet([(-3.05 - g, 6.55 + g), (3.05 + g, 6.55 + g), (3.05 + g, 
 for a in range(4):
     m = at(70, 122) @ Matrix.Rotation(math.radians(90 * a), 4, 'Z') @ Matrix.Translation((0, 4.7, 0))
     cut(front, plate('hole', key(0.28), -3, 5, 'dark', bevel=0.01, matrix=m))
-    k = plate(f"k-{('up', 'left', 'down', 'right')[a]}", key(0), -3, 1.75, 'piano-key', bevel=0.5, seg=4, matrix=m)
+    k = plate(f"k-{('up', 'left', 'down', 'right')[a]}", key(0), -3, 1.75, 'piano-key', bevel=0.62, seg=5, matrix=m)
     cut(k, lathe('dish', [(1.45, 0), (1.55, 1.6), (1.8, 2.35), (4, 2.4), (4, 0)], 'piano-key', m @ Matrix.Translation((0, 2.4, 0)), 40))
     keys.append(soften(k, 0.12, 2, 40))
 for name, x, y in (('triangle', 608, 80), ('square', 571, 119), ('circle', 651, 119), ('cross', 615, 158)):
     cut(front, plate('hole', circle(0, 0, 4.85, 56), -3, 5, 'dark', bevel=0.01, matrix=at(x, y)))
-    keys.append(lathe(f'k-{name}', [(-3, 0), (-3, 4.6), (1.45, 4.6), (1.8, 4.45), (2.0, 4.05), (2.02, 3.4), (1.9, 1.8), (1.86, 0)], 'piano-key', at(x, y), 64))
+    keys.append(lathe(f'k-{name}', [(-3, 0), (-3, 4.6), (1.1, 4.6), (1.5, 4.46), (1.8, 4.1), (1.98, 3.5), (2.04, 2.6), (2.06, 1.4), (2.06, 0)], 'piano-key', at(x, y), 64))
 cut(front, plate('hole', circle(0, 0, 7.6, 72), -3.4, 5, 'dark', bevel=0.01, matrix=at(74, 216)))
 extra += [lathe('rim', [(-0.5, 7.7), (0.12, 7.7), (0.28, 7.5), (0.2, 7.2), (-1.5, 6.9), (-1.5, 7.7)], 'piano-key', at(74, 216), 72, close=False),
           lathe('stem', [(-3.3, 0), (-3.3, 7), (-2.6, 7), (-2.2, 3.5), (1.4, 3.2), (1.4, 0)], 'stick', at(74, 216), 48)]
@@ -51,7 +51,7 @@ pills = [('home', 148, 38), ('quieter', 204, 26), ('louder', 252, 26), ('display
 cut(front, plate('bar', R(122, 246.5, 572, 265.5, 2.35), T - 0.35, T + 3, 'piano', bevel=0.01))
 for name, x, w in pills:
     cut(front, plate('hole', R(x - w / 2 - 0.8, 247.4, x + w / 2 + 0.8, 264.6, 2.1), T - 2, T + 3, 'dark', bevel=0.01))
-    keys.append(plate(f'k-{name}', R(x - w / 2, 248.2, x + w / 2, 263.8, 1.9), T - 2, T + 0.42, 'piano-key', bevel=0.35, seg=4))
+    keys.append(plate(f'k-{name}', R(x - w / 2, 248.2, x + w / 2, 263.8, 1.9), T - 2, T + 0.42, 'piano-key', bevel=0.5, seg=5))
 cut(front, plate('mic', R(284, 256, 293, 258, 0.2), T - 1.5, T + 2, 'dark', bevel=0.01))
 for (x, y), m in (((663, 191), 'jack-green'), ((653, 223), 'amber')):
     extra.append(lathe('led', [(-0.5, 0.5), (0.1, 0.48), (0.2, 0.3), (0.22, 0)], m, at(x, y), 20))
@@ -154,7 +154,7 @@ battery = plate('battery', rrect(38.6, -26.4, 71.4, 26.4, 2), 1.9, 5.4, 'cell-gr
 soften(cover, 0.12, 2, 45)
 cover = join('cover', [cover, *held])
 
-decal('print-front', 'top', (X(20), Y(268), X(676), Y(30)), sheet(-319, -113, 656, 238), [front, *extra, *keys], step=1.6, material='print-psp-front')
+decal('print-front', 'top', (X(20), Y(268), X(676), Y(30)), sheet(-319, -113, 656, 238), [front, *extra, *keys], step=0.8, material='print-psp-front')
 decal('print-back', 'bottom', (38.5, -33.6, 80, 34), sheet(-336, -136, 656, 272), [rear], step=1.6, material='print-psp-back')
 decal('print-top', 'front', (u(620), LOW, u(60), HIGH), sheet(-284, -50, 568, 26), [band, *extra, *keys], step=1, material='print-psp-top')
 decal('print-bottom', 'back', (X(90), LOW + 0.2, X(600), HIGH - 0.2), sheet(-250, -50, 520, 26), [band], step=1, material='print-psp-bottom')

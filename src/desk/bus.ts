@@ -1,7 +1,7 @@
 /** What devices tell each other. Every pair listens here, so no device has to know another one. */
 import type { GadgetId } from './store';
 
-export type Camera = 'camcorder' | 'cybershot';
+export type Camera = 'camcorder' | 'cybershot' | '3ds';
 export interface Events {
   /** The sampler's clock reached a step, and these slots sound on it. */
   beat: { step: number; hits: number[] };
@@ -13,6 +13,10 @@ export interface Events {
   video: { from: GadgetId; id: number };
   /** Flipper's buzzer played a tune to its end. */
   tune: { from: 'flipper'; name: string; notes: (number | null)[] };
+  /** An infrared window sent something. */
+  infrared: { from: GadgetId };
+  /** Someone calls the dolphin back from its visit. */
+  call: object;
   /** Someone pressed "stop all". */
   hush: object;
 }
@@ -27,10 +31,13 @@ export function on<K extends keyof Events>(type: K, fn: (event: Events[K]) => vo
 export const emit = <K extends keyof Events>(type: K, event: Events[K]) =>
   (listeners[type] as Set<(event: Events[K]) => void> | undefined)?.forEach((fn) => fn(event));
 
-/** What the 3D scene does for the two cameras. */
+/** How far the device in hand is turned away from the eye, sideways and up, from -1 to 1. A picture with depth shifts with it. */
+export const gaze = { x: 0, y: 0, /** Movement is not wanted, so nothing sways by itself. */ still: false };
+
+/** What the 3D scene does for the cameras. */
 export const eyes: {
-  /** Takes the picture that the lens sees now. */
-  shoot: (camera: Camera, flash: boolean) => Promise<HTMLCanvasElement | null>;
+  /** Takes the picture that the lens sees now, or would see this many millimetres further right. */
+  shoot: (camera: Camera, flash: boolean, aside?: number) => Promise<HTMLCanvasElement | null>;
 } = { shoot: async () => null };
 
 /** One soft pulse, and never more than three in a second, whoever asks. Reports whether it fired. */

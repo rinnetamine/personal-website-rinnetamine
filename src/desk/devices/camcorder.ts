@@ -46,6 +46,8 @@ export function seen(picture: HTMLCanvasElement) {
   if (reel && reel.seconds >= LONGEST) stopRecording();
 }
 export const running = () => reel;
+/** What its lens saw last. */
+export const seeing = () => last;
 
 async function still() {
   if (!cam().card) { sound(deny); return; }

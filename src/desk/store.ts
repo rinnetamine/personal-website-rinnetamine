@@ -58,6 +58,8 @@ export interface Flipper {
   playing: { name: string; notes: (number | null)[]; step: number } | null;
   /** The dolphin: how happy it was at that moment, how much it has eaten since, what it has learned. */
   mood: number; since: number; meals: number; xp: number;
+  /** What it brought home from its last visit to the 3DS, and how often it was called while it was away. */
+  souvenir: number; calls: number;
 }
 export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | null;
 export interface Psp {
@@ -75,6 +77,38 @@ export interface Psp {
   track: number; weather: number; car: number; paint: number | null; unlocked: string[];
 }
 
+export type DsPage = 'home' | 'sketch' | 'camera' | 'album' | 'boat' | 'pond' | 'settings' | 'roll' | 'map' | 'eye' | 'stereo';
+export interface Stroke { points: [x: number, y: number][]; colour: number; thick: boolean }
+/** Something drawn onto the PSP's race track: how far along the lap, and where on the road, -1 to 1. */
+export interface Hurdle { z: number; x: number; kind: 'ramp' | 'crate' }
+export interface Ds {
+  on: boolean; page: DsPage; row: number; info: boolean;
+  /** The 3D slider and the volume slider, 0 to 1, and the circle pad, 0 (left) to 1 (right). */
+  depth: number; volume: number; stick: number;
+  wifi: boolean; sdDoor: boolean; sd: boolean; game: boolean; phones: boolean; dc: boolean; cord: boolean;
+  /** The stylus is out of its slot. */
+  stylus: boolean;
+  /** Where the pen is on the lower screen, 320 by 240, and whether it touches. */
+  pen: [x: number, y: number] | null; touching: boolean;
+  theme: number; keys: boolean; bright: number; large: boolean;
+  /** How often its infrared window has said hello. */
+  sent: number;
+  strokes: Stroke[]; colour: number; tune: boolean;
+  /** The camera that looks to you, and the 3D photos on the SD card. */
+  inner: boolean; photos: number[]; at: number;
+  /** How far its two outer cameras stand apart, in four steps. */
+  apart: number;
+  boat: { x: number; lane: number; score: number; lives: number; run: boolean; hops: number };
+  pond: { x: number; y: number; food: number; night: boolean };
+  /** The cell of the piano roll that the keys are at. */
+  cell: [step: number, key: number];
+  hurdles: Hurdle[]; tool: Hurdle['kind'] | 'none'; spot: [z: number, x: number];
+  /** Where the fisheye bulges, 0 to 1. */
+  bulge: [x: number, y: number];
+  /** The Cyber-shot's two photos for a 3D one, and how far it has stepped aside, in steps of 7 mm. */
+  pair: number[]; aside: number;
+}
+
 export interface DeskState {
   held: GadgetId | null;
   /** Where the middle of each device lies on the desk, in desk units, and how far a pair has turned it, in degrees. */
@@ -82,12 +116,15 @@ export interface DeskState {
   yaw: Partial<Record<GadgetId, number>>;
   /** The device that a finger or the mouse is moving across the desk. */
   dragging: GadgetId | null;
+  /** The device that was just put down or moved by key. Only such a one starts a pair, and not one that was pushed aside. */
+  moved: GadgetId | null;
   /** Pairs that are running, by name. */
   pairs: string[];
   camcorder: Camcorder;
   cybershot: Cybershot;
   flipper: Flipper;
   psp: Psp;
+  ds: Ds;
   view: View;
   /** Magnification of the device in hand, and the point that is looked at. */
   zoom: number;
@@ -153,7 +190,7 @@ export const CYBERSHOT: Cybershot = {
 };
 export const FLIPPER: Flipper = {
   on: true, page: 'home', row: 0, light: true, quiet: false, card: true, usb: false, cord: false, board: false, horn: false, pin: 0, high: [], band: 1,
-  saved: [], catching: null, playing: null, mood: 60, since: 0, meals: 0, xp: 0,
+  saved: [], catching: null, playing: null, mood: 60, since: 0, meals: 0, xp: 0, souvenir: 0, calls: 0,
 };
 export const PSP: Psp = {
   on: true, section: 2, row: 0, app: null, playing: false, song: null, look: 0, info: false, disc: true, stickDoor: false, stick: true, cover: true, battery: true,
@@ -161,9 +198,15 @@ export const PSP: Psp = {
   drive: false, paused: false, view: 0, radio: false, track: 0, weather: 0, car: 0, paint: null, unlocked: [],
 };
 
+export const DS: Ds = {
+  on: true, page: 'home', row: 0, info: false, depth: 0.7, volume: 0.8, stick: 0.5, wifi: true, sdDoor: false, sd: true, game: true, phones: false, dc: false, cord: false, stylus: false, pen: null, touching: false,
+  theme: 0, keys: true, bright: 2, large: false, sent: 0, strokes: [], colour: 0, tune: false, inner: false, photos: [], at: 0, apart: 1,
+  boat: { x: 1, lane: 1, score: 0, lives: 3, run: false, hops: 0 }, pond: { x: 160, y: 110, food: 0, night: false }, cell: [0, 8], hurdles: [], tool: 'ramp', spot: [300, 0], bulge: [0.5, 0.5], pair: [], aside: 0,
+};
+
 let state: DeskState = {
   at: { po33: [1160, 300], camcorder: [1730, 600], flipper: [245, 630], switch: [420, 950], cybershot: [1240, 1000], psp: [1090, 690], '3ds': [690, 300] },
-  yaw: { camcorder: 24 }, dragging: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP,
+  yaw: { camcorder: 24 }, dragging: null, moved: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP, ds: DS,
   held: null, view: 'front', zoom: 1, look: null, lamp: true, muted: false,
   playing: false, bpm: 120, swing: 0, volume: 1, hold: null, used: false, write: false, page: 0, fx: null,
   slot: 1, pattern: 0, chain: [0], chainAt: 0, chainWaiting: false, armed: null, recording: false, recorded: [],
@@ -185,6 +228,7 @@ export const setCam = (patch: Partial<Camcorder>) => set({ camcorder: { ...state
 export const setCyber = (patch: Partial<Cybershot>) => set({ cybershot: { ...state.cybershot, ...patch } });
 export const setFlipper = (patch: Partial<Flipper>) => set({ flipper: { ...state.flipper, ...patch } });
 export const setPsp = (patch: Partial<Psp>) => set({ psp: { ...state.psp, ...patch } });
+export const setDs = (patch: Partial<Ds>) => set({ ds: { ...state.ds, ...patch } });
 export const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);
@@ -211,9 +255,9 @@ export const toggle = (slot: number, step: number) => {
   });
 };
 
-/** Punches a note in while the pattern runs. */
-export const punch = (slot: number, step: number, key: number) =>
-  set({ patterns: replacePattern(state.pattern, state.patterns[state.pattern].map((row, s) => (s === slot ? row.map((cell, i) => (i === step ? key : cell)) : row))) });
+/** Punches a note in, or out again, while the pattern runs. */
+export const punch = (slot: number, step: number, key: number | null) =>
+  set({ ...(key === null && { locks: without(state.locks, `${state.pattern}.${slot}.${step}.`) }), patterns: replacePattern(state.pattern, state.patterns[state.pattern].map((row, s) => (s === slot ? row.map((cell, i) => (i === step ? key : cell)) : row))) });
 
 export const clearPattern = () =>
   set({

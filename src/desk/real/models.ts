@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { powered as camOn } from '../devices/camcorder';
 import { powered as cyberOn } from '../devices/cybershot';
+import { powered as dsOn } from '../devices/ds3';
 import { light as flipperLight } from '../devices/flipper';
 import { powered as pspOn, turning } from '../devices/psp';
 import { LEGS } from './plugs';
@@ -187,10 +188,35 @@ const ds3: Model = {
   size: (s) => [134, s.open['3ds'] ? 140 : 76, 21], shift: (s) => [0, s.open['3ds'] ? 0 : -31], squash: (s) => (s.open['3ds'] ? 1 : 0.68),
   views: { front: 'front', back: 'back', top: 'hinge', bottom: 'headphones', left: 'left', right: 'right' }, rolls: { top: 180, left: -90, right: 90 },
   // Open, it stops a little short of flat, as the real hinge does.
-  pose(parts, s, ease) { ease(parts['lid-pivot'], 'open', s.open['3ds'] ? 1 : 0, (v) => { parts['lid-pivot'].rotation.x = rad(180 - v * 164); }, 150); },
+  lens: { at: [0, 95, 4], way: [0, 0, -1], up: [0, 1, 0], half: 17, fisheye: false, height: 330 },
+  pose(parts, s, ease, made) {
+    const { 'k-dpad': pad, 'k-circle': circle, 'k-depth': depth, 'k-volume': volume, 'k-wifi': wifi, 'sd-door': door, sd, game, stylus, pen } = parts, d = s.ds, tip = (key: string) => (pressed.has(`3ds.${key}`) ? 1 : 0);
+    ease(parts['lid-pivot'], 'open', s.open['3ds'] ? 1 : 0, (v) => { parts['lid-pivot'].rotation.x = rad(180 - v * 164); }, 150);
+    ease(pad, 'nod', tip('down') - tip('up'), (v) => { pad.rotation.x = rad(v * 4); }, 30);
+    ease(pad, 'lean', tip('left') - tip('right'), (v) => { pad.rotation.z = rad(v * 4); }, 30);
+    for (const key of ['a', 'b', 'x', 'y']) push(parts, ease, '3ds', key, 'y', -0.8);
+    for (const key of ['select', 'home', 'start', 'power']) push(parts, ease, '3ds', key, 'y', -0.3);
+    push(parts, ease, '3ds', 'l', 'z', 0.5); push(parts, ease, '3ds', 'r', 'z', 0.5);
+    ease(circle, 'way', d.stick - 0.5, (v) => { circle.position.x = circle.userData.x + v * 3.6; }, 40);
+    ease(depth, 'at', d.depth, (v) => { depth.position.z = depth.userData.z + (1 - v) * 6.4; }, 40);
+    ease(volume, 'at', d.volume, (v) => { volume.position.z = volume.userData.z - (v - 0.5) * 9; }, 40);
+    ease(wifi, 'at', d.wifi ? 1 : 0, (v) => { wifi.position.z = wifi.userData.z + (1 - v) * 5; }, 50);
+    ease(door, 'open', d.sdDoor ? 1 : 0, (v) => { door.rotation.z = rad(v * 105); }, 110);
+    ease(sd, 'out', d.sd ? 0 : 1, (v) => { sd.position.x = sd.userData.x - v * 38; }, 110);
+    ease(game, 'out', d.game ? 0 : 1, (v) => { game.position.z = game.userData.z - v * 36; game.visible = v < 0.98; }, 110);
+    ease(stylus, 'out', d.stylus ? 1 : 0, (v) => { stylus.position.z = stylus.userData.z - v * 62; stylus.visible = v < 0.98; }, 130);
+    // Behind its shut door the card is not drawn, or its edges would shine through the case.
+    sd.visible = (door.userData.open ?? 0) > 0 && sd.userData.out < 0.98;
+    // Pulled out, the stylus stands on the lower screen wherever the visitor draws.
+    pen.visible = d.stylus && d.pen !== null && s.held === '3ds' && dsOn(s);
+    if (d.pen) pen.position.set(-30.5 + (d.pen[0] / 320) * 61, 12.4 + (d.touching ? 0 : 5), -27 + (d.pen[1] / 240) * 46);
+    glow(made['led-blue'], '#3f9bff', d.on ? (s.open['3ds'] ? 1.6 : 0.5) : 0);
+    glow(made.amber, '#ff9a2e', d.dc ? 1.8 : 0);
+    glow(made['led-wifi'], '#ffb13b', d.wifi && d.on ? 1.4 : 0);
+  },
 };
 
 export const MODELS = [po33, camcorder, flipper, switchLite, cybershot, psp, ds3];
 /** Leaning, the lens looks this far down, in degrees. */
-export const LEAN = 33;
+export const LEAN = 48;
 export const LAMP = { x: 128, y: 196 };

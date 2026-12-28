@@ -265,7 +265,7 @@ const PspFront = () => (
   <g transform="translate(-339 -143)" fill={LIGHT}>
     <Sony x={70} y={42} s={13.500} fill={LIGHT} />
     {SIGNS.map(([x, y, d]) => <path key={x} d={d} transform={`translate(${x} ${y})`} fill="none" stroke="#a9adaf" strokeWidth="1.500" />)}
-    <g fill="none" stroke="#a9adaf" strokeWidth="1.400">{[0, 90, 180, 270].map((r) => <path key={r} d="M66.500 83.500l3.500-4.500 3.500 4.500" transform={`rotate(${r} 70 122)`} />)}</g>
+    <g fill="none" stroke="#a9adaf" strokeWidth="1.400">{[0, 90, 180, 270].map((r) => <path key={r} d="M66.500 87l3.500-4 3.500 4" transform={`rotate(${r} 70 122)`} />)}</g>
     {[[148, 'PS'], [504, 'SELECT'], [550, 'START']].map(([x, text]) => <T key={text} x={x as number} y={258.700} s={7.500} a="middle">{text}</T>)}
     <T x={228} y={258.700} s={7.500} a="middle">VOL</T>
     <g fill="none" stroke={LIGHT} strokeWidth="1.500"><path d="M200 256h8M248 256h8M252 252v8" /><rect x="423.500" y="252.500" width="9" height="7" rx="2" /><path d="M460 260v-8l4 2" /></g><circle cx="458.300" cy="260" r="1.800" />

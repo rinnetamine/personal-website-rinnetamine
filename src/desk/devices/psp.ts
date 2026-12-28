@@ -223,21 +223,19 @@ const ICON: ((g: G) => void)[] = [
 ];
 const type = (g: G, t: string, x: number, y: number, size = 13, align: CanvasTextAlign = 'left', alpha = 1) => { g.globalAlpha = alpha; g.font = `600 ${size}px Inter, sans-serif`; g.textAlign = align; g.fillText(t, x, y); g.globalAlpha = 1; };
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-let seen = -1, slideFrom = 0, slidAt = 0, lastNow = 0;
+let seen = -1, slideFrom = 0, slidAt = 0;
 
 export function draw(g: G, s: DeskState, now: number) {
-  const p = s.psp, t = now / 1000, dt = Math.min(100, now - lastNow);
-  lastNow = now;
+  const p = s.psp, t = now / 1000;
   g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 480, 272);
   if (!powered(s)) return;
   g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
-  if (p.app === 'race') { if (race) race.draw(g, s, now, dt, down); else { g.fillStyle = '#fff'; type(g, 'loading', 240, 140, 14, 'center'); } }
+  if (p.app === 'race') { if (race) race.draw(g, s, now, down); else { g.fillStyle = '#fff'; type(g, 'loading', 240, 140, 14, 'center'); } }
   else if (p.app === 'music') music(g, s, t);
   else if (p.app === 'video') { const at = p.playing ? songSeconds() % FILM : film; tram(g, at); if (!p.playing || p.info) bar(g, at / FILM, `last tram   ${time(at)} / ${time(FILM)}`, !p.playing); }
   else if (p.app === 'photo') { tram(g, PICTURES[p.row % PICTURES.length]); if (p.info) bar(g, (p.row + 1) / PICTURES.length, `picture ${p.row + 1} of ${PICTURES.length}`, false); }
   else if (p.app === 'near') near(g, s, t);
   else menu(g, s, t, now);
-  if (p.app !== 'music' && s.pairs.includes('song to disc')) strip(g, s);
   if (p.app === null && p.playing && p.song) { g.fillStyle = '#fff'; type(g, songOf(p.song, s)?.name ?? '', 20, 258, 11, 'left', 0.7); bars(g, spectrum(p.mic), 118, 260, 60, 14, 10); }
   if (p.bright < 2) { g.fillStyle = `rgba(0,0,0,${1 - LIGHTS[p.bright]})`; g.fillRect(0, 0, 480, 272); }
 }

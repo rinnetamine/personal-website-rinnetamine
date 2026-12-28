@@ -1,3 +1,4 @@
+import * as ds3 from '../devices/ds3';
 import * as flipper from '../devices/flipper';
 import * as psp from '../devices/psp';
 import { get } from '../store';
@@ -37,38 +38,11 @@ function home(g: CanvasRenderingContext2D, t: number) {
   g.fillStyle = '#34363a'; g.font = '600 13px Inter, sans-serif'; g.textAlign = 'right'; g.fillText('start', 612, 343); g.beginPath(); g.arc(566, 343, 8, 0, 7); g.fill(); g.fillStyle = '#ececee'; g.textAlign = 'center'; g.font = '600 10px Inter, sans-serif'; g.fillText('A', 566, 343.5);
 }
 
-// ---- 3DS ----
-
-/** Upper screen: a paper boat on a slow sea, with depth layers. */
-function sea(g: CanvasRenderingContext2D, t: number) {
-  const sky = g.createLinearGradient(0, 0, 0, 240); sky.addColorStop(0, '#1d3b6b'); sky.addColorStop(0.7, '#e39a78'); sky.addColorStop(1, '#f3c58f'); g.fillStyle = sky; g.fillRect(0, 0, 400, 240);
-  g.fillStyle = '#ffe9bd'; g.beginPath(); g.arc(292, 128, 24, 0, 7); g.fill();
-  ['#6f7fa8', '#46618f', '#27426e', '#152a4b'].forEach((c, k) => {
-    if (k === 2) { const y = 148 + Math.sin(t) * 3; g.save(); g.translate(150, y); g.rotate(Math.sin(t * 1.1) * 0.06); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(-46, 0); g.lineTo(46, 0); g.lineTo(28, 24); g.lineTo(-28, 24); g.fill(); g.fillStyle = '#d9dfe8'; g.beginPath(); g.moveTo(0, -46); g.lineTo(24, 0); g.lineTo(-24, 0); g.fill(); g.fillStyle = '#f4f6f9'; g.beginPath(); g.moveTo(0, -46); g.lineTo(0, 0); g.lineTo(-24, 0); g.fill(); g.restore(); }
-    g.fillStyle = c; g.beginPath(); g.moveTo(0, 240); for (let x = 0; x <= 400; x += 8) g.lineTo(x, 146 + k * 18 + Math.sin(x / (34 + k * 9) + t * (0.500 + k * 0.300)) * (3 + k * 1.500)); g.lineTo(400, 240); g.fill();
-  });
-  g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(0, 0, 400, 20); g.fillStyle = '#fff'; g.font = '600 12px Inter, sans-serif'; g.textBaseline = 'middle';
-  const now = new Date(); g.textAlign = 'right'; g.fillText(`${now.getDate()}/${now.getMonth() + 1}  ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 362, 11); g.strokeStyle = '#fff'; g.strokeRect(370.500, 5.500, 20, 10); g.fillRect(373, 8, 11, 5);
-  g.fillStyle = '#fff'; g.textAlign = 'left'; for (let i = 0; i < 3; i++) g.fillRect(8 + i * 5, 14 - i * 4, 3, 2 + i * 4);
-}
-const TILES = ['#e86b5a', '#f0b24b', '#59b39c', '#5a86cf', '#a274c4', '#d67aa2', '#7a8791', '#e8e4da', '#4b5a86', '#c9783f', '#6fae57', '#3f8fa8'];
-function grid(g: CanvasRenderingContext2D, t: number) {
-  g.fillStyle = '#e9ebee'; g.fillRect(0, 0, 320, 240); g.fillStyle = '#d7dbe0'; for (let y = 0; y < 240; y += 6) g.fillRect(0, y, 320, 1);
-  TILES.forEach((c, i) => {
-    const x = 22 + (i % 4) * 72, y = 28 + Math.floor(i / 4) * 62;
-    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(x, y, 58, 52, 9); g.fill(); g.strokeStyle = '#b9bfc7'; g.lineWidth = 1; g.stroke(); g.fillStyle = c; g.beginPath(); g.roundRect(x + 8, y + 5, 42, 42, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); if (i % 4 === 0) g.arc(x + 29, y + 26, 11, 0, 7); else if (i % 4 === 1) g.rect(x + 19, y + 17, 20, 18); else if (i % 4 === 2) { g.moveTo(x + 29, y + 13); g.lineTo(x + 41, y + 37); g.lineTo(x + 17, y + 37); } else { g.rect(x + 17, y + 23, 24, 6); g.rect(x + 26, y + 14, 6, 24); } g.fill();
-  });
-  g.strokeStyle = '#2aa7c9'; g.lineWidth = 3 + Math.sin(t * 5); g.beginPath(); g.roundRect(19, 25, 64, 58, 11); g.stroke();
-  g.fillStyle = '#3b4149'; g.fillRect(0, 216, 320, 24); g.fillStyle = '#fff'; g.font = '600 13px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('open', 160, 229); g.fillStyle = '#3b4149'; g.fillRect(0, 0, 320, 18);
-  g.fillStyle = '#8f97a1'; for (let i = 0; i < 4; i++) g.fillRect(12 + i * 16, 5, 9, 8);
-}
-
 /** The screens by the name of their part in the model: whose they are, their size in dots, how many of those make one drawing unit, and how often they move. */
 export const SCREENS: Record<string, { device: string; w: number; h: number; k: number; fps: number; draw: Draw }> = {
   'screen-flipper': { device: 'flipper', w: 512, h: 256, k: 4, fps: 15, draw: (g, t) => flipper.draw(g, get(), t * 1000) },
   'screen-switch': { device: 'switch', w: 1280, h: 720, k: 2, fps: 20, draw: home },
   'screen-psp': { device: 'psp', w: 960, h: 544, k: 2, fps: 30, draw: (g, t) => psp.draw(g, get(), t * 1000) },
-  'screen-3ds-top': { device: '3ds', w: 800, h: 480, k: 2, fps: 20, draw: sea },
-  'screen-3ds-low': { device: '3ds', w: 640, h: 480, k: 2, fps: 20, draw: grid },
+  'screen-3ds-top': { device: '3ds', w: 800, h: 480, k: 2, fps: 30, draw: (g, t) => ds3.drawTop(g, get(), t * 1000) },
+  'screen-3ds-low': { device: '3ds', w: 640, h: 480, k: 2, fps: 30, draw: (g, t) => ds3.drawLow(g, get(), t * 1000) },
 };

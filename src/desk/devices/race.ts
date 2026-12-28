@@ -1,7 +1,7 @@
 /** Night road, the PSP's racing game. A road of flat strips that shrink towards the horizon. */
 import { deviceSound, hum } from '../audio';
-import { get, setPsp, type DeskState } from '../store';
-import { chime, clunk } from '../sounds';
+import { get, setPsp, type DeskState, type Hurdle } from '../store';
+import { chime, clunk, whirr } from '../sounds';
 import { GARAGE, has } from './psp';
 
 const W = 480, H = 272, SKY = 118, LAP = 2600, LAPS = 3;
@@ -13,21 +13,32 @@ const LOOK = {
 };
 const PAINTS = ['#e8413a', '#ffb03a', '#35b48a', '#3f8be0', '#a45bd6', '#f2f0ea'];
 
+let air = 0, ticked = 0;
+const knocked = new Map<Hurdle, number>();
 let z = 0, x = 0, speed = 0, clock = 0, nitro = 1, burning = 0, bump = 0, best = 0, lap = 1, lapFrom = 0, done = 0, place = 4, rivals: Car[] = [];
 export function reset() {
-  z = 0; x = 0; speed = 0; clock = -2.2; nitro = 1; burning = 0; bump = 0; lap = 1; lapFrom = 0; done = 0;
+  z = 0; x = 0; speed = 0; clock = -2.2; nitro = 1; burning = 0; bump = 0; air = 0; lap = 1; lapFrom = 0; done = 0; knocked.clear();
   rivals = [0, 1, 2].map((i) => ({ z: 40 + i * 34, x: [-0.5, 0.45, -0.1][i], speed: 0.78 + i * 0.045, color: PAINTS[(i * 2 + 1) % PAINTS.length] }));
 }
 reset();
 export const boost = () => { if (nitro > 0.2 && !done) { burning = 1.2; nitro -= 0.34; } };
 const bend = (at: number, track: number) => { const a = (at / LAP) * Math.PI * 2; return track === 0 ? Math.sin(a * 3) * 0.9 + Math.sin(a * 7) * 0.6 : track === 1 ? Math.sin(a * 2) * 1.3 : Math.sin(a * 5) * 1.2 + Math.cos(a * 2) * 0.5; };
-export const standing = () => ({ z, x, speed, lap, done });
+export const standing = () => ({ z, x, speed, lap, done, air });
+/** Where everyone is on the lap, from 0 to 1, and on the road: first the visitor's own car. */
+export const field = () => [{ z, x, color: '' }, ...rivals].map((c) => ({ at: (((c.z % LAP) + LAP) % LAP) / LAP, x: c.x, color: c.color }));
+/** The game goes on by the time that has passed, whichever screen asks. */
+export function tick(s: DeskState, now: number, keys: Set<string>) {
+  const dt = Math.min(0.1, (now - ticked) / 1000);
+  ticked = now;
+  if (!s.psp.paused && dt > 0) drive(s, dt, keys, !s.psp.drive);
+}
 
 function drive(s: DeskState, dt: number, keys: Set<string>, self: boolean) {
   const p = s.psp, steer = self ? Math.max(-1, Math.min(1, -x * 2 + bend(z + 30, p.track) * 0.5)) : (keys.has('left') ? -1 : 0) + (keys.has('right') ? 1 : 0) + (p.nub - 0.5) * 2.4;
   clock += dt;
   if (clock < 0) return;
-  const slick = p.weather === 1 ? 0.75 : p.track === 2 ? 0.85 : 1, off = Math.abs(x) > 1.05;
+  const slick = air > 0 ? 0.2 : p.weather === 1 ? 0.75 : p.track === 2 ? 0.85 : 1, off = Math.abs(x) > 1.05 && !air;
+  air = Math.max(0, air - dt * 1.2);
   burning = Math.max(0, burning - dt); nitro = Math.min(1, nitro + dt * 0.04);
   // It keeps a cruising pace by itself, so one thumb is enough. Cross goes faster, square brakes.
   const top = (off ? 0.4 : burning ? 1.45 : keys.has('cross') || self ? 1.05 : 0.85) + (p.car === 1 ? 0.08 : 0), want = done ? 0 : keys.has('square') ? 0 : top;
@@ -37,6 +48,11 @@ function drive(s: DeskState, dt: number, keys: Set<string>, self: boolean) {
   const before = z;
   z += speed * 105 * dt;
   bump = Math.max(0, bump - dt * 3);
+  // What was drawn onto the track from the 3DS.
+  for (const hurdle of s.ds.hurdles) {
+    if ((((hurdle.z - before) % LAP) + LAP) % LAP > z - before || Math.abs(hurdle.x - x) > 0.42 || air > 0 || clock - (knocked.get(hurdle) ?? -9) < 4) continue;
+    if (hurdle.kind === 'ramp') { air = 1; speed = Math.max(speed, 0.6) * 1.12; deviceSound(whirr, 0.7, 0.8); } else { knocked.set(hurdle, clock); speed *= 0.45; bump = 1; deviceSound(clunk, 0.8, 0.85); }
+  }
   for (const r of rivals) {
     r.z += (done ? r.speed * 0.9 : r.speed) * 105 * dt; r.x += Math.sin(clock * 0.6 + r.speed * 40) * 0.12 * dt;
     if (Math.abs(r.z - z - 5) < 4 && Math.abs(r.x - x) < 0.42 && !done) { speed *= 0.55; r.z += 6; bump = 1; deviceSound(clunk, 0.8, 0.7); }
@@ -56,9 +72,9 @@ function project(ahead: number, side: number, track: number, low: number) {
   const k = low / Math.max(1.2, ahead), curve = (() => { let sum = 0, slope = 0; for (let d = 0; d < ahead; d += 8) { slope += bend(z + d, track) * 0.0042 * 8; sum += slope * 8; } return sum; })();
   return { y: SKY + k * 118, half: k * 330, at: W / 2 + (side - x) * k * 330 + curve * k * 9, k };
 }
-export function draw(g: G, s: DeskState, now: number, dt: number, keys: Set<string>) {
-  const p = s.psp, self = !p.drive, seconds = p.paused ? 0 : dt / 1000, look = LOOK[GARAGE.track[p.track]], storm = p.weather === 1, low = p.view ? 0.9 : 1.35;
-  drive(s, seconds, keys, self);
+export function draw(g: G, s: DeskState, now: number, keys: Set<string>) {
+  const p = s.psp, self = !p.drive, look = LOOK[GARAGE.track[p.track]], storm = p.weather === 1, low = p.view ? 0.9 : 1.35;
+  tick(s, now, keys);
   if (!self && !p.paused && clock > 0) hum(46 + speed * 96, p.mute ? 0 : 0.1 * (p.volume / 5) * (p.phones ? 0.3 : 1));
   g.save();
   if (bump) g.translate(Math.sin(now / 14) * 5 * bump, 0);
@@ -92,10 +108,13 @@ export function draw(g: G, s: DeskState, now: number, dt: number, keys: Set<stri
   const things: { ahead: number; paint: (at: number, y: number, k: number) => void; side: number }[] = [];
   for (let i = 0; i < 11; i++) { const gapped = 26, at = Math.ceil(z / gapped) * gapped + i * gapped; things.push({ ahead: (at - z) / 3.2 + 1, side: (Math.round(at / gapped) % 2 ? 1 : -1) * 1.5, paint: (px, py, k) => post(g, p.track, px, py, k * 330, storm) }); }
   for (const r of rivals) { const far = (self ? ((r.z - z) % 240 + 240) % 240 : r.z - z) / 3.2 + 1.6; if (far > 0.9 && far < 80) things.push({ ahead: far, side: r.x, paint: (px, py, k) => car(g, px, py, k * 330 * 0.3, r.color, 0, 0) }); }
+  for (const hurdle of s.ds.hurdles) { const ahead = ((((hurdle.z - z) % LAP) + LAP) % LAP) / 3.2 + 1; if (ahead < 80) things.push({ ahead, side: hurdle.x, paint: (px, py, k) => block(g, hurdle.kind, px, py, k * 330 * 0.34, clock - (knocked.get(hurdle) ?? -9) < 4) }); }
   things.sort((a, b) => b.ahead - a.ahead).forEach(({ ahead, side, paint }) => { const { y, at, k } = project(ahead, side, p.track, low); if (at > -200 && at < W + 200 && y < H + 160) paint(at, y, k); });
   const steer = self ? 0 : (keys.has('left') ? -1 : 0) + (keys.has('right') ? 1 : 0) + (p.nub - 0.5) * 2, wobble = Math.abs(x) > 1.05 ? Math.sin(now / 22) * 3 : Math.sin(now / 60) * speed;
   const own = p.paint === null ? (p.car ? '#3f8be0' : '#e8413a') : PAINTS[p.paint % PAINTS.length];
-  if (!p.view) car(g, W / 2 + steer * 6, 252 + wobble, 104, own, p.car, steer * 0.05, burning > 0, keys.has('square')); else { g.fillStyle = own; g.beginPath(); g.moveTo(60, H + 4); g.quadraticCurveTo(W / 2, 222 + wobble, W - 60, H + 4); g.fill(); }
+  const jump = Math.sin(Math.PI * air) * 62;
+  if (jump && !p.view) { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(W / 2, 254, 50, 6, 0, 0, 7); g.fill(); }
+  if (!p.view) car(g, W / 2 + steer * 6, 252 + wobble - jump, 104, own, p.car, steer * 0.05, burning > 0, keys.has('square')); else { g.fillStyle = own; g.beginPath(); g.moveTo(60, H + 4); g.quadraticCurveTo(W / 2, 222 + wobble, W - 60, H + 4); g.fill(); }
   if (storm) { g.strokeStyle = 'rgba(210,225,245,.4)'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 60; i++) { const rx = (i * 97 + now * 0.05) % 500, ry = (i * 61 + now * 0.7) % 290; g.moveTo(rx, ry); g.lineTo(rx - 3 - x * 2, ry + 15); } g.stroke(); if (Math.floor(now / 90) % 61 === 0) { g.fillStyle = 'rgba(230,236,255,.28)'; g.fillRect(0, 0, W, SKY); } }
   if (p.track === 2 && !storm) { g.fillStyle = '#fff'; for (let i = 0; i < 50; i++) g.fillRect((Math.abs(Math.sin(i * 12.9)) * 900 + now * (0.02 + (i % 3) * 0.012)) % W, (Math.abs(Math.sin(i * 78.2)) * 900 + now * (0.07 + (i % 4) * 0.02)) % H, 1.6 + (i % 3), 1.6 + (i % 3)); }
   g.restore();
@@ -150,6 +169,15 @@ function post(g: G, track: number, x_: number, y: number, u: number, storm: bool
   if (track === 1) { g.strokeStyle = '#7a5636'; g.lineWidth = u * 0.045; g.beginPath(); g.moveTo(x_, y); g.quadraticCurveTo(x_ + u * 0.03, y - u * 0.4, x_ + u * 0.1, y - u * 0.7); g.stroke(); g.strokeStyle = '#2d7a52'; g.lineWidth = u * 0.05; for (const a of [-2.9, -2.2, -1.2, -0.4, 0.2]) { g.beginPath(); g.moveTo(x_ + u * 0.1, y - u * 0.7); g.quadraticCurveTo(x_ + u * (0.1 + Math.cos(a) * 0.14), y - u * (0.78 - Math.sin(a) * 0.05), x_ + u * (0.1 + Math.cos(a) * 0.26), y - u * (0.62 - Math.sin(a) * 0.14)); g.stroke(); } return; }
   g.fillStyle = '#5b4030'; g.fillRect(x_ - u * 0.02, y - u * 0.12, u * 0.04, u * 0.12);
   for (const [k, w] of [[0.1, 0.2], [0.27, 0.16], [0.44, 0.11]]) { g.fillStyle = '#2f5b4a'; g.beginPath(); g.moveTo(x_ - u * w, y - u * k); g.lineTo(x_, y - u * (k + 0.3)); g.lineTo(x_ + u * w, y - u * k); g.fill(); g.fillStyle = '#f4f8fb'; g.beginPath(); g.moveTo(x_ - u * w * 0.4, y - u * (k + 0.18)); g.lineTo(x_, y - u * (k + 0.3)); g.lineTo(x_ + u * w * 0.4, y - u * (k + 0.18)); g.fill(); }
+}
+/** A ramp or a stack of crates, as drawn on the 3DS. */
+function block(g: G, kind: Hurdle['kind'], x_: number, y: number, w: number, down: boolean) {
+  if (kind === 'ramp') {
+    g.fillStyle = '#ffb03a'; g.beginPath(); g.moveTo(x_ - w * 0.62, y); g.lineTo(x_ + w * 0.62, y); g.lineTo(x_ + w * 0.5, y - w * 0.4); g.lineTo(x_ - w * 0.5, y - w * 0.4); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = Math.max(1, w * 0.05); for (const k of [0.1, 0.24]) { g.beginPath(); g.moveTo(x_ - w * 0.22, y - w * k); g.lineTo(x_, y - w * (k + 0.12)); g.lineTo(x_ + w * 0.22, y - w * k); g.stroke(); }
+    return;
+  }
+  for (const [a, b] of down ? [[-0.8, 0], [0.1, 0], [0.6, 0]] : [[-0.5, 0], [0, 0], [-0.25, 0.5]]) { g.fillStyle = '#a9713c'; g.fillRect(x_ + a * w, y - (b + 0.5) * w, w * 0.47, w * 0.47); g.strokeStyle = '#5f3c1c'; g.lineWidth = Math.max(1, w * 0.04); g.strokeRect(x_ + a * w, y - (b + 0.5) * w, w * 0.47, w * 0.47); g.beginPath(); g.moveTo(x_ + a * w, y - b * w); g.lineTo(x_ + (a + 0.47) * w, y - (b + 0.5) * w); g.stroke(); }
 }
 /** A car from behind, `w` wide. The first kind is a small hatchback, the second a low sports car. */
 function car(g: G, x_: number, y: number, w: number, color: string, kind: number, lean: number, fire = false, brakes = false) {

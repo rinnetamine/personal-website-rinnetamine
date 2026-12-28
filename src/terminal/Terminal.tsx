@@ -294,7 +294,7 @@ export default function Terminal() {
                 <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
                 <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
                 <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
-                {note && <p className={note.length > 27 ? 'title long' : 'title'}>{note}</p>}
+                {note && <p className={note.length > 24 ? 'title long' : 'title'}>{note}</p>}
               </header>
               {prompt('Option', !view.level)}
               <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>

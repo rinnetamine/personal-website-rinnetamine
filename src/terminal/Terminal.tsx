@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { contact, person } from './cv';
 import { find } from './search';
 import { nameOf, Out, panels, rowsOf, targetOf, usedAt, type PanelId, type View } from './Panels';
+import Crt from './Crt';
 import CvFile from './CvFile';
 import PlainCv from './PlainCv';
 import Windows, { hasWindow, itemsOf } from './Windows';
@@ -230,47 +231,50 @@ export default function Terminal() {
   const note = message || (view.panel === 'find' ? foundText(view.query!) : usedAt(view));
 
   return (
-    <div className={panel ? 'app' : 'app reading'} onClick={(e) => { if (view.level && !(e.target as Element).closest('.window, footer')) back(); }}>
-      {panel ? (
-        <div className="stage">
-          <div className={view.level ? 'screen under' : 'screen'} ref={screen} {...(view.level ? { inert: '' } : {})}>
-            <header>
-              <h1 className="hidden">{person.name}</h1>
-              <div className="banner" aria-hidden="true">{person.name.toUpperCase().split(' ').map((w) => <pre key={w}>{banner(w)}</pre>)}</div>
-              <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
-              <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
-              <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
-              {note && <p className="title">{note}</p>}
-            </header>
-            <form onSubmit={submit}>
-              <label>
-                <span>Option ===&gt; </span>
-                <span className="option">
-                  <span className="line" aria-hidden="true" style={{ left: `${value.length}ch` }}>{'_'.repeat(93)}</span>
-                  <input
-                    ref={option} value={value} maxLength={90} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
-                    onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionEnd ?? 0); setMessage(''); }}
-                    onSelect={(e) => setCaret(e.currentTarget.selectionEnd ?? 0)}
-                  />
-                  <span className="cursor" aria-hidden="true" style={{ left: `${caret}ch` }}>{value[caret]}</span>
-                </span>
-              </label>
-            </form>
-            <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
+    <>
+      <div className={panel ? 'app' : 'app reading'} onClick={(e) => { if (view.level && !(e.target as Element).closest('.window, footer')) back(); }}>
+        {panel ? (
+          <div className="stage">
+            <div className={view.level ? 'screen under' : 'screen'} ref={screen} {...(view.level ? { inert: '' } : {})}>
+              <header>
+                <h1 className="hidden">{person.name}</h1>
+                <div className="banner" aria-hidden="true">{person.name.toUpperCase().split(' ').map((w) => <pre key={w}>{banner(w)}</pre>)}</div>
+                <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
+                <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
+                <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
+                {note && <p className="title">{note}</p>}
+              </header>
+              <form onSubmit={submit}>
+                <label>
+                  <span>Option ===&gt; </span>
+                  <span className="option">
+                    <span className="line" aria-hidden="true" style={{ left: `${value.length}ch` }}>{'_'.repeat(93)}</span>
+                    <input
+                      ref={option} value={value} maxLength={90} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+                      onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionEnd ?? 0); setMessage(''); }}
+                      onSelect={(e) => setCaret(e.currentTarget.selectionEnd ?? 0)}
+                    />
+                    <span className="cursor" aria-hidden="true" style={{ left: `${caret}ch` }}>{value[caret]}</span>
+                  </span>
+                </label>
+              </form>
+              <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
+            </div>
+            <Windows view={view} choose={choose} open={open} close={back} />
           </div>
-          <Windows view={view} choose={choose} open={open} close={back} />
-        </div>
-      ) : <CvFile />}
-      <PlainCv />
-      <footer>
-        <nav ref={nav} aria-label="Panels">
-          {keys.map(([key, name, id]) => (
-            <button key={key} aria-current={id && id === view.panel ? 'page' : undefined} onClick={() => press(key)}>{key}={name}</button>
-          ))}
-        </nav>
-        <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{position}</span></p></div>
-      </footer>
-      <p className="hidden" role="status">{message || said}</p>
-    </div>
+        ) : <CvFile />}
+        <PlainCv />
+        <footer>
+          <nav ref={nav} aria-label="Panels">
+            {keys.map(([key, name, id]) => (
+              <button key={key} aria-current={id && id === view.panel ? 'page' : undefined} onClick={() => press(key)}>{key}={name}</button>
+            ))}
+          </nav>
+          <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{position}</span></p></div>
+        </footer>
+        <p className="hidden" role="status">{message || said}</p>
+      </div>
+      <Crt on={!!panel} scene={[view.panel, view.query, view.level, view.skill].join()} />
+    </>
   );
 }

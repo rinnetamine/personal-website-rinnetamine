@@ -73,12 +73,12 @@ test('the cross-reference has exactly these 21 marks', () => {
   };
   const rows = draw({ panel: 'skills', row: 0 }).match(/<tr.*?<\/tr>/g).slice(1);
   assert.equal(rows.length, 19);
-  const marked = rows.flatMap((r) => [...r.matchAll(/data-place="([^"]+)"/g)].map((m) => [m[1], decode(r.match(/<\/td><td>[^<]*<\/td><td>([^<]+)/)[1])]));
+  const marked = rows.flatMap((r) => [...r.matchAll(/class="place">([^<]+)/g)].map((m) => [m[1], decode(r.match(/<\/td><td>[^<]*<\/td><td>([^<]+)/)[1])]));
   assert.equal(marked.length, 21);
   for (const [place, skills] of Object.entries(expected)) assert.deepEqual(marked.filter((m) => m[0] === place).map((m) => m[1]), skills);
   assert.equal(rows.filter((r) => r.includes('<input')).length, 18);
   for (const row of panels.rowsOf('skills')) {
-    for (const place of rows[row].match(/data-place/g).keys()) {
+    for (const place of rows[row].match(/class="place"/g).keys()) {
       const to = panels.targetOf(row, place);
       assert.ok(cv[to.panel][to.row]);
       if (to.mark !== undefined) assert.ok(cv[to.panel][to.row].points[to.mark]);
@@ -136,4 +136,15 @@ test('the PDF has two pages and no phone number', () => {
   }
   assert.ok(parts.length > 2);
   for (const part of parts) assert.doesNotMatch(part, /\+371|tel:/i);
+});
+
+test('the glass bends the page around its middle, and stays exact where it is flat', async () => {
+  const { glassOf, pageAt } = await vite.ssrLoadModule('/src/terminal/glass.ts');
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${a} is not ${b}`));
+  const glass = glassOf(1440, 900, false);
+  near(pageAt(glass, 720, 450), [720, 450]);
+  const [x, y] = pageAt(glass, 100, 60);
+  near(pageAt(glass, 1340, 840), [1440 - x, 900 - y]);
+  assert.ok(x < 100 && y < 60);
+  near(pageAt(glassOf(390, 844, true), 17, 830), [17, 830]);
 });

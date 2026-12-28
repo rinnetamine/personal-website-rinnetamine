@@ -174,7 +174,7 @@ function Skills({ view, pick, invalid }: PanelProps) {
                 const at = mark ? mark.findIndex((m) => m[1] === id) : -1;
                 return at < 0
                   ? <td key={id} className="dot"><span aria-hidden="true">.</span></td>
-                  : <td key={id} className="x"><button aria-label={`X, open ${name}`} data-place={name} onClick={(e) => { e.stopPropagation(); pick(i, at); }}>X</button></td>;
+                  : <td key={id} className="x"><button aria-label={`X, open ${name}`} onClick={(e) => { e.stopPropagation(); pick(i, at); }}><span>X</span><span className="place">{name}</span></button></td>;
               })}
             </tr>
           );

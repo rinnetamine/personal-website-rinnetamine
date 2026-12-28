@@ -3,7 +3,7 @@ export const PERSPECTIVE = 1800;
 export const TILT = 13;
 /** How far a picked-up gadget hangs above the desk. */
 export const RISE = 420;
-export const WORLD = { w: 1600, h: 1000 };
+export const WORLD = { w: 1920, h: 1200 };
 export const LIGHT = { x: 352, y: 218, height: 250 };
 
 export const cam = { k: 1, x: 0, y: 0, w: 0, h: 0, rx: 0, ry: 0 };

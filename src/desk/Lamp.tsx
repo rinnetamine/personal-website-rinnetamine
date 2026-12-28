@@ -16,7 +16,7 @@ export function Lamp() {
   return (
     <div className="lamp">
       <i className="foot-shadow" style={{ left: BASE.x - 92, top: BASE.y - 92 }} />
-      <Slab from={2} to={16} gap={3.500} x={BASE.x - 92} y={BASE.y - 92} w={184} h={184}><circle cx={BASE.x} cy={BASE.y} r="90" fill="#85898c" /></Slab>
+      <Slab from={2} to={16} gap={3.500} x={BASE.x - 92} y={BASE.y - 92} w={184} h={184}><circle cx={BASE.x} cy={BASE.y} r="90" fill="var(--metal-side)" /></Slab>
       <Layer z={16} x={BASE.x - 92} y={BASE.y - 92} w={184} h={184}>
         <circle cx={BASE.x} cy={BASE.y} r="90" fill="url(#brushed)" stroke="#f7f8f8" />
         {Array.from({ length: 13 }, (_, i) => <circle key={i} cx={BASE.x} cy={BASE.y} r={12 + i * 6} fill="none" stroke={i % 2 ? '#fff' : '#8d9295'} strokeOpacity=".22" strokeWidth=".8" />)}
@@ -43,13 +43,13 @@ export function Lamp() {
           const r = 84 - 44 * t ** 1.7;
           return (
             <Layer key={i} z={LIGHT.height - 60 + t * 64} x={LIGHT.x - 86} y={LIGHT.y - 86} w={172} h={172}>
-              <circle cx={LIGHT.x} cy={LIGHT.y} r={r} fill={`hsl(204 5% ${10 + 7 * t}%)`} />
+              <circle cx={LIGHT.x} cy={LIGHT.y} r={r} fill={`color-mix(in srgb, var(--ink) ${100 - 14 * t}%, #fff)`} />
               <path d={`M${LIGHT.x - r * 0.98} ${LIGHT.y - r * 0.1}A${r} ${r} 0 0 1 ${LIGHT.x + r * 0.1} ${LIGHT.y - r * 0.98}`} fill="none" stroke="#fff" strokeOpacity={0.05 + 0.12 * t} strokeWidth="3" />
             </Layer>
           );
         })}
         <Layer z={LIGHT.height + 5} x={LIGHT.x - 86} y={LIGHT.y - 86} w={172} h={172}>
-          <circle cx={LIGHT.x} cy={LIGHT.y} r="40" fill="#303538" stroke="#50565a" />
+          <circle cx={LIGHT.x} cy={LIGHT.y} r="40" fill="color-mix(in srgb, var(--ink) 84%, #fff)" stroke="color-mix(in srgb, var(--ink) 65%, #fff)" />
           {Array.from({ length: 12 }, (_, i) => <rect key={i} x="-1.500" y="-33" width="3" height="13" rx="1.500" fill="#0d0f10" transform={`translate(${LIGHT.x} ${LIGHT.y}) rotate(${i * 30})`} />)}
           <circle cx={LIGHT.x} cy={LIGHT.y} r="13" fill="url(#steel)" /><Screw x={LIGHT.x} y={LIGHT.y} r={5} />
         </Layer>

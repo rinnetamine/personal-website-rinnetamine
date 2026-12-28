@@ -109,3 +109,9 @@ export const knock = () => {
   const tick = highpassed(71);
   return render(0.16, (t) => tick() * 0.35 * Math.exp(-t * 700) + modes(t, [[212, 0.9, 42], [534, 0.7, 60], [1130, 0.45, 95], [2710, 0.25, 160]]), 0.8);
 };
+
+export const plugClick = () => {
+  const scrape = highpassed(83);
+  return render(0.14, (t) => scrape() * 0.16 * Math.exp(-(((t - 0.02) / 0.012) ** 2)) + (t < 0.045 ? 0 : modes(t - 0.045, [[640, 0.9, 85], [1900, 0.5, 150], [3300, 0.3, 230]])), 0.75);
+};
+export const springSnap = () => render(0.3, (t) => modes(t, [[1250, 0.6, 24], [2130, 0.5, 30], [3790, 0.4, 46], [260, 0.8, 70]]), 0.6);

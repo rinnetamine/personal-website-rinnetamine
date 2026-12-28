@@ -2,39 +2,67 @@ import { useEffect, useLayoutEffect, useReducer, useRef, type PointerEvent, type
 import './desk.css';
 import { stopEverything, syncBeat, toggleMute, unlock } from './audio';
 import { D20, D20Back, D20Front } from './D20';
+import { camcorder } from './devices/camcorder';
+import { cybershot } from './devices/cybershot';
+import { ds3 } from './devices/ds3';
+import { flipper } from './devices/flipper';
+import { po33 } from './devices/po33';
+import { psp } from './devices/psp';
+import { switchlite } from './devices/switchlite';
 import { Lamp } from './Lamp';
-import { Defs, press, TurnOver, useDesk, vars } from './parts';
-import { SAMPLER, SamplerBack, SamplerFront } from './Sampler';
-import { get, set, type GadgetId } from './store';
-import { cam, PERSPECTIVE, reduced, RISE, runFrame, shadowAt, TILT, WORLD } from './view';
+import { Defs, useDesk, vars } from './parts';
+import { aim, DESK_SCALE, heldTransform, Solid, SolidShadow, type Device } from './solidbody';
+import { get, set, type GadgetId, type View } from './store';
+import { cam, reduced, RISE, runFrame, shadowAt, TILT, WORLD } from './view';
 
-const PLACES = {
-  sampler: { x: 742, y: 520, scale: 0.78, ...SAMPLER },
-  d20: { x: 1258, y: 548, scale: 0.6, ...D20 },
-};
-const TAPE = [
-  { name: 'handheld', x: 110, y: 716, w: 376, h: 196 },
-  { name: 'phone', x: 110, y: 372, w: 220, h: 280 },
-  { name: 'patch box', x: 566, y: 70, w: 430, h: 128 },
-  { name: 'camera', x: 1290, y: 176, w: 210, h: 150 },
+/** Centres on the desk, at 3 units per millimetre. */
+const DEVICES: { device: Device; x: number; y: number }[] = [
+  { device: ds3, x: 745, y: 318 },
+  { device: po33, x: 1125, y: 300 },
+  { device: camcorder, x: 1600, y: 368 },
+  { device: cybershot, x: 262, y: 545 },
+  { device: flipper, x: 985, y: 650 },
+  { device: switchlite, x: 440, y: 900 },
+  { device: psp, x: 1080, y: 925 },
 ];
-const OBSTACLES = [{ x: PLACES.sampler.x, y: PLACES.sampler.y, w: SAMPLER.w * PLACES.sampler.scale, h: SAMPLER.h * PLACES.sampler.scale }];
+const DIE = { x: 1640, y: 850, scale: 0.6 };
+const OBSTACLES = DEVICES.map(({ device, x, y }) => ({ x, y, w: device.w * DESK_SCALE, h: device.h * DESK_SCALE }));
+const placeOf = (id: GadgetId) => (id === 'd20' ? DIE : DEVICES.find(({ device }) => device.id === id)!);
+const PALETTES = ['powder', 'sage', 'lilac'];
+// shortcut: the address picks the colours (?palette=lilac) so that all three can be compared; keep one once Artjoms has chosen.
+const palette = PALETTES.find((name) => location.search.includes(name)) ?? 'powder';
 
+const LEVEL = { transform: `rotateX(${TILT}deg) rotateY(0deg)` };
+
+const putBack = () => set({ held: null, view: 'front', zoom: 1, look: null });
 const inert = (off: boolean) => (off ? { inert: '' } : {}) as object;
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
-/** Where a gadget must sit inside the tilted desk to end up flat and centred in front of the viewer. */
-function heldTransform(w: number, h: number) {
-  const size = Math.min((cam.w - 12) / w, (cam.h - 128) / h, 1.2);
-  const s = (size * (PERSPECTIVE - RISE)) / (PERSPECTIVE * cam.k);
-  const y = (RISE * Math.sin(rad(TILT)) - cam.y) / cam.k;
-  return `translate3d(${-cam.x / cam.k}px, ${y}px, ${(RISE * Math.cos(rad(TILT))) / cam.k}px) rotateX(${-TILT}deg) scale3d(${s}, ${s}, ${s})`;
+function CradleShadow() {
+  const held = useDesk((s) => s.held === 'd20');
+  const { x, y, scale } = DIE;
+  const { w, h } = D20;
+  const cast = shadowAt(x, y);
+  const shade = { left: x - w / 2, top: y - h / 2, width: w, height: h, borderRadius: '50%', background: 'var(--shadow)' };
+  return (
+    <>
+      <i className="shadow contact" style={{ ...shade, filter: 'blur(3px)', transform: `translate3d(${cast.x * 5}px, ${cast.y * 5}px, .4px) scale(${scale})`, opacity: held ? 0 : undefined }} />
+      <i className="shadow cast-far" style={{
+        ...shade, filter: `blur(${held ? 44 : 9}px)`, opacity: held ? 0.26 : undefined,
+        transform: held
+          ? `translate3d(${-cam.x / cam.k - x + cast.x * 110}px, ${-cam.y / cam.k - y + cast.y * 110}px, .5px) scale(${scale * 1.35})`
+          : `translate3d(${cast.x * 14}px, ${cast.y * 14}px, .5px) scale(${scale})`,
+      }} />
+    </>
+  );
 }
 
-function Gadget({ id, name, round, front, back, thick }: { id: GadgetId; name: string; round?: boolean; front: ReactNode; back: ReactNode; thick: number }) {
-  const held = useDesk((s) => s.held === id);
-  const flipped = useDesk((s) => s.held === id && s.flipped);
-  const { x, y, w, h, scale } = PLACES[id];
+/** The die's cradle. Unlike the devices it can be used without picking it up. */
+function Cradle() {
+  const held = useDesk((s) => s.held === 'd20');
+  const flipped = useDesk((s) => s.held === 'd20' && s.view === 'back');
+  const { x, y, scale } = DIE;
+  const { w, h } = D20;
   const box = useRef<HTMLDivElement>(null);
   const pick = useRef<HTMLButtonElement>(null);
   const wasHeld = useRef(false);
@@ -46,73 +74,53 @@ function Gadget({ id, name, round, front, back, thick }: { id: GadgetId; name: s
     wasHeld.current = held;
   }, [held]);
 
-  const flip = () => {
-    set({ flipped: !flipped });
-    // Wait for React to make the other side reachable.
-    requestAnimationFrame(() => box.current!.querySelector<HTMLElement>(`[data-turn=${flipped ? 'front' : 'back'}]`)?.focus({ preventScroll: true }));
-  };
-
-  const shade = { left: x - w / 2, top: y - h / 2, width: w, height: h, borderRadius: round ? '50%' : 18 };
   return (
-    <>
-      <i className="shadow contact" style={{ ...shade, transform: `translate3d(${cast.x * 5}px, ${cast.y * 5}px, .4px) scale(${scale})`, opacity: held ? 0 : undefined }} />
-      <i className="shadow cast-far" style={{
-        ...shade,
-        transform: held
-          ? `translate3d(${-cam.x / cam.k - x + cast.x * 110}px, ${-cam.y / cam.k - y + cast.y * 110}px, .5px) scale(${scale * 1.35})`
-          : `translate3d(${cast.x * thick * scale}px, ${cast.y * thick * scale}px, .5px) scale(${scale})`,
-        opacity: held ? 0.3 : undefined, filter: `blur(${held ? 44 : 9}px)`,
-      }} />
-      <div ref={box} className={`gadget ${held ? 'held' : ''}`} role="group" aria-label={name} tabIndex={-1}
-        onPointerDown={(e) => { if (held) e.stopPropagation(); }}
-        style={{
-          left: -w / 2, top: -h / 2, width: w, height: h, ...vars({ '--cx': cast.x, '--cy': cast.y }),
-          transform: held ? heldTransform(w, h) : `translate3d(${x}px, ${y}px, 1px) rotateX(0deg) scale3d(${scale}, ${scale}, ${scale})`,
-        }}>
-        <div className="flipper" style={{ transform: `rotateY(${flipped ? 180 : 0}deg)` }}>
-          <div className="side" {...inert(!held && id !== 'd20' || flipped)}>
-            {front}
-            {held && <TurnOver x={round ? 253 : w - 104} y={round ? 348 : 2} z={round ? 25 : 8} onClick={flip} />}
-          </div>
-          <div className="side back" {...inert(!flipped)}>
-            {back}
-            {held && <TurnOver x={round ? 253 : w - 104} y={round ? 348 : 2} z={round ? 2 : 1} onClick={flip} back />}
-          </div>
-        </div>
-        {!held && <button ref={pick} type="button" className={`pick ${round ? 'round' : ''}`} aria-label={`pick up the ${name}`} data-place={id}
-          style={{ transform: `translateZ(${round ? 27 : 36}px)` }} onClick={() => set({ held: id, flipped: false })} />}
+    <div ref={box} className={`gadget ${held ? 'held' : ''}`} role="group" aria-label="electronic d20" tabIndex={-1} data-device="d20"
+      onPointerDown={(e) => { if (held) e.stopPropagation(); }}
+      style={{
+        left: -w / 2, top: -h / 2, width: w, height: h, ...vars({ '--cx': cast.x, '--cy': cast.y }),
+        transform: held ? heldTransform(w, h, 1, { x: 0, y: 0 }, 1.2) : `translate3d(${x}px, ${y}px, 1px) rotateX(0deg) scale3d(${scale}, ${scale}, ${scale})`,
+      }}>
+      <div className="flipper" style={{ transform: `rotateY(${flipped ? 180 : 0}deg)` }}>
+        <div className="side" {...inert(flipped)}><D20Front at={DIE} scale={scale} obstacles={OBSTACLES} /></div>
+        {held && <div className="side back" {...inert(!flipped)}><D20Back /></div>}
       </div>
-    </>
+      {!held && <button ref={pick} type="button" className="pick round" aria-label="pick up the electronic d20" data-place="d20"
+        style={{ transform: 'translateZ(27px)' }} onClick={() => set({ held: 'd20', view: 'front', zoom: 1, look: null })} />}
+    </div>
   );
 }
 
-/** Torn strips of masking tape around the places that are still empty. */
-function Tape() {
-  const strip = (x: number, y: number, length: number, vertical: boolean, seed: number) => {
-    const j = (n: number) => ((seed * 37 + n * 53) % 7) - 3;
-    return (
-      <g key={`${x} ${y} ${vertical}`} transform={`translate(${x} ${y}) ${vertical ? 'rotate(90)' : ''} rotate(${j(1) * 0.18})`}>
-        <path className="tape-shadow" d={`M1 -7H${length + 1}V11H1Z`} />
-        <path className="tape" d={`M${j(2) * 0.6} -9L${3 + j(3) * 0.5} -5 ${j(4) * 0.5} -1 ${3} 4 ${j(5) * 0.5} 9H${length + j(6) * 0.6}L${length - 3} 5 ${length + j(7) * 0.5} 0 ${length - 3} -4 ${length} -9Z`} />
-        <path className="tape-fold" d={`M4 -5H${length - 5}M4 2.500H${length - 5}M4 6H${length - 5}`} />
-      </g>
-    );
-  };
+/** A scene of its own for one device, moved together with the desk's. */
+function Own({ id, children }: { id: GadgetId; children: ReactNode }) {
+  const held = useDesk((s) => s.held === id);
+  return <div className={`scene own ${held ? 'up' : ''}`} style={LEVEL}><div className="world">{children}</div></div>;
+}
+
+const GLYPHS: Record<View, string> = {
+  front: 'M5 6H19V18H5Z', back: 'M5 6H19V18H5ZM9 6L5 10M13 6L5 14M17 6L7 16M19 8L9 18M19 12L13 18',
+  top: 'M5 9H19V18H5ZM4 5.500H20', bottom: 'M5 6H19V15H5ZM4 18.500H20', left: 'M9 6H19V18H9ZM5.500 5V19', right: 'M5 6H15V18H5ZM18.500 5V19',
+};
+/** Turns, magnifies and puts back whatever is in hand. */
+function ViewBar({ held }: { held: GadgetId }) {
+  const view = useDesk((s) => s.view);
+  const zoom = useDesk((s) => s.zoom);
+  const views = held === 'd20' ? { front: 'front', back: 'guide' } : DEVICES.find(({ device }) => device.id === held)!.device.views;
   return (
-    <svg className="layer mat tape-sheet" width={WORLD.w} height={WORLD.h} viewBox={`0 0 ${WORLD.w} ${WORLD.h}`} style={{ transform: 'translateZ(.3px)' }} aria-hidden="true">
-      {TAPE.map(({ name, x, y, w, h }, n) => (
-        <g key={name}>
-          {[[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]].flatMap(([cx, cy, sx, sy], i) => [
-            strip(sx > 0 ? cx - 9 : cx - 47, cy, 56, false, n * 8 + i),
-            strip(cx, sy > 0 ? cy - 2 : cy - 48, 50, true, n * 8 + i + 4),
-          ])}
-          <g transform={`translate(${x + w / 2} ${y + h / 2})`}>
-            {strip(-52, 0, 104, false, n + 60)}
-            <text className="label" textAnchor="middle" y="4.500" fontSize="13" fill="#3c4144">{name}</text>
-          </g>
-        </g>
+    <div className="viewbar" role="group" aria-label="turn it over" onPointerDown={(e) => e.stopPropagation()}>
+      {(Object.entries(views) as [View, string][]).map(([side, name]) => (
+        <button key={side} type="button" data-view={side} aria-pressed={view === side} aria-label={`${side}: ${name}`}
+          onClick={() => { set({ view: side, look: null }); if (view === side) aim(side); }}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={GLYPHS[side]} fillRule="evenodd" className={side === 'front' ? 'full' : ''} /></svg><span>{name}</span>
+        </button>
       ))}
-    </svg>
+      {held !== 'd20' && <button type="button" data-zoom={zoom} aria-label={`magnify, now ${zoom} times`} onClick={() => set({ zoom: zoom === 4 ? 1 : zoom * 2, look: null })}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 4a6 6 0 1 0 .010 0M14.500 14.500L20 20M7.500 10H12.500M10 7.500V12.500" /></svg><span>{zoom}x</span>
+      </button>}
+      <button type="button" data-putback="" aria-label="put it back" onClick={putBack}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4V15M7 10.500L12 15.500 17 10.500M4 19.500H20" /></svg><span>put back</span>
+      </button>
+    </div>
   );
 }
 
@@ -130,8 +138,7 @@ export default function Desk() {
   const lamp = useDesk((s) => s.lamp);
   const held = useDesk((s) => s.held);
   const root = useRef<HTMLDivElement>(null);
-  const scene = useRef<HTMLDivElement>(null);
-  const world = useRef<HTMLDivElement>(null);
+  const move = (part: '.scene' | '.world', transform: string) => root.current!.querySelectorAll<HTMLElement>(part).forEach((el) => { el.style.transform = transform; });
   const pointer = useRef({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; moved: boolean; vx: number; vy: number; t: number } | null>(null);
   const glide = useRef({ x: 0, y: 0 });
@@ -142,7 +149,7 @@ export default function Desk() {
     // x and y place the world's top left corner relative to the middle of the screen.
     cam.x = Math.min(roomX, Math.max(-roomX, x + (WORLD.w * cam.k) / 2)) - (WORLD.w * cam.k) / 2;
     cam.y = Math.min(roomY, Math.max(-roomY, y + (WORLD.h * cam.k) / 2)) - (WORLD.h * cam.k) / 2;
-    world.current!.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale3d(${cam.k}, ${cam.k}, ${cam.k})`;
+    move('.world', `translate3d(${cam.x}px, ${cam.y}px, 0) scale3d(${cam.k}, ${cam.k}, ${cam.k})`);
   };
   const centreOn = (x: number, y: number) => pan(-x * cam.k, -y * cam.k);
 
@@ -151,7 +158,7 @@ export default function Desk() {
       const first = !cam.w;
       const middle = { x: -cam.x / cam.k, y: -cam.y / cam.k };
       Object.assign(cam, { w: innerWidth, h: innerHeight, k: Math.max(innerWidth / WORLD.w, innerHeight / WORLD.h) });
-      if (first) centreOn(PLACES.sampler.x + (cam.w > 700 ? 58 : 0), PLACES.sampler.y);
+      if (first) centreOn(cam.w > 700 ? WORLD.w / 2 : placeOf('po33').x, cam.w > 700 ? WORLD.h / 2 : placeOf('po33').y);
       else centreOn(middle.x, middle.y);
       redraw();
     };
@@ -176,7 +183,7 @@ export default function Desk() {
         const deep = Math.cos(rad(TILT)) * RISE, tilt = rad(TILT + cam.rx);
         const x = deep * Math.sin(rad(cam.ry));
         const y = Math.sin(rad(TILT)) * RISE * Math.cos(tilt) - deep * Math.cos(rad(cam.ry)) * Math.sin(tilt);
-        scene.current!.style.transform = `translate(${-x * orbit}px, ${-y * orbit}px) rotateX(${TILT + cam.rx}deg) rotateY(${cam.ry}deg)`;
+        move('.scene', `translate(${-x * orbit}px, ${-y * orbit}px) rotateX(${TILT + cam.rx}deg) rotateY(${cam.ry}deg)`);
       }
       if (!drag.current && !get().held && Math.hypot(glide.current.x, glide.current.y) > 0.2) {
         glide.current.x *= 0.93;
@@ -186,7 +193,7 @@ export default function Desk() {
       runFrame(now);
     };
     id = requestAnimationFrame(loop);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') set({ held: null, flipped: false }); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') putBack(); };
     addEventListener('keydown', onKey);
     addEventListener('pointerup', unlock);
     return () => { cancelAnimationFrame(id); removeEventListener('keydown', onKey); removeEventListener('pointerup', unlock); };
@@ -209,26 +216,27 @@ export default function Desk() {
   };
 
   return (
-    <main ref={root} className={`desk ${lamp ? '' : 'dark'} ${held ? 'holding' : ''}`}
+    <main ref={root} data-palette={palette} className={`desk ${lamp ? '' : 'dark'} ${held ? 'holding' : ''}`}
       onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, moved: false, vx: 0, vy: 0, t: 0 }; glide.current = { x: 0, y: 0 }; }}
-      onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { drag.current = null; }}>
-      <h1 className="sr">desk of small instruments</h1>
+      onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { drag.current = null; }}
+      onFocus={(e) => {
+        const id = (e.target as HTMLElement).dataset.place as GadgetId | undefined;
+        if (id && cam.w < WORLD.w * cam.k - 1 && e.target.matches(':focus-visible')) { const place = placeOf(id); centreOn(place.x, place.y); }
+      }}>
+      <h1 className="sr">desk of gadgets that play together</h1>
       <Defs />
-      <div ref={scene} className="scene" style={{ transform: `rotateX(${TILT}deg) rotateY(0deg)` }}>
-        <div ref={world} className="world"
-          onFocus={(e) => {
-            const place = PLACES[(e.target as HTMLElement).dataset.place as GadgetId];
-            if (place && cam.w < WORLD.w * cam.k - 1 && e.target.matches(':focus-visible')) centreOn(place.x, place.y);
-          }}>
-          <div className="surface" onClick={() => { if (get().held) set({ held: null, flipped: false }); }}><i className="lit-top" /><i className="screen-spill" /></div>
-          <Tape />
+      <div className="scene" style={LEVEL}>
+        <div className="world">
+          <div className="surface" onClick={() => { if (get().held) putBack(); }}><i className="lit-top" /><i className="screen-spill" /></div>
+          {DEVICES.map((place) => <SolidShadow key={place.device.id} {...place} />)}
+          <CradleShadow />
           <Lamp />
-          <Gadget id="sampler" name="sampler" thick={26} front={<SamplerFront />} back={<SamplerBack />} />
-          <Gadget id="d20" name="electronic d20" round thick={24} back={<D20Back />}
-            front={<D20Front at={PLACES.d20} scale={PLACES.d20.scale} obstacles={OBSTACLES} />} />
         </div>
       </div>
+      {DEVICES.map((place) => <Own key={place.device.id} id={place.device.id}><Solid {...place} /></Own>)}
+      <Own id="d20"><Cradle /></Own>
       <Panel />
+      {held && <ViewBar held={held} />}
     </main>
   );
 }

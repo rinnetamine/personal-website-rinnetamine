@@ -63,10 +63,10 @@ export const Defs = () => (
         <stop offset="0" stopColor="#f3f4f4" /><stop offset=".45" stopColor="#a9adb0" /><stop offset="1" stopColor="#6f7478" />
       </linearGradient>
       <linearGradient id="brushed" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#dfe2e3" /><stop offset=".5" stopColor="#c0c4c6" /><stop offset="1" stopColor="#a2a7aa" />
+        <stop offset="0" stopColor="var(--metal-light)" /><stop offset=".5" stopColor="var(--metal)" /><stop offset="1" stopColor="var(--metal-side)" />
       </linearGradient>
       <radialGradient id="puck" cx=".35" cy=".3" r=".85">
-        <stop offset="0" stopColor="#fbfbfa" /><stop offset=".6" stopColor="#e9eaea" /><stop offset="1" stopColor="#cdd0d1" />
+        <stop offset="0" stopColor="var(--metal-light)" /><stop offset=".6" stopColor="var(--metal)" /><stop offset="1" stopColor="var(--metal-side)" />
       </radialGradient>
       <radialGradient id="well" cx=".6" cy=".65" r=".7">
         <stop offset="0" stopColor="#3a3e41" /><stop offset="1" stopColor="#121415" />
@@ -76,19 +76,6 @@ export const Defs = () => (
       </linearGradient>
     </defs>
   </svg>
-);
-
-const Turn = () => (
-  <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
-    <path d="M4 9.5C5.5 6 9 4.5 12 4.5c4 0 7 2.200 8 5.500" /><path d="M20.500 4.500V10.500H14.500" />
-    <path d="M4 14.500h16v4H4z" />
-  </svg>
-);
-export const TurnOver = ({ x, y, z, onClick, back }: { x: number; y: number; z: number; onClick: () => void; back?: boolean }) => (
-  <button type="button" className="turn mat" style={{ left: x, top: y, transform: `translateZ(${z}px)` }} onClick={onClick}
-    aria-label={back ? 'turn back to the front' : 'turn over to read the guide'} data-turn={back ? 'back' : 'front'}>
-    <Turn />
-  </button>
 );
 
 export const vars = (values: Record<string, string | number>) => values as CSSProperties;

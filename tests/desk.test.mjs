@@ -12,7 +12,7 @@ const urls = {};
 for (const name of ['pattern', 'store'])
   urls[name] = `data:text/javascript;base64,${Buffer.from(await load(name)).toString('base64')}`;
 const p = await import(urls.pattern);
-const { get, set, rollPattern, undoRoll, toggle, setTempo } = await import(urls.store);
+const { get, set, rollPattern, undoRoll, toggle, setTempo, chainKey, nextBar, lockStep, toneAt, pastePattern, clearPattern } = await import(urls.store);
 
 test('a step toggles on with its note, off again, and leaves the source pattern alone', () => {
   const empty = p.emptyPattern();
@@ -70,4 +70,31 @@ test('one undo restores the pattern from before the roll, even from another patt
   undoRoll();
   assert.deepEqual(get().patterns[0], before);
   assert.equal(get().undo, null);
+});
+
+test('patterns chain in order, and a chain made while playing waits for the next bar', () => {
+  set({ playing: false, used: false });
+  for (const i of [0, 0, 2]) chainKey(i);
+  assert.deepEqual(get().chain, [0, 0, 2]);
+  const heard = Array.from({ length: 4 }, () => { nextBar(); return get().pattern; });
+  assert.deepEqual(heard, [0, 2, 0, 0]);
+  set({ playing: true, used: false });
+  chainKey(7);
+  assert.equal(get().pattern, 0);
+  nextBar();
+  assert.equal(get().pattern, 7);
+  set({ playing: false });
+});
+
+test('a lock changes one step, and travels with a pasted pattern along with its effects', () => {
+  set({ pattern: 1, locks: {}, stepFx: { '1.3': 6, '11.5': 2 } });
+  lockStep(1, 4, 3, { filter: -0.5 });
+  assert.equal(toneAt(4, 3).filter, -0.5);
+  assert.equal(toneAt(4, 2).filter, 0);
+  pastePattern(10);
+  assert.equal(toneAt(4, 3, 10).filter, -0.5);
+  assert.equal(get().stepFx['10.3'], 6);
+  clearPattern();
+  assert.equal(toneAt(4, 3).filter, 0);
+  assert.deepEqual(get().stepFx, { '10.3': 6, '11.5': 2 });
 });

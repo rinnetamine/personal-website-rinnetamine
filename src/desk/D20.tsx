@@ -98,7 +98,7 @@ export function D20Front({ at, scale, obstacles }: { at: { x: number; y: number 
   const home = useRef<{ x: number; y: number; start: number } | null>(null);
   const grab = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; trail: { x: number; y: number; t: number }[] } | null>(null);
 
-  const settle = (result: number) => { rollPattern(result); show('d20', result); };
+  const settle = (result: number) => { rollPattern(result); show(String(result)); };
 
   const launch = (v: { x: number; y: number }) => {
     const result = 1 + Math.floor(Math.random() * 20);
@@ -187,7 +187,7 @@ export function D20Front({ at, scale, obstacles }: { at: { x: number; y: number 
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || run.current) return;
     e.stopPropagation();
-    if (get().held !== null) { if (get().held === 'd20') return; set({ held: null, flipped: false }); }
+    if (get().held !== null) { if (get().held === 'd20') return; set({ held: null, view: 'front' }); }
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = toWorld(e.clientX, e.clientY);
     home.current = null;
@@ -211,7 +211,7 @@ export function D20Front({ at, scale, obstacles }: { at: { x: number; y: number 
     const g = grab.current;
     grab.current = null;
     if (!g) return;
-    if (!g.moved) { set({ held: 'd20', flipped: false }); return; }
+    if (!g.moved) { set({ held: 'd20', view: 'front', zoom: 1, look: null }); return; }
     const first = g.trail[0], last = g.trail[g.trail.length - 1];
     const dt = first && e.timeStamp - first.t < 160 ? Math.max(0.016, (e.timeStamp - first.t) / 1000) : 1;
     let vx = first ? (last.x - first.x) / dt : 0, vy = first ? (last.y - first.y) / dt : 0;
@@ -225,11 +225,11 @@ export function D20Front({ at, scale, obstacles }: { at: { x: number; y: number 
 
   return (
     <>
-      <Slab from={2} to={24} gap={4} w={400} h={400}><path d={PUCK} fill="#b4b8ba" /></Slab>
+      <Slab from={2} to={24} gap={4} w={400} h={400}><path d={PUCK} fill="var(--metal-side)" /></Slab>
       <Layer z={24} w={400} h={400}>
         <path d={PUCK} fill="url(#puck)" stroke="#fff" strokeWidth="1.500" />
         <path d={PUCK} fill="none" stroke="#a9adaf" strokeWidth=".8" transform="translate(6 6) scale(.97)" />
-        <circle cx={C} cy={C} r="134" fill="#c6cacc" /><circle cx={C} cy={C} r="131" fill="url(#well)" />
+        <circle cx={C} cy={C} r="134" fill="var(--metal-side)" /><circle cx={C} cy={C} r="131" fill="url(#well)" />
         <circle cx={C} cy={C} r="104" fill="none" stroke="#42474a" /><circle cx={C} cy={C} r="60" fill="none" stroke="#42474a" />
         <g className="label" fill="#33383b" fontSize="11">
           <text x="80" y="82" fontSize="13" transform="rotate(-45 80 82)" textAnchor="middle">odds 20</text>
@@ -291,7 +291,7 @@ export function D20Back() {
       ))}
       <div className="guide mat" style={{ left: 92, top: 108, width: 216 }}>
         <p>drag the die and let go.</p>
-        <p>1 leaves the sampler&rsquo;s pattern almost empty, 20 fills it up.</p>
+        <p>1 leaves the pocket operator’s pattern almost empty, 20 fills it up.</p>
         <p>undo brings the old pattern back.</p>
       </div>
     </>

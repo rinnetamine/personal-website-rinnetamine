@@ -94,9 +94,8 @@ export const marks: Record<string, ['jobs' | 'projects', string, number?][]> = {
   'C#': [['jobs', 'offseq', 0]],
   'HTML / CSS': [['jobs', 'avbaltic'], ['jobs', 'offseq']],
   'Git / GitHub': [['jobs', 'avbaltic'], ['jobs', 'offseq']],
-  'CTF competitions': [['projects', 'martina-ctf', 0]],
 };
-const places = [['swedbank', 'Swedbank'], ['avbaltic', 'AVBaltic'], ['offseq', 'OffSeq'], ['martina-ctf', 'CTF 2026']];
+const places = [['swedbank', 'Swedbank'], ['avbaltic', 'AVBaltic'], ['offseq', 'OffSeq']];
 export const skills = hardSkills.flatMap((g) => g.skills.map((name, i) => ({ name, group: i ? '' : g.name })));
 
 /** Rows that can be selected on a panel. */
@@ -161,7 +160,7 @@ function Records({ view, pick, invalid }: PanelProps) {
 function Skills({ view, pick, invalid }: PanelProps) {
   return (
     <table className="list skills">
-      <colgroup>{[3, 24, 30, 12, 12, 12, 12].map((w, i) => <col key={i} style={{ width: `${w}ch` }} />)}</colgroup>
+      <colgroup>{[3, 24, 30, 12, 12, 24].map((w, i) => <col key={i} style={{ width: `${w}ch` }} />)}</colgroup>
       <thead><tr><th><abbr title="Select">S</abbr></th><th>Group</th><th>Skill</th>{places.map(([id, name]) => <th key={id}>{name}</th>)}</tr></thead>
       <tbody>
         {skills.map((s, i) => {

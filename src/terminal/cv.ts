@@ -26,7 +26,6 @@ export const hardSkills: HardSkill[] = [
   { id: 'support', name: 'IT Support', skills: ['Helpdesk support', 'ticketing systems', 'MFA, access & device issues', 'project & user docs'] },
   { id: 'infrastructure', name: 'Infrastructure', skills: ['Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'networking basics'] },
   { id: 'development', name: 'Development', skills: ['Laravel / PHP', 'SQL / MariaDB', 'C#', 'HTML / CSS', 'Git / GitHub'] },
-  { id: 'security', name: 'Security', skills: ['CTF competitions', 'TryHackMe labs'] },
 ];
 
 export const jobs: Job[] = [

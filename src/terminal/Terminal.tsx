@@ -1,195 +1,235 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
-import Session, { Command, Ps1 } from './Session';
-import { grep, matches } from './search';
+import { contact, person } from './cv';
+import { find } from './search';
+import { nameOf, Out, panels, rowsOf, targetOf, type PanelId, type View } from './Panels';
+import PlainCv from './PlainCv';
 import './terminal.css';
 
-const places = ['about', 'experience', 'skills', 'projects', 'education', 'recommendation', 'contact'];
-const blocks: Record<string, string> = { whoami: 'contact', last: 'jobs', xxd: 'projects-martina-ctf' };
-const commands = [...places, 'grep', 'print', 'clear', 'help'];
+const keys: [string, string, PanelId?][] = [
+  ['1', 'Jobs', 'jobs'], ['2', 'Skills', 'skills'], ['3', 'Projects', 'projects'], ['4', 'Education', 'education'],
+  ['5', 'Letter', 'letter'], ['6', 'About', 'about'], ['7', 'Plain CV', 'plain'], ['/', 'Find'], ['P', 'Print'], ['Esc', 'Back'],
+];
 
-const help = (
-  <dl>
-    <dt className="dim">go to</dt><dd>{places.join(' ')}</dd>
-    <dt>grep azure</dt><dd>only the lines with that word, -w for whole words</dd>
-    <dt>print</dt><dd>print or save as PDF</dd>
-    <dt>clear</dt><dd>back to the full CV, same as Escape</dd>
-  </dl>
-);
-
-interface Search { command: string; query: string; word: boolean }
-
-function parseGrep(command: string): Search {
-  const args = command.trim().split(/\s+/).slice(1);
-  const flags = args.filter((a) => /^-[a-z]+$/i.test(a));
-  const query = args.filter((a) => !flags.includes(a)).join(' ').replace(/^(["'])(.*)\1$/, '$2').trim();
-  return { command: command.trim(), query, word: flags.some((f) => f.includes('w')) };
-}
-
-function Marked({ text, query, word }: { text: string } & Omit<Search, 'command'>) {
-  const parts: ReactNode[] = [];
-  let at = 0;
-  for (const [start, end] of matches(text, query, word)) {
-    parts.push(text.slice(at, start), <mark key={start}>{text.slice(start, end)}</mark>);
-    at = end;
-  }
-  return <>{parts}{text.slice(at)}</>;
-}
-
-const countOf = (found: Map<string, string[]>) => {
-  const n = [...found.values()].flat().length;
-  return `${n} matching ${n === 1 ? 'line' : 'lines'}`;
+const letters: Record<string, string[]> = {
+  A: [' ### ', '#   #', '#####', '#   #', '#   #'],
+  R: ['#### ', '#   #', '#### ', '#  # ', '#   #'],
+  T: ['#####', '  #  ', '  #  ', '  #  ', '  #  '],
+  J: ['  ###', '   # ', '   # ', '#  # ', ' ##  '],
+  O: [' ### ', '#   #', '#   #', '#   #', ' ### '],
+  M: ['#   #', '## ##', '# # #', '#   #', '#   #'],
+  S: [' ####', '#    ', ' ### ', '    #', '#### '],
+  D: ['#### ', '#   #', '#   #', '#   #', '#### '],
+  V: ['#   #', '#   #', '#   #', ' # # ', '  #  '],
+  I: ['###', ' # ', ' # ', ' # ', '###'],
+  L: ['#    ', '#    ', '#    ', '#    ', '#####'],
 };
+/** Every big letter is built from its own small one. */
+const banner = (word: string) => [0, 1, 2, 3, 4].map((y) => [...word].map((c) => letters[c][y].replaceAll('#', c)).join('  ')).join('\n');
+
+type State = View & { depth: number };
+const isPanel = (id: string): id is PanelId => id === 'plain' || (id !== 'find' && id in panels);
+
+function start(): State {
+  if (typeof window === 'undefined') return { panel: 'jobs', row: 0, depth: 0 };
+  if (history.state?.panel) return history.state;
+  const id = location.hash.slice(1);
+  return { panel: isPanel(id) ? id : 'jobs', row: 0, depth: 0 };
+}
+
+const optionOf = (view: View) => (view.panel === 'find' ? `find ${view.query}` : '');
+const foundText = (query: string) => { const n = find(query).count; return `${n} ${n === 1 ? 'line' : 'lines'} found`; };
+/** Opening a panel must not bring up the keyboard of a phone. */
+const hasMouse = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 export default function Terminal() {
-  const [search, setSearch] = useState<Search | null>(null);
-  const [output, setOutput] = useState<ReactNode>(null);
+  const [view, setView] = useState<State>(start);
+  const [value, setValue] = useState(() => optionOf(view));
+  const [caret, setCaret] = useState(value.length);
+  const [message, setMessage] = useState('');
   const [said, setSaid] = useState('');
-  const [value, setValue] = useState('');
-  const [cursor, setCursor] = useState(0);
-  const [booting, setBooting] = useState(true);
-  const input = useRef<HTMLInputElement>(null);
-  const field = useRef<HTMLSpanElement>(null);
-  const results = useRef<HTMLElement>(null);
-  const before = useRef<{ scroll: number; focus: Element | null }>({ scroll: 0, focus: null });
-  const history = useRef<string[]>([]);
-  const recalled = useRef(0);
+  const [busy, setBusy] = useState(false);
+  const [position, setPosition] = useState('009/015');
+  const option = useRef<HTMLInputElement>(null);
+  const screen = useRef<HTMLDivElement>(null);
+  const timer = useRef(0);
 
-  const found = search && grep(search.query, search.word);
-  const typing = () => document.activeElement === input.current;
+  const type = (text: string) => { setValue(text); setCaret(text.length); };
+  const home = () => { if (hasMouse()) option.current?.focus({ preventScroll: true }); };
 
-  function edit(text: string) {
-    setValue(text);
-    setCursor(text.length);
+  /** Like a real block-mode screen: the system is busy for a moment, then the whole panel is there. */
+  function send(change: () => void) {
+    clearTimeout(timer.current);
+    setMessage('');
+    const show = () => { flushSync(() => { setBusy(false); change(); }); home(); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
+    setBusy(true);
+    timer.current = window.setTimeout(show, 120);
   }
 
-  function clear() {
-    edit('');
-    setOutput(null);
-    if (!search) return;
-    flushSync(() => { setSearch(null); setSaid('Full CV'); });
-    window.scrollTo(0, before.current.scroll);
-    if (!typing()) (before.current.focus as HTMLElement | null)?.focus({ preventScroll: true });
-  }
-
-  function jump(id: string) {
-    const target = document.getElementById(id)!;
-    const heading = target.querySelector<HTMLElement>('h2, h3')!;
-    flushSync(() => { setSearch(null); setOutput(null); setSaid(heading.querySelector('.title')?.textContent ?? heading.textContent!); });
-    target.scrollIntoView();
-    if (!typing()) heading.focus({ preventScroll: true });
-  }
-
-  function run(command: string) {
-    const typed = command.trim();
-    if (!typed) return;
-    history.current.push(typed);
-    recalled.current = history.current.length;
-    setBooting(false);
-    setOutput(null);
-    setSaid('');
-    const name = typed.split(/\s+/)[0].toLowerCase();
-    if (name === 'grep') {
-      const next = parseGrep(typed);
-      if (!next.query) return setOutput('usage: grep azure');
-      if (!search) before.current = { scroll: window.scrollY, focus: document.activeElement };
-      flushSync(() => { setSearch(next); setSaid(countOf(grep(next.query, next.word))); });
+  function open(next: View) {
+    type(optionOf(next));
+    send(() => {
+      const state = { ...next, depth: view.depth + 1 };
+      const same = next.panel === view.panel && next.query === view.query;
+      if (same) state.depth = view.depth;
+      history[same ? 'replaceState' : 'pushState'](state, '', `#${next.panel}`);
+      setView(state);
+      setSaid(next.query ? foundText(next.query) : [next.panel === 'plain' ? 'Plain CV' : panels[next.panel].title, nameOf(next)].filter(Boolean).join(', '));
       window.scrollTo(0, 0);
-      if (!typing()) results.current!.querySelector('h2')!.focus({ preventScroll: true });
-    } else if (places.includes(typed.toLowerCase())) jump(typed.toLowerCase());
-    else if (blocks[name]) jump(blocks[name]);
-    else if (typed.toLowerCase() === 'print') window.print();
-    else if (typed.toLowerCase() === 'help') setOutput(help);
-    else if (typed.toLowerCase() === 'clear') clear();
-    else setOutput(<>command not found: {typed}<br /><span className="dim">help lists the commands</span></>);
+    });
   }
 
-  function complete(e: KeyboardEvent) {
-    const start = value.toLowerCase();
-    const options = commands.filter((c) => c.startsWith(start));
-    if (!start || e.shiftKey || !options.length || options.includes(start)) return;
-    let shared = options[0];
-    while (!options.every((o) => o.startsWith(shared))) shared = shared.slice(0, -1);
-    const list = options.join(' ');
-    if (shared === start && output === list) return; // a second Tab leaves the prompt
+  /** Changes that stay on the panel, such as another row, happen at once. */
+  function change(part: Partial<View>) {
+    const state = { ...view, mark: undefined, ...part };
+    history.replaceState(state, '');
+    setView(state);
+    setMessage('');
+  }
+
+  const pick = (row: number) => open(view.panel === 'skills' ? targetOf(row) : { panel: view.panel, row });
+
+  function move(step: number) {
+    const rows = rowsOf(view.panel);
+    const row = rows[rows.indexOf(view.row) + step];
+    if (row === undefined) return;
+    const inField = document.activeElement?.classList.contains('select');
+    flushSync(() => { change({ row }); setSaid(nameOf({ ...view, row })); });
+    if (inField) screen.current!.querySelector<HTMLElement>('tr.on .select')!.focus();
+  }
+
+  function back() {
+    if (view.depth > 0) history.back();
+    else if (view.panel !== 'jobs') open({ panel: 'jobs', row: 0 });
+  }
+
+  function startFind() {
+    const show = () => { type('find '); option.current!.focus({ preventScroll: true }); };
+    if (view.panel !== 'plain') return show();
+    // A phone opens its keyboard only inside the tap itself, so there is no pause here.
+    const state = { panel: 'jobs' as const, row: 0, depth: view.depth + 1 };
+    history.pushState(state, '', '#jobs');
+    flushSync(() => setView(state));
+    show();
+  }
+
+  function press(key: string) {
+    const panel = keys.find(([k]) => k === key)?.[2];
+    if (panel) open({ panel, row: 0 });
+    else if (key === '/') startFind();
+    else if (key === 'P') window.print();
+    else if (key === 'Esc') back();
+  }
+
+  function submit(e: FormEvent) {
     e.preventDefault();
-    edit(shared);
-    setOutput(options.length > 1 ? list : null);
-  }
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Tab') complete(e);
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      const next = recalled.current + (e.key === 'ArrowUp' ? -1 : 1);
-      recalled.current = Math.max(0, Math.min(history.current.length, next));
-      edit(history.current[recalled.current] ?? '');
-    }
+    const text = value.trim();
+    const query = text.match(/^(?:find|f|\/)\s+(.+)$/i)?.[1];
+    if (query) open({ panel: 'find', row: 0, query });
+    else if (keys.some(([k, , panel]) => k === text && panel)) press(text);
+    else if (!text) { if (view.panel === 'skills') pick(view.row); }
+    else setMessage('Invalid option');
   }
 
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') return clear();
-      const free = document.activeElement === document.body || document.activeElement?.matches('[tabindex="-1"]');
-      if (free && !e.ctrlKey && !e.metaKey && !e.altKey && /^\p{L}$/u.test(e.key)) input.current!.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const target = e.target as HTMLElement;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (value && view.panel !== 'find') return type('');
+        return back();
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rowsOf(view.panel).length) {
+        e.preventDefault();
+        return move(e.key === 'ArrowDown' ? 1 : -1);
+      }
+      if (target === option.current && value) return;
+      const key = e.key.toUpperCase();
+      if (/^[1-7/P]$/.test(key)) {
+        e.preventDefault();
+        press(key);
+      }
+    };
+    const onBack = (e: PopStateEvent) => {
+      clearTimeout(timer.current);
+      const state: State = e.state?.panel ? e.state : { panel: 'jobs', row: 0, depth: 0 };
+      flushSync(() => { setBusy(false); setMessage(''); setView(state); type(optionOf(state)); setSaid(state.panel === 'plain' ? 'Plain CV' : panels[state.panel].title); });
+      home();
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener('popstate', onBack);
+    return () => { document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onBack); };
   });
 
-  // The field scrolls itself, because the drawn cursor has to move with the text.
-  useEffect(() => {
-    input.current!.setSelectionRange(cursor, cursor);
-    const block = field.current!.querySelector<HTMLElement>('.cursor')!;
-    field.current!.scrollLeft = block.offsetLeft + block.offsetWidth - field.current!.clientWidth;
+  useEffect(home, []);
+
+  useLayoutEffect(() => {
+    if (document.activeElement === option.current) option.current?.setSelectionRange(caret, caret);
   }, [value]);
 
-  return (
-    <div className="terminal">
-      <main>
-        <div className={booting ? 'session boot' : 'session'} hidden={!!search}>
-          <Session jump={jump} />
-        </div>
-        {search && found && (
-          <section className="results" ref={results}>
-            <Command title={`Lines with ${search.query}`}>{search.command}</Command>
-            <p className="dim">{countOf(found)}</p>
-            {[...found].map(([source, texts]) => (
-              <article key={source}>
-                <h3>{source}</h3>
-                <ul className="points">{texts.map((t) => <li key={t}><Marked text={t} {...search} /></li>)}</ul>
-              </article>
-            ))}
-          </section>
-        )}
-      </main>
+  // The status line shows the row and column of whatever has the cursor.
+  useEffect(() => {
+    const read = () => {
+      const at = document.activeElement;
+      if (!screen.current || !at || !screen.current.contains(at)) return;
+      const [box, grid] = [at.getBoundingClientRect(), screen.current.getBoundingClientRect()];
+      const row = Math.round((box.top - grid.top) / (grid.width / 111 / 0.54 * 25 / 24));
+      const col = Math.round((box.left - grid.left) / (grid.width / 111)) + (at === option.current ? caret : 0);
+      setPosition([row, col].map((n) => String(n).padStart(3, '0')).join('/'));
+    };
+    read();
+    document.fonts.ready.then(read);
+    document.addEventListener('focusin', read);
+    window.addEventListener('resize', read);
+    return () => { document.removeEventListener('focusin', read); window.removeEventListener('resize', read); };
+  });
 
-      <div className="dock">
-        <div className="output" role="status">{output ?? <span className="hidden">{said}</span>}</div>
-        <form onSubmit={(e) => { e.preventDefault(); run(value); edit(''); }}>
-          <label>
-            <span className="hidden">Command</span>
-            <span aria-hidden="true"><Ps1 /></span>
-            <span className="field" ref={field}>
-              <input
-                ref={input} value={value} style={{ width: `${Math.max(value.length + 1, 20)}ch` }}
-                placeholder=" grep azure" autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
-                onChange={(e) => { setValue(e.target.value); setCursor(e.target.selectionEnd ?? 0); }}
-                onSelect={(e) => setCursor(e.currentTarget.selectionEnd ?? 0)}
-                onKeyDown={onKeyDown}
-              />
-              <span className="cursor" aria-hidden="true" style={{ left: `${cursor}ch` }}>{value[cursor]}</span>
-            </span>
-          </label>
-        </form>
-        <nav aria-label="Commands">
-          <div className="strip">
-            {[...places, 'help'].map((c) => <button key={c} onClick={() => run(c)}>{c}</button>)}
-          </div>
-          {search && <button onClick={clear}>clear</button>}
-          <button onClick={() => run('print')}>print</button>
-        </nav>
+  const panel = view.panel === 'plain' ? null : panels[view.panel];
+  const note = message || (view.panel === 'find' ? foundText(view.query!) : '');
+
+  return (
+    <div className={panel ? 'app' : 'app reading'}>
+      <div className="screen" ref={screen}>
+        {panel && (
+          <>
+            <header>
+              <h1 className="hidden">{person.name}</h1>
+              <div className="banner" aria-hidden="true">{person.name.toUpperCase().split(' ').map((w) => <pre key={w}>{banner(w)}</pre>)}</div>
+              <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
+              <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
+              <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
+              {note && <p className="title">{note}</p>}
+            </header>
+            <form onSubmit={submit}>
+              <label>
+                <span>Option ===&gt; </span>
+                <span className="option">
+                  <span className="line" aria-hidden="true" style={{ left: `${value.length}ch` }}>{'_'.repeat(93)}</span>
+                  <input
+                    ref={option} value={value} maxLength={90} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+                    onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionEnd ?? 0); setMessage(''); }}
+                    onSelect={(e) => setCaret(e.currentTarget.selectionEnd ?? 0)}
+                  />
+                  <span className="cursor" aria-hidden="true" style={{ left: `${caret}ch` }}>{value[caret]}</span>
+                </span>
+              </label>
+            </form>
+            <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} /></main>
+          </>
+        )}
       </div>
+      <PlainCv />
+      <footer>
+        <nav aria-label="Panels">
+          {keys.map(([key, name, id]) => (
+            <button key={key} aria-current={id && id === view.panel ? 'page' : undefined} onClick={() => press(key)}>{key}={name}</button>
+          ))}
+        </nav>
+        <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{panel && position}</span></p></div>
+      </footer>
+      <p className="hidden" role="status">{message || said}</p>
     </div>
   );
 }

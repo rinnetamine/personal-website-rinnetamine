@@ -1,15 +1,13 @@
-/** The one source of CV content. Every object on the desk reads from here. */
+/** The one source of CV content. The whole page reads from here. */
 
 export type JobId = 'swedbank' | 'lmt' | 'avbaltic' | 'gongu' | 'offseq';
 export type SchoolId = 'tsi' | 'rvt';
-export type ProjectId = 'martina-ctf' | 'octa-coach' | 'my-vsaa' | 'timerr';
+export type ProjectId = 'martina-ctf' | 'octa-coach' | 'my-vsaa';
 
 export interface Job { id: JobId; org: string; role: string; dates: string; place: string; points: string[] }
 export interface School { id: SchoolId; org: string; short: string; role: string; dates: string }
 export interface Project { id: ProjectId; name: string; event?: string; result?: string; dates: string; points: string[]; link?: string }
-/** `used` points at bullets elsewhere in this file: [job or project id, bullet index]. */
-export interface HardSkill { id: string; name: string; skills: string[]; used: [JobId | ProjectId, number][] }
-export interface SoftSkill { id: string; name: string; proof: string[] }
+export interface HardSkill { id: string; name: string; skills: string[] }
 
 export const person = {
   name: 'Artjoms Dvils',
@@ -24,19 +22,11 @@ export const about = {
 };
 
 export const hardSkills: HardSkill[] = [
-  { id: 'identity', name: 'Microsoft & Identity', skills: ['Microsoft 365', 'Entra ID', 'Active Directory', 'Intune', 'Azure'], used: [['swedbank', 1], ['swedbank', 2]] },
-  { id: 'support', name: 'IT Support', skills: ['Helpdesk support', 'ticketing systems', 'troubleshooting', 'technical documentation'], used: [['swedbank', 0], ['swedbank', 4], ['avbaltic', 1]] },
-  { id: 'infrastructure', name: 'Infrastructure', skills: ['Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'networking basics'], used: [['timerr', 0]] },
-  { id: 'development', name: 'Development', skills: ['Laravel / PHP', 'SQL / MariaDB', 'C#', 'HTML / CSS', 'Git / GitHub'], used: [['avbaltic', 0], ['offseq', 0]] },
-  { id: 'security', name: 'Security', skills: ['CTF competitions', 'TryHackMe labs'], used: [['martina-ctf', 0], ['martina-ctf', 1]] },
-];
-
-export const softSkills: SoftSkill[] = [
-  { id: 'calm', name: 'Calm under pressure', proof: ['About 50 guests per shift at Gongu', '20+ calls and tickets a day at Swedbank'] },
-  { id: 'people', name: 'Handling difficult people', proof: ['Resolved complaints and special requests on the spot at Gongu'] },
-  { id: 'leading', name: 'Leading a team', proof: ['Captain of a team of 4 at OCTA Tech Challenge, 3rd place'] },
-  { id: 'data', name: 'Careful with data', proof: ["Checked and corrected the network data LMT's engineers used", 'The recommendation from LMT mentions attention to detail'] },
-  { id: 'explaining', name: 'Explaining things', proof: ['Wrote technical and user documentation at AVBaltic', 'Presented the finished projects at AVBaltic and OffSeq'] },
+  { id: 'identity', name: 'Microsoft & Identity', skills: ['Microsoft 365', 'Entra ID', 'Active Directory', 'Intune', 'Azure'] },
+  { id: 'support', name: 'IT Support', skills: ['Helpdesk support', 'ticketing systems', 'troubleshooting', 'technical documentation'] },
+  { id: 'infrastructure', name: 'Infrastructure', skills: ['Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'networking basics'] },
+  { id: 'development', name: 'Development', skills: ['Laravel / PHP', 'SQL / MariaDB', 'C#', 'HTML / CSS', 'Git / GitHub'] },
+  { id: 'security', name: 'Security', skills: ['CTF competitions', 'TryHackMe labs'] },
 ];
 
 export const jobs: Job[] = [
@@ -62,7 +52,7 @@ export const jobs: Job[] = [
   {
     id: 'avbaltic', org: 'AVBaltic', role: 'Programming Intern', dates: '11/2025 – 05/2026', place: 'Riga',
     points: [
-      'Built and tested Timerr.lat, a time-banking freelance platform (1 hour = 1 credit), in Laravel and MariaDB',
+      'Built and tested a time-banking freelance platform (1 hour = 1 credit), in Laravel and MariaDB',
       'Wrote technical and user documentation',
       'Presented and defended the project to the company and school commission',
     ],
@@ -108,14 +98,6 @@ export const projects: Project[] = [
       'latvija.lv add-on prototype that gathers child benefits, deadlines and reminders for new parents in one page, built with Latvian open data and AI tools',
     ],
     link: 'github.com/rinnetamine/varam-and-lata-hackathon',
-  },
-  {
-    id: 'timerr', name: 'Timerr.lat', event: 'time-banking platform', dates: '09/2025 – 06/2026',
-    points: [
-      'Self-hosted with Docker on Proxmox LXC, remote access via Tailscale',
-      'Features: users, roles, credits, file uploads and disputes',
-    ],
-    link: 'github.com/rinnetamine/timerr.lat',
   },
 ];
 

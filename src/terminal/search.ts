@@ -1,15 +1,6 @@
-import { about, contact, hardSkills, jobs, person, projects, recommendation, schools, softSkills } from './cv';
+import { about, contact, hardSkills, jobs, person, projects, recommendation, schools } from './cv';
 
 export interface Line { source: string; text: string }
-
-/** Where each proof line of a soft skill comes from, in the order of `proof` in cv.ts. */
-export const proofSources: Record<string, string[]> = {
-  calm: ['experience/gongu', 'experience/swedbank'],
-  people: ['experience/gongu'],
-  leading: ['projects/octa-coach'],
-  data: ['experience/lmt', 'mail'],
-  explaining: ['experience/avbaltic', 'experience/{avbaltic,offseq}'],
-};
 
 const from = (source: string, ...texts: (string | undefined)[]): Line[] =>
   texts.flatMap((text) => (text ? [{ source, text }] : []));
@@ -19,7 +10,6 @@ export const lines: Line[] = [
   ...from('about.txt', about.text, `Languages: ${about.languages}`, `Outside work: ${about.outside}`),
   ...jobs.flatMap((j) => from(`experience/${j.id}`, `${j.org}, ${j.role}, ${j.place}, ${j.dates}`, ...j.points)),
   ...hardSkills.flatMap((g) => from('skills', `${g.name}: ${g.skills.join(', ')}`)),
-  ...softSkills.flatMap((s) => s.proof.flatMap((p, i) => from(proofSources[s.id][i], `${s.name}: ${p}`))),
   ...projects.flatMap((p) => from(`projects/${p.id}`, [p.name, p.event, p.result, p.dates].filter(Boolean).join(', '), ...p.points, p.link)),
   ...schools.flatMap((s) => from('education.txt', `${s.org} (${s.short}), ${s.role}, ${s.dates}`)),
   ...from('mail', `From: ${recommendation.author}, ${recommendation.role}`, recommendation.link, ...recommendation.paragraphs),
@@ -44,6 +34,3 @@ export function grep(query: string, word = false): Map<string, string[]> {
   }
   return found;
 }
-
-/** A skill is worth a link only when it shows up outside the skills list. */
-export const usedElsewhere = (skill: string) => [...grep(skill, true).keys()].some((source) => source !== 'skills');

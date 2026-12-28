@@ -5,6 +5,7 @@ import { grep, matches } from './search';
 import './terminal.css';
 
 const places = ['about', 'experience', 'skills', 'projects', 'education', 'recommendation', 'contact'];
+const blocks: Record<string, string> = { whoami: 'contact', last: 'jobs', xxd: 'projects-martina-ctf' };
 const commands = [...places, 'grep', 'print', 'clear', 'help'];
 
 const help = (
@@ -96,6 +97,7 @@ export default function Terminal() {
       window.scrollTo(0, 0);
       if (!typing()) results.current!.querySelector('h2')!.focus({ preventScroll: true });
     } else if (places.includes(typed.toLowerCase())) jump(typed.toLowerCase());
+    else if (blocks[name]) jump(blocks[name]);
     else if (typed.toLowerCase() === 'print') window.print();
     else if (typed.toLowerCase() === 'help') setOutput(help);
     else if (typed.toLowerCase() === 'clear') clear();
@@ -146,7 +148,7 @@ export default function Terminal() {
     <div className="terminal">
       <main>
         <div className={booting ? 'session boot' : 'session'} hidden={!!search}>
-          <Session run={run} jump={jump} />
+          <Session jump={jump} />
         </div>
         {search && found && (
           <section className="results" ref={results}>

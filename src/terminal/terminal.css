@@ -37,12 +37,12 @@ a, button { color: inherit; background: none; border: 0; text-decoration: none; 
 .dim, .dates, .place { color: var(--dim); }
 .now, .ps1 { color: var(--green); }
 .job .dates .now { color: inherit; }
-section a:not(.line), .link {
+section a:not(.line) {
   color: var(--green);
   text-decoration: underline 1px color-mix(in srgb, var(--green) 45%, transparent);
   text-underline-offset: 4px;
 }
-section a:not(.line):hover, .link:hover { text-decoration-color: currentColor; }
+section a:not(.line):hover { text-decoration-color: currentColor; }
 
 .hidden, .title {
   position: absolute;
@@ -58,7 +58,7 @@ main { flex: 1; padding-bottom: calc(2 * var(--line)); }
 section { position: relative; }
 /* keeps a link reached with Tab above the dock */
 section a, section button { scroll-margin-bottom: calc(6 * var(--line)); }
-section + section { margin-top: calc(2 * var(--line)); }
+.session > * + * { margin-top: calc(2 * var(--line)); }
 article { margin-top: var(--line); }
 .command + article { margin-top: 0; }
 .prose { max-width: 82ch; }
@@ -87,14 +87,54 @@ a.line:hover .name { text-decoration: underline 1px; text-underline-offset: 4px;
 .points li { position: relative; padding-left: 2ch; }
 .points li::before { content: ''; position: absolute; left: calc(0.5ch - 2px); top: 10px; width: 5px; height: 5px; background: var(--dim); }
 .source { padding-left: 2ch; }
-.hits li, .from { padding-left: 2ch; text-indent: -2ch; }
+.from { padding-left: 2ch; text-indent: -2ch; }
 .para { margin-top: var(--line); }
 
-.tree li { position: relative; padding-left: 4ch; }
-.tree li::before, .tree li::after { content: ''; position: absolute; left: 0.5ch; }
-.tree li::before { top: 0; bottom: 0; border-left: 1px solid var(--dim); }
-.tree li:last-child::before { bottom: auto; height: 12px; }
-.tree li::after { top: 12px; width: 2.5ch; border-top: 1px solid var(--dim); }
+/* jobs, each in the format of its own tool */
+#experience > .tool { margin-top: calc(2 * var(--line)); }
+#experience > .tool:first-of-type { margin-top: 0; }
+.tool .dim { white-space: pre-wrap; }
+.tool p, .tool li { padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
+.output-swedbank, .output-avbaltic { --hang: 15ch; margin-top: var(--line); }
+.output-avbaltic { --hang: 14ch; margin-top: 0; }
+.work { display: flex; }
+.work > .dim { flex: none; }
+.work ul { --hang: 2ch; }
+.output-lmt { --hang: 2ch; }
+.output-lmt li { --hang: 13ch; }
+.output-offseq { --hang: 4ch; }
+.output-offseq li { --hang: 5ch; }
+.tool .row { display: flex; --hang: 0; white-space: pre; }
+.row span { min-width: 0; overflow: hidden; }
+.output-gongu { --hang: 0; width: 42ch; max-width: 100%; margin-top: 12px; padding: 11px 2ch; border: dashed var(--dim); border-width: 1px 0; }
+.head { text-align: center; }
+.ends { display: flex; justify-content: space-between; }
+.output-gongu ul { margin-top: 12px; }
+.output-gongu li { border-top: 1px dotted var(--dim); padding: 5.5px 0; }
+.paper { display: none; }
+
+.dump { font: inherit; white-space: pre-wrap; color: var(--dim); margin-bottom: var(--line); }
+.dump b { color: var(--text); }
+.dump-6 { display: none; }
+
+/* skills as a splice chart */
+.drawing { position: relative; margin-top: var(--line); }
+.cables > li { display: grid; grid-template-columns: 30ch 1fr; }
+.cables > li + li { margin-top: var(--line); }
+.cables b { margin-top: calc(var(--drop) * var(--line)); }
+.skill { text-align: left; }
+button.skill:hover, .on .skill { text-decoration: underline 1px; text-underline-offset: 4px; }
+.run, .to { display: none; }
+.drawing svg { position: absolute; inset: 0; width: 100%; pointer-events: none; stroke-width: 1.75; }
+.drawing circle { fill: var(--bg); }
+.drawing .tray { stroke: var(--dim); }
+.places li { position: absolute; left: 80ch; white-space: nowrap; }
+.lit svg > :not(.on, .tray), .lit .run { opacity: 0.22; }
+.lit .on .run { opacity: 1; }
+.pulse { stroke: var(--text); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0.05 2; stroke-dashoffset: 0.06; animation: pulse 0.7s ease-in forwards; }
+@keyframes pulse { to { stroke-dashoffset: -1.01; } }
+.proof { min-height: calc(3 * var(--line)); padding-top: var(--line); background: var(--bg); }
+.lit .proof { position: sticky; bottom: 73px; }
 
 mark { background: var(--text); color: var(--bg); }
 
@@ -118,17 +158,17 @@ nav button:hover { color: var(--text); }
 @media screen { .session[hidden] { display: none; } }
 
 @media screen and (prefers-reduced-motion: no-preference) {
-  .boot > section { animation: appear 40ms steps(1) backwards; }
-  .boot > section:nth-child(n + 2) { animation-delay: 40ms; }
-  .boot > section:nth-child(n + 3) { animation-delay: 80ms; }
-  .boot > section:nth-child(n + 4) { animation-delay: 160ms; }
-  .boot > section:nth-child(n + 5) { animation-delay: 240ms; }
-  .boot > section:nth-child(n + 6) { animation-delay: 320ms; }
-  .boot > section:nth-child(n + 11) { animation-delay: 400ms; }
-  .boot > section:nth-child(n + 12) { animation-delay: 480ms; }
+  .boot > * { animation: appear 40ms steps(1) backwards; }
+  .boot > :nth-child(2) { animation-delay: 70ms; }
+  .boot > :nth-child(3) { animation-delay: 140ms; }
+  .boot > :nth-child(4) { animation-delay: 210ms; }
+  .boot > :nth-child(5) { animation-delay: 280ms; }
+  .boot > :nth-child(6) { animation-delay: 350ms; }
+  .boot > :nth-child(7) { animation-delay: 420ms; }
+  .boot > :nth-child(8) { animation-delay: 490ms; }
   @keyframes appear { from { opacity: 0; } }
 }
-@media (prefers-reduced-motion: reduce) { input:focus + .cursor { animation: none; } }
+@media (prefers-reduced-motion: reduce) { input:focus + .cursor { animation: none; } .pulse, .run::after { display: none; } }
 
 @media screen and (max-width: 1000px) {
   /* 96 columns no longer fit: name on its own line, the rest under it */
@@ -141,6 +181,21 @@ nav button:hover { color: var(--text); }
   .project .name { width: auto; }
   .project .leader { min-width: 2ch; }
   .project .result { order: 1; width: 100%; }
+
+  /* no room for the drawing: every skill runs to its place on its own row */
+  .drawing svg, .places { display: none; }
+  .cables > li { display: block; }
+  .cables b { display: flex; align-items: center; column-gap: 1ch; margin: 0; }
+  .cables b::after { content: ''; flex: 1; border-top: 7px solid var(--colour); }
+  .cables li li { display: flex; flex-wrap: wrap; column-gap: 0.5ch; padding-left: 2ch; position: relative; }
+  .cables li li::before { content: ''; position: absolute; left: 0; top: 11px; width: 1ch; border-top: 2px solid var(--colour); }
+  .skill, .to { flex: none; }
+  .to { display: inline; margin-left: auto; }
+  .run { display: block; position: relative; flex: 1; min-width: 1ch; height: 2px; margin-top: 11px; background: var(--colour); }
+  .run::before { content: ''; position: absolute; left: calc(50% - 4px); top: -3px; width: 8px; height: 8px; border: 2px solid var(--colour); border-radius: 50%; background: var(--bg); }
+  .on .run::after { content: ''; position: absolute; top: -1px; width: 1ch; height: 4px; border-radius: 2px; background: var(--text); animation: run 0.5s ease-in forwards; }
+  @keyframes run { from { left: 0; } to { left: 100%; opacity: 0; } }
+  .lit .proof { bottom: 89px; }
 
   .dock { margin: 0 -2ch; padding: 0; }
   .output:has(> :not(.hidden)), .output:not(:has(*)):not(:empty) { padding: 12px 2ch; }
@@ -155,15 +210,26 @@ nav button:hover { color: var(--text); }
 @media screen and (max-width: 600px) {
   h1 { font-size: 32px; line-height: calc(2 * var(--line)); }
   .contact { display: block; }
+  .terminal { padding-inline: 1.5ch; }
+  .dock { margin: 0 -1.5ch; }
+  .dock label { padding-inline: 1.5ch; }
+  .strip { padding-left: 0.5ch; }
   article .line > span:first-child { width: 100%; }
   article .leader { display: none; }
+  .dump-16 { display: none; }
+  .dump-6 { display: block; }
+  .row span { width: 13ch; }
+  .output-lmt li { --hang: 2ch; }
+  .work { display: block; }
+  .work ul { padding-left: 2ch; }
+  .proof { min-height: calc(6 * var(--line)); }
 }
 
 @media print {
   @page { size: A4; margin: 10mm 15mm; }
   :root { --bg: #fff; --text: #1b1f24; --dim: #57606a; --green: #0f7b4f; --line: 12pt; color-scheme: light; }
   body { font-size: 8.5pt; }
-  .dock, .results, .typed, .root { display: none; }
+  .dock, .results, .typed, .tool, .dump, .drawing svg, .places, .run, .to, .proof { display: none; }
   .terminal { display: block; width: auto; padding: 0; }
   main { padding: 0; }
   .session { display: block; }
@@ -172,18 +238,19 @@ nav button:hover { color: var(--text); }
   h1 { font-size: 25.5pt; }
   h2, h3 { break-after: avoid; }
   article, li { break-inside: avoid; }
-  section + section { margin-top: var(--line); }
-  section:has(.hits) + section:has(.hits) { margin-top: calc(var(--line) / 2); }
+  .session > * + * { margin-top: var(--line); }
   article { margin-top: calc(var(--line) / 2); }
   .prose { max-width: none; }
   .leader { background: none; }
   .points li::before { top: 4.5pt; width: 2.5pt; height: 2.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .para { margin-top: calc(var(--line) / 2); }
-  .tree li { padding: 0; }
-  .tree li::before, .tree li::after { content: none; }
-  .tree b::after { content: ': '; }
-  .tree ul, .tree ul li { display: inline; }
-  .tree ul li:not(:last-child)::after { content: ', '; position: static; border: 0; }
-  section a:not(.line), .link { text-decoration: none; }
-  .link { color: inherit; font: inherit; }
+  .paper { display: block; }
+  .paper article:first-child, .drawing { margin-top: 0; }
+  .cables > li { display: block; }
+  .cables > li + li, .cables b { margin-top: 0; }
+  .cables b::after { content: ': '; }
+  .cables ul, .cables li li { display: inline; }
+  .cables li li:not(:last-child)::after { content: ', '; }
+  section a:not(.line) { text-decoration: none; }
+  .skill { font: inherit; }
 }

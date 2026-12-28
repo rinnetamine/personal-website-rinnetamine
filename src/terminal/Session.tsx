@@ -1,13 +1,15 @@
-import { Fragment, type ReactNode } from 'react';
-import { about, contact, hardSkills, jobs, person, projects, recommendation, schools, softSkills } from './cv';
-import { proofSources, usedElsewhere } from './search';
+import type { ReactNode } from 'react';
+import Chart from './Chart';
+import Jobs from './Jobs';
+import { about, contact, jobs, person, projects, recommendation, schools } from './cv';
+import { xxd } from './xxd';
 
-export function Command({ title, children }: { title: string; children: string }) {
+export function Command({ title, prompt, level: Level = 'h2', children }: { title: string; prompt?: string; level?: 'h2' | 'h3'; children: string }) {
   return (
-    <h2 className="command" tabIndex={-1}>
+    <Level className="command" tabIndex={-1}>
       <span className="title">{title}</span>
-      <span className="typed" aria-hidden="true"><Ps1 /><b>{children}</b></span>
-    </h2>
+      <span className="typed" aria-hidden="true">{prompt ? <span className="ps1">{prompt} </span> : <Ps1 />}<b>{children}</b></span>
+    </Level>
   );
 }
 
@@ -26,34 +28,37 @@ const Out = ({ to }: { to: string }) => <a href={`https://${to}`}>{to}</a>;
 
 const Leader = () => <span className="leader" aria-hidden="true" />;
 
-function Dates({ children }: { children: string }) {
+export function Dates({ children }: { children: string }) {
   const [start, end] = children.split('present');
   return <span className="dates">{start}{end !== undefined && <span className="now">present</span>}</span>;
 }
 
-const Points = ({ children }: { children: string[] }) => (
+export const Points = ({ children }: { children: string[] }) => (
   <ul className="points">{children.map((p) => <li key={p}>{p}</li>)}</ul>
 );
 
-function Entry({ id, name, about: detail, dates, children }: { id?: string; name: string; about: string; dates: string; children?: ReactNode }) {
+export function Entry({ name, about: detail, dates, children }: { name: string; about: string; dates: string; children?: ReactNode }) {
   return (
-    <article id={id}>
-      <h3 tabIndex={-1}>{name}</h3>
+    <article>
+      <h3>{name}</h3>
       <p className="line"><span>{detail}</span> <Leader /> <Dates>{dates}</Dates></p>
       {children}
     </article>
   );
 }
 
-/** "SQL / MariaDB" holds two skills and "Linux (basic)" one with a note, so each part links on its own. */
-function Skill({ name, run }: { name: string; run: (command: string) => void }) {
-  return name.split(/( \/ | \()/).map((part, i) =>
-    i % 2 === 0 && usedElsewhere(part)
-      ? <button key={i} className="link" aria-label={`grep ${part}`} onClick={() => run(`grep -w "${part}"`)}>{part}</button>
-      : <Fragment key={i}>{part}</Fragment>);
-}
+/** A phone has room for six bytes in a row. */
+const Dump = ({ children }: { children: string }) => (
+  <>
+    {[16, 6].map((columns) => (
+      <pre key={columns} className={`dump dump-${columns}`} aria-hidden="true">
+        <Ps1 /><b>printf '{children}' | xxd{columns === 6 && ' -c 6'}</b>{`\n${xxd(children, columns)}`}
+      </pre>
+    ))}
+  </>
+);
 
-export default function Session({ run, jump }: { run: (command: string) => void; jump: (id: string) => void }) {
+export default function Session({ jump }: { jump: (id: string) => void }) {
   const row = (id: string, className: string, children: ReactNode) => (
     <li key={id}>
       <a className={`line ${className}`} href={`#${id}`} onClick={(e) => { e.preventDefault(); jump(id); }}>{children}</a>
@@ -78,7 +83,7 @@ export default function Session({ run, jump }: { run: (command: string) => void;
         <p className="prose"><span className="dim">Outside work:</span> {about.outside}</p>
       </Block>
 
-      <Block title="Jobs at a glance" command="last">
+      <Block id="jobs" title="Jobs at a glance" command="last">
         <ul>
           {jobs.map((j) => row(`experience-${j.id}`, 'job', (
             <>
@@ -90,33 +95,11 @@ export default function Session({ run, jump }: { run: (command: string) => void;
         </ul>
       </Block>
 
-      <Block id="experience" title="Experience" command="cat experience/*">
-        {jobs.map((j) => (
-          <Entry key={j.id} id={`experience-${j.id}`} name={j.org} about={`${j.role}, ${j.place}`} dates={j.dates}>
-            <Points>{j.points}</Points>
-          </Entry>
-        ))}
-      </Block>
+      <Jobs />
 
-      <Block id="skills" title="Skills" command="tree skills/">
-        <p className="root dim">skills/</p>
-        <ul className="tree">
-          {hardSkills.map((g) => (
-            <li key={g.id}>
-              <b>{g.name}</b>
-              <ul>{g.skills.map((s) => <li key={s}><Skill name={s} run={run} /></li>)}</ul>
-            </li>
-          ))}
-        </ul>
+      <Block id="skills" title="Skills" command="./splice-chart skills/">
+        <Chart jump={jump} />
       </Block>
-
-      {softSkills.map((s) => (
-        <Block key={s.id} title={s.name} command={`grep -r "${s.name}" .`}>
-          <ul className="hits">
-            {s.proof.map((p, i) => <li key={p}><span className="dim">{proofSources[s.id][i]}:</span> {p}</li>)}
-          </ul>
-        </Block>
-      ))}
 
       <Block id="projects" title="Projects" command="ls -l projects/">
         <ul>
@@ -129,6 +112,7 @@ export default function Session({ run, jump }: { run: (command: string) => void;
         {projects.map((p) => (
           <article key={p.id} id={`projects-${p.id}`}>
             <h3 tabIndex={-1}>{p.name}{p.event && <span className="dim">, {p.event}</span>}</h3>
+            {p.id === 'martina-ctf' && <Dump>{p.name}</Dump>}
             <Points>{p.points}</Points>
             {p.link && <p className="source"><Out to={p.link} /></p>}
           </article>

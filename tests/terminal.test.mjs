@@ -79,3 +79,9 @@ test('the hex dump holds the UTF-8 bytes of the title', () => {
     assert.ok(page.includes(dump(title, columns)));
   }
 });
+
+test('the patch panel has a port for each challenge and plugs in the solved ones', () => {
+  const ports = html.match(/<div class="panel".*?<\/div>/)[0];
+  assert.equal(ports.match(/<i/g).length, 96);
+  assert.equal(ports.match(/class="in"/g).length, 69);
+});

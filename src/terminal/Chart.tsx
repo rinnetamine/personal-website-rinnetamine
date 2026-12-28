@@ -1,4 +1,5 @@
 import { Fragment, useState, type CSSProperties } from 'react';
+import { colours } from './Cable';
 import { hardSkills, jobs, projects, type JobId, type ProjectId } from './cv';
 
 /** Where each skill was used, and the bullet there that shows it. */
@@ -23,9 +24,6 @@ export const entries = [
   ...projects.map((p) => ({ key: p.id, id: `projects-${p.id}`, source: `projects/${p.id}`, name: p.name, points: p.points })),
 ];
 const entryOf = (skill: string) => entries.find((e) => e.key === splices[skill][0])!;
-
-/** TIA-598 order: blue, orange, green, brown, slate. */
-const colours = ['#4f8ff7', '#f0883e', '#4ac26b', '#b8834f', '#8d9bb0'];
 
 // The drawing uses the text grid: 9.6px by 24px at 16px JetBrains Mono.
 const col = (n: number) => n * 9.6;
@@ -125,7 +123,7 @@ export default function Chart({ jump }: { jump: (id: string) => void }) {
       </div>
       <p className="proof" role="status">
         {active
-          ? <><span className="dim">{entryOf(active).source}:</span> {entryOf(active).points[splices[active][1]]}</>
+          ? <><i className="fibre" style={{ background: colours[splices[active][1]] }} aria-hidden="true" /><span className="dim">{entryOf(active).source}:</span> {entryOf(active).points[splices[active][1]]}</>
           : <span className="dim">Pick a skill to see the line behind it.</span>}
       </p>
     </div>

@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
+import Cable from './Cable';
 import Chart from './Chart';
-import Jobs from './Jobs';
 import { about, contact, jobs, person, projects, recommendation, schools } from './cv';
 import { xxd } from './xxd';
 
-export function Command({ title, prompt, level: Level = 'h2', children }: { title: string; prompt?: string; level?: 'h2' | 'h3'; children: string }) {
+export function Command({ title, children }: { title: string; children: string }) {
   return (
-    <Level className="command" tabIndex={-1}>
+    <h2 className="command" tabIndex={-1}>
       <span className="title">{title}</span>
-      <span className="typed" aria-hidden="true">{prompt ? <span className="ps1">{prompt} </span> : <Ps1 />}<b>{children}</b></span>
-    </Level>
+      <span className="typed" aria-hidden="true"><Ps1 /><b>{children}</b></span>
+    </h2>
   );
 }
 
@@ -33,17 +33,22 @@ export function Dates({ children }: { children: string }) {
   return <span className="dates">{start}{end !== undefined && <span className="now">present</span>}</span>;
 }
 
-export const Points = ({ children }: { children: string[] }) => (
-  <ul className="points">{children.map((p) => <li key={p}>{p}</li>)}</ul>
-);
-
-export function Entry({ name, about: detail, dates, children }: { name: string; about: string; dates: string; children?: ReactNode }) {
+function School({ name, role, dates }: { name: string; role: string; dates: string }) {
   return (
     <article>
       <h3>{name}</h3>
-      <p className="line"><span>{detail}</span> <Leader /> <Dates>{dates}</Dates></p>
-      {children}
+      <p className="line"><span>{role}</span> <Leader /> <Dates>{dates}</Dates></p>
     </article>
+  );
+}
+
+/** One port for each challenge, in rows of 24 like a real patch panel. Solved ones are plugged in. */
+function Panel({ children }: { children: string }) {
+  const [, solved, all] = children.match(/(\d+) of (\d+) challenges/)!.map(Number);
+  return (
+    <div className="panel" aria-hidden="true">
+      {Array.from({ length: all }, (_, i) => <i key={i} className={i < solved ? 'in' : undefined} />)}
+    </div>
   );
 }
 
@@ -95,7 +100,9 @@ export default function Session({ jump }: { jump: (id: string) => void }) {
         </ul>
       </Block>
 
-      <Jobs />
+      <Block id="experience" title="Experience" command="cat experience/*">
+        {jobs.map((j) => <Cable key={j.id} id={`experience-${j.id}`} name={j.org} print={[j.role, j.place]} dates={j.dates} points={j.points} />)}
+      </Block>
 
       <Block id="skills" title="Skills" command="./splice-chart skills/">
         <Chart jump={jump} />
@@ -110,17 +117,15 @@ export default function Session({ jump }: { jump: (id: string) => void }) {
           )))}
         </ul>
         {projects.map((p) => (
-          <article key={p.id} id={`projects-${p.id}`}>
-            <h3 tabIndex={-1}>{p.name}{p.event && <span className="dim">, {p.event}</span>}</h3>
-            {p.id === 'martina-ctf' && <Dump>{p.name}</Dump>}
-            <Points>{p.points}</Points>
-            {p.link && <p className="source"><Out to={p.link} /></p>}
-          </article>
+          <Cable key={p.id} id={`projects-${p.id}`} name={p.name} print={[p.event]} dates={p.dates} points={p.points}>
+            {p.id === 'martina-ctf' && <><Panel>{p.points[1]}</Panel><Dump>{p.name}</Dump></>}
+            {p.link && <p><Out to={p.link} /></p>}
+          </Cable>
         ))}
       </Block>
 
       <Block id="education" title="Education" command="cat education.txt">
-        {schools.map((s) => <Entry key={s.id} name={`${s.org} (${s.short})`} about={s.role} dates={s.dates} />)}
+        {schools.map((s) => <School key={s.id} name={`${s.org} (${s.short})`} role={s.role} dates={s.dates} />)}
       </Block>
 
       <Block id="recommendation" title="Recommendation" command="mail">

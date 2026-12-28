@@ -86,32 +86,28 @@ a.line:hover .name { text-decoration: underline 1px; text-underline-offset: 4px;
 
 .points li { position: relative; padding-left: 2ch; }
 .points li::before { content: ''; position: absolute; left: calc(0.5ch - 2px); top: 10px; width: 5px; height: 5px; background: var(--dim); }
-.source { padding-left: 2ch; }
 .from { padding-left: 2ch; text-indent: -2ch; }
 .para { margin-top: var(--line); }
 
-/* jobs, each in the format of its own tool */
-#experience > .tool { margin-top: calc(2 * var(--line)); }
-#experience > .tool:first-of-type { margin-top: 0; }
-.tool .dim { white-space: pre-wrap; }
-.tool p, .tool li { padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
-.output-swedbank, .output-avbaltic { --hang: 15ch; margin-top: var(--line); }
-.output-avbaltic { --hang: 14ch; margin-top: 0; }
-.work { display: flex; }
-.work > .dim { flex: none; }
-.work ul { --hang: 2ch; }
-.output-lmt { --hang: 2ch; }
-.output-lmt li { --hang: 13ch; }
-.output-offseq { --hang: 4ch; }
-.output-offseq li { --hang: 5ch; }
-.tool .row { display: flex; --hang: 0; white-space: pre; }
-.row span { min-width: 0; overflow: hidden; }
-.output-gongu { --hang: 0; width: 42ch; max-width: 100%; margin-top: 12px; padding: 11px 2ch; border: dashed var(--dim); border-width: 1px 0; }
-.head { text-align: center; }
-.ends { display: flex; justify-content: space-between; }
-.output-gongu ul { margin-top: 12px; }
-.output-gongu li { border-top: 1px dotted var(--dim); padding: 5.5px 0; }
-.paper { display: none; }
+/* jobs and projects as stripped cables */
+.command + .cable { margin-top: var(--line); }
+/* the drawn fibres are cut off where the jacket ends, one line on a desktop and three on a phone */
+.end { position: relative; }
+.end svg { position: absolute; left: 0; top: 0; width: 48px; height: 100%; overflow: hidden; stroke-width: 2; }
+.jacket { display: flex; column-gap: 3ch; margin-left: 48px; padding: 0 1ch 0 calc(1ch - 2px); background: #262d37; border-left: 2px solid var(--dim); text-transform: uppercase; }
+.jacket .dates { width: auto; margin-left: auto; color: #a9b2bd; }
+.jacket .now { color: var(--green); }
+.fibres li { position: relative; padding-left: 6ch; }
+.fibres i { position: absolute; left: var(--lane); top: 0; margin-left: -1px; border-left: 2px solid var(--colour); }
+.fibres .pass { bottom: 0; }
+.fibres .turn { width: calc(5ch - var(--lane)); height: 13px; border-bottom: 2px solid var(--colour); border-bottom-left-radius: 6px; }
+.inside { padding-left: 6ch; }
+
+/* 24 ports in a row */
+.panel { display: grid; grid-template-columns: repeat(24, 2ch); width: fit-content; margin: var(--line) 0; }
+.panel i { height: var(--line); background: radial-gradient(circle at center, transparent 3.5px, var(--dim) 4px, var(--dim) 5px, transparent 5.5px); }
+.panel .in { background: radial-gradient(circle at center, var(--text) 5px, transparent 5.5px); }
+.fibre { display: inline-block; width: 2ch; height: 2px; margin-right: 1ch; vertical-align: 5px; }
 
 .dump { font: inherit; white-space: pre-wrap; color: var(--dim); margin-bottom: var(--line); }
 .dump b { color: var(--text); }
@@ -218,10 +214,12 @@ nav button:hover { color: var(--text); }
   article .leader { display: none; }
   .dump-16 { display: none; }
   .dump-6 { display: block; }
-  .row span { width: 13ch; }
-  .output-lmt li { --hang: 2ch; }
-  .work { display: block; }
-  .work ul { padding-left: 2ch; }
+  .jacket { flex-wrap: wrap; column-gap: 1ch; }
+  .jacket h3, .jacket h3 + span:not(:nth-last-child(1)) { width: 100%; }
+  .jacket .dates { margin-left: 0; }
+  .fibres li, .inside { padding-left: 5.5ch; }
+  .dump { margin-left: -5.5ch; }
+  .panel { grid-template-columns: repeat(24, 1.5ch); margin-left: -5.5ch; }
   .proof { min-height: calc(6 * var(--line)); }
 }
 
@@ -229,7 +227,7 @@ nav button:hover { color: var(--text); }
   @page { size: A4; margin: 10mm 15mm; }
   :root { --bg: #fff; --text: #1b1f24; --dim: #57606a; --green: #0f7b4f; --line: 12pt; color-scheme: light; }
   body { font-size: 8.5pt; }
-  .dock, .results, .typed, .tool, .dump, .drawing svg, .places, .run, .to, .proof { display: none; }
+  .dock, .results, .typed, .end svg, .fibres span, .panel, .dump, .drawing svg, .places, .run, .to, .proof { display: none; }
   .terminal { display: block; width: auto; padding: 0; }
   main { padding: 0; }
   .session { display: block; }
@@ -244,8 +242,13 @@ nav button:hover { color: var(--text); }
   .leader { background: none; }
   .points li::before { top: 4.5pt; width: 2.5pt; height: 2.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .para { margin-top: calc(var(--line) / 2); }
-  .paper { display: block; }
-  .paper article:first-child, .drawing { margin-top: 0; }
+  .jacket { margin: 0; padding: 0; border: 0; background: none; text-transform: none; column-gap: 0; }
+  .jacket > span:not(.dates)::before { content: ','; }
+  .jacket .dates { color: var(--dim); }
+  .fibres li { padding-left: 2ch; }
+  .fibres li::before { content: ''; position: absolute; left: 0.3ch; top: 4.5pt; width: 2.5pt; height: 2.5pt; background: var(--dim); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .inside { padding-left: 2ch; }
+  .command + .cable, .drawing { margin-top: 0; }
   .cables > li { display: block; }
   .cables > li + li, .cables b { margin-top: 0; }
   .cables b::after { content: ': '; }

@@ -1,16 +1,16 @@
 import type { ReactNode } from 'react';
 import { about, contact, hardSkills, jobs, person, projects, recommendation, schools } from './cv';
 
-/** On screen this text is only for screen readers, so the Tab key skips its links. */
+/** This text is only for screen readers, so the Tab key skips its links. */
 const Out = ({ to }: { to: string }) => <a tabIndex={-1} href={`https://${to}`}>{to}</a>;
-const Two = ({ left, right }: { left: ReactNode; right: string }) => <div className="two">{left}<span>{right}</span></div>;
+const Two = ({ left, right }: { left: ReactNode; right: string }) => <div>{left}<span>{right}</span></div>;
 const Points = ({ children }: { children: string[] }) => <ul>{children.map((p) => <li key={p}>{p}</li>)}</ul>;
 
-/** The whole CV on green-bar paper. It gets printed, one sheet for each A4 page. */
+/** The whole CV as text. Screen readers get it in place of the pictures of the CV file. */
 export default function PlainCv() {
   return (
     <article className="paper" aria-label="Plain CV">
-      <div className="sheet">
+      <div>
         <Two left={<h1>{person.name}</h1>} right="PAGE 1" />
         <Two left={<span>{person.headline}</span>} right={person.location} />
         <p><a tabIndex={-1} href={`mailto:${contact.email}`}>{contact.email}</a></p>
@@ -18,8 +18,8 @@ export default function PlainCv() {
 
         <h2>About</h2>
         <p>{about.text}</p>
-        <p className="hang">Languages: {about.languages}</p>
-        <p className="hang">Outside work: {about.outside}</p>
+        <p>Languages: {about.languages}</p>
+        <p>Outside work: {about.outside}</p>
 
         <h2>Experience</h2>
         {jobs.map((j) => (
@@ -30,18 +30,18 @@ export default function PlainCv() {
         ))}
 
         <h2>Skills</h2>
-        {hardSkills.map((g) => <p key={g.id} className="hang">{g.name}: {g.skills.join(', ')}</p>)}
+        {hardSkills.map((g) => <p key={g.id}>{g.name}: {g.skills.join(', ')}</p>)}
       </div>
 
-      <div className="sheet">
-        <Two left={<p className="name">{person.name}</p>} right="PAGE 2" />
+      <div>
+        <Two left={<p>{person.name}</p>} right="PAGE 2" />
 
         <h2>Projects</h2>
         {projects.map((p) => (
           <section key={p.id}>
             <Two left={<h3>{[p.name, p.event, p.result].filter(Boolean).join(', ')}</h3>} right={p.dates} />
             <Points>{p.points}</Points>
-            {p.link && <p className="link"><Out to={p.link} /></p>}
+            {p.link && <p><Out to={p.link} /></p>}
           </section>
         ))}
 
@@ -56,7 +56,7 @@ export default function PlainCv() {
         <h2>Recommendation</h2>
         <p>{recommendation.author}, {recommendation.role}</p>
         <p><Out to={recommendation.link} /></p>
-        {recommendation.paragraphs.map((p) => <p key={p} className="para">{p}</p>)}
+        {recommendation.paragraphs.map((p) => <p key={p}>{p}</p>)}
       </div>
     </article>
   );

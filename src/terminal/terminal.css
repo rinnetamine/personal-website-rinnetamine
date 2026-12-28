@@ -145,38 +145,9 @@ nav button { flex: none; color: var(--mid); }
 .status { background: #0d2417; }
 .status p { display: flex; justify-content: space-between; width: 111ch; margin: 0 auto; padding: 0 3ch; color: var(--white); white-space: pre; }
 
-/* green-bar paper: bands of three lines, holes on both sides */
-.paper { display: none; }
-.sheet {
-  --row: 17px;
-  position: relative;
-  width: 794px;
-  min-height: 1122px;
-  margin: 0 auto;
-  padding: 41px 62px;
-  font-size: 15.5px;
-  line-height: var(--row);
-  color: #141a16;
-  background: repeating-linear-gradient(#fff 0 calc(3 * var(--row)), #e6f3ea 0 calc(6 * var(--row))) 45px 24px / calc(100% - 90px) calc(6 * var(--row)) repeat-y #fff;
-  -webkit-print-color-adjust: exact;
-  print-color-adjust: exact;
-}
-.sheet::before, .sheet::after { content: ''; position: absolute; top: 8px; bottom: 0; width: 15px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='42'%3E%3Ccircle cx='7.5' cy='21' r='6' fill='none' stroke='%23b9c4bd'/%3E%3C/svg%3E") repeat-y; }
-.sheet::before { left: 14px; }
-.sheet::after { right: 14px; }
-.sheet h1, .sheet h2, .sheet .name { text-transform: uppercase; }
-.sheet h2 { margin-top: var(--row); }
-.two { display: flex; justify-content: space-between; column-gap: 2ch; }
-.two > span:last-child { flex: none; }
-.sheet .hang { padding-left: 4ch; text-indent: -4ch; }
-.sheet section + section { margin-top: var(--row); }
-.sheet li { position: relative; padding-left: 4ch; }
-.sheet li::before { content: '-'; position: absolute; left: 2ch; }
-.sheet .link { padding-left: 4ch; }
-.sheet .para { margin-top: var(--row); }
-.sheet p { white-space: pre-wrap; }
-
-@media screen { .reading .paper { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* the CV as text, for screen readers on the CV file panel */
+.paper, .print { display: none; }
+.reading .paper { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* phone and small tablet: one column instead of the grid */
 @media screen and (max-width: 959px) {
@@ -250,13 +221,14 @@ nav button { flex: none; color: var(--mid); }
   .bar a { padding: 12px 0; }
 }
 
+/* every panel prints the two pages of the CV file */
 @media print {
   @page { size: A4; margin: 0; }
   :root { color-scheme: light; }
   html, body { background: #fff; }
-  .stage, .file, footer, .app > .hidden, .crt { display: none; }
   .app { display: block; min-height: 0; transform: none !important; }
-  .paper { display: block; }
-  .sheet { height: 1122px; overflow: hidden; }
-  .sheet:first-child { break-after: page; }
+  .app > :not(.print), .crt { display: none; }
+  .print { display: block; }
+  .print img { display: block; width: 210mm; height: 296.9mm; break-after: page; }
+  .print img:last-child { break-after: auto; }
 }

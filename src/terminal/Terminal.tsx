@@ -264,6 +264,10 @@ export default function Terminal() {
           </div>
         ) : <CvFile />}
         <PlainCv />
+        {/* What gets printed from every panel. Always here, so that it has loaded before someone prints. */}
+        <div className="print" aria-hidden="true">
+          {[1, 2].map((n) => <img key={n} src={`/terminal/cv-${n}.webp`} alt="" />)}
+        </div>
         <footer>
           <nav ref={nav} aria-label="Panels">
             {keys.map(([key, name, id]) => (

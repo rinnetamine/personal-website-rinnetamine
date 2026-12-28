@@ -14,7 +14,7 @@ import { jolt } from '../devices/flipper';
 import { door } from '../devices/psp';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
-import { PAIRS, watchPairs, type Pair } from '../pairs';
+import { PAIRS, running, shown, watchPairs, type Pair } from '../pairs';
 import { covers, drop, gap, keepFree, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
 import { ratchet } from '../sounds';
@@ -117,12 +117,19 @@ const HELP: Partial<Record<GadgetId, string[]>> = {
   flipper: ['Your arrow keys, Enter and Backspace press its buttons too. Hold Shift to turn it instead.', 'Feed and pet the dolphin, or it gets bored.', 'Everything that it catches is pretend, and plays on the buzzer.', 'Beside the sampler, it learns your beat. Beside the PSP, its tunes open parts of the racing game.'],
   '3ds': ['Draw on the lower screen under sketch tune: every line is a melody. The stylus in the rear edge draws finer.', 'The 3D slider on the right edge of the lid sets the depth. Turn the device to look around in it.', 'Your arrow keys, Enter (A) and Backspace (B) press its buttons too. Hold Shift to turn it instead. SELECT shows help.', 'Closing the lid puts it to sleep. Beside each of the others it opens something new.'],
   psp: ['Your arrow keys, Enter (cross) and Backspace (circle) press its buttons too. Hold Shift to turn it instead.', 'Night road is under game: hold left and right to steer, cross for speed, R for nitro.', 'The disc, battery and memory stick come out.', 'Beside the sampler, your chain of patterns becomes a song on the disc.'],
+  switch: ['Your arrow keys, Enter (A) and Backspace (B) press its buttons too. Hold Shift to turn it instead. Minus shows help.', 'Kite hill: hold A in the air to open the kite. Tilt the Switch, and the wind blows.', 'Drag a stick to tilt it, click it to press it in.', 'Beside each of the others it plays something new. Beside the Cyber-shot, the first photo becomes a hero, the next one an item.'],
 };
+const title = (id: GadgetId) => MODELS.find((m) => m.id === id)!.name, list = (all: string[]) => all.join(', ').replace(/, ([^,]*)$/, ' and $1');
 function Card({ id }: { id: GadgetId }) {
+  useDesk((s) => s.pairs);
+  // Every device in these pairs has one screen for them, except the sampler, which only gives the beat.
+  const pairs = running(id), screens = [...new Set([id, ...pairs.flatMap(({ of }) => of)])].filter((d) => d !== 'po33');
   const [open] = useState(cam.w > 900 && id === 'po33');
   return (
     <details className={id === 'po33' ? 'card beside' : 'card'} open={open} onPointerDown={(e) => e.stopPropagation()}>
       <summary>how to play</summary>
+      {pairs.length > 0 && <p>{pairs.length > 1 ? `${pairs.length} things run at once: ` : 'Running now: '}{list(pairs.map(({ name, of }) => `${name} with the ${title(of[0] === id ? of[1] : of[0])}`))}.</p>}
+      {pairs.length > 1 && <p>{screens.map((d) => `The ${title(d)} shows ${shown(d)}`).join('. ')}.</p>}
       {HELP[id]!.map((line) => <p key={line}>{line}</p>)}
     </details>
   );
@@ -133,7 +140,7 @@ function Card({ id }: { id: GadgetId }) {
 /** Every key, slide, cover, jack and touch key of a device, from the list in its own file. A drag that starts on one still turns the device. */
 function DeviceControls({ device, controls }: { device: GadgetId; controls: Control[] }) {
   const s = useDesk((state) => state);
-  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.pen ? <Paper key={c.id} device={device} control={c} /> : c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <DeviceKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
+  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.pen ? <Paper key={c.id} device={device} control={c} /> : c.stick ? <Stick key={c.id} device={device} control={c} /> : c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <DeviceKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
 }
 function DeviceKey({ device, control: { id, box, faces, part, press: act, swipe, held }, name, on }: { device: GadgetId; control: Control; name: string; on?: boolean }) {
   const key = `${device}.${id}`, from = useRef<number | null>(null);
@@ -175,6 +182,26 @@ function Slide({ device, control: { id, name, box, faces, part, slide, spring },
     onPointerUp={back} onPointerCancel={back} onKeyUp={back} onBlur={back}
     onWheel={(e) => spring === undefined && to(value - Math.sign(e.deltaY) * 0.1)}
     onKeyDown={(e) => { const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, Home: -1, End: 1 }[e.key]; if (by) { e.preventDefault(); to(value + (spring === undefined ? by : by * 4)); } }} />;
+}
+/** A stick: a drag tilts it, a click or Enter presses it in, and the arrow keys tilt it for as long as they are down. */
+function Stick({ device, control: { id, name, box, faces, stick, press: act } }: { device: GadgetId; control: Control }) {
+  const from = useRef<{ x: number; y: number; moved: boolean } | null>(null), dragged = useRef(false), keys = useRef(new Set<string>()), key = `${device}.${id}`;
+  const sink = (is: boolean) => { if (is) pressed.add(key); else pressed.delete(key); rig.dirty = true; };
+  const back = () => { sink(false); if (from.current?.moved || keys.current.size) stick!(0, 0); keys.current.clear(); };
+  const typed = () => { const k = keys.current, on = (a: string) => (k.has(a) ? 1 : 0); stick!(on('ArrowRight') - on('ArrowLeft'), on('ArrowUp') - on('ArrowDown')); };
+  useEffect(() => back, []);
+  return <Hit device={device} box={box} faces={faces} className="hit" data-control={id} aria-label={name as string}
+    onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, moved: false }; dragged.current = false; sink(true); }}
+    onPointerMove={(e) => {
+      const f = from.current; if (!f) return;
+      const x = (e.clientX - f.x) / 30, y = (f.y - e.clientY) / 30, far = Math.max(1, Math.hypot(x, y));
+      if (!f.moved && Math.hypot(x, y) < 0.2) return;
+      f.moved = true; sink(false); stick!(x / far, y / far);
+    }}
+    onPointerUp={() => { dragged.current = !!from.current?.moved; back(); from.current = null; }} onPointerCancel={() => { back(); from.current = null; }}
+    onClick={() => { if (!dragged.current) act!(); dragged.current = false; }}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') sink(true); if (!e.key.startsWith('Arrow')) return; e.preventDefault(); if (!keys.current.has(e.key)) { keys.current.add(e.key); typed(); } }}
+    onKeyUp={(e) => { sink(false); if (keys.current.delete(e.key)) typed(); }} onBlur={back} />;
 }
 function CamcorderBar() {
   const lid = useDesk((s) => s.lid), turned = useDesk((s) => s.lidTurn);
@@ -406,7 +433,7 @@ export default function RealDesk() {
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
       </div>
-      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper, the PSP and the 3DS all work with each other. The two cameras work with the sampler, the 3DS and each other.</p>
+      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper, the PSP, the 3DS and the Switch all work with each other. The two cameras work with the sampler, the 3DS, the Switch and each other.</p>
       <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
       {PAIRS.filter((p) => pairs.includes(p.name)).map((p) => <PairName key={p.name} {...p} />)}
       <Panel />

@@ -3,13 +3,14 @@ import { deviceSound, play, stop } from '../audio';
 import { emit, gaze, on } from '../bus';
 import { keyToSemitones } from '../pattern';
 import { fit } from '../place';
-import { get, punch, set, setCam, setDs, type DeskState, type DsPage, type Hurdle } from '../store';
+import { get, punch, set, setCam, setDs, setLite, type DeskState, type DsPage, type Hurdle } from '../store';
 import { chime, chirp, clunk, deny, flick, leaf, mirror, pin, plugClick, ratchet, servo, splash, tick, tray } from '../sounds';
 import * as camcorder from './camcorder';
 import type { Control, Keys, Port } from './control';
 import * as cybershot from './cybershot';
 import type * as Apps from './ds3apps';
 import * as psp from './psp';
+import { down as heroKeys } from './switch';
 
 const me = () => get().ds;
 export const lidOpen = (s = get()) => !!s.open['3ds'];
@@ -29,7 +30,7 @@ export const loadApps = () => import('./ds3apps').then((made) => (apps = made));
 export const COLOURS = ['#e8553f', '#f0b24b', '#35a58c', '#4a7fd6'];
 export const THEMES: [string, string, string][] = [['dusk', '#1d3b6b', '#e39a78'], ['mint', '#1f5a57', '#bfe0b2'], ['plum', '#3a2352', '#d68fa8']];
 /** The pages that a pair opens. */
-export const SHARED: Record<string, DsPage> = { 'piano roll': 'roll', 'dolphin visit': 'pond', 'live map': 'map', 'fisheye depth': 'eye', '3d photo': 'stereo' };
+export const SHARED: Record<string, DsPage> = { 'piano roll': 'roll', 'dolphin visit': 'pond', 'live map': 'map', 'fisheye depth': 'eye', '3d photo': 'stereo', 'hero falls over': 'hero' };
 /** What the home screen has to open right now. The game needs its card, the album its SD card, and a pair adds its own. */
 export const icons = (s = get()): { page: DsPage; name: string }[] => {
   const own: { page: DsPage; name: string }[] = [{ page: 'sketch', name: 'sketch tune' }, { page: 'camera', name: '3D camera' }, ...(s.ds.sd ? [{ page: 'album' as const, name: 'album' }] : []), ...(s.ds.game ? [{ page: 'boat' as const, name: 'paper boat' }] : []), { page: 'pond', name: 'pond' }, { page: 'settings', name: 'settings' }];
@@ -154,6 +155,9 @@ function steer(x: number, lane: number) {
 function hop() { const { boat } = me(); setDs({ boat: { ...boat, hops: boat.hops + 1 } }); speak(chirp, 0.35, 0.8); }
 function sail() { const { boat } = me(); setDs({ boat: boat.lives ? { ...boat, run: !boat.run } : { x: 1, lane: 1, score: 0, lives: 3, hops: 0, run: true } }); speak(chime, 0.4, me().boat.run ? 1.35 : 0.9); }
 
+/** What the hero from the Switch hears while it is over here. */
+const steerHero = (id: string) => (is: boolean) => { if (!['left', 'right', 'a', 'b', 'y'].includes(id)) return; if (is) heroKeys.add(id); else heroKeys.delete(id); };
+
 // ---- keys ----
 
 type Key = 'up' | 'down' | 'left' | 'right' | 'a' | 'b' | 'x' | 'y' | 'l' | 'r' | 'select' | 'home' | 'start';
@@ -191,6 +195,10 @@ export function press(key: Key) {
   }
   if (key === 'select' && d.page !== 'sketch') { info(); return; }
   switch (d.page) {
+    case 'hero':
+      if (key === 'start') setLite({ paused: !get().lite.paused }); else if (get().lite.end) { if (key === 'a' || key === 'b') apps?.kite.next(); setLite({ drive: true, info: !get().lite.info }); }
+      else if (key === 'x') { if (!apps?.kite.use()) info(); } else if (side || key === 'up') setLite({ far: !get().lite.far }); else if (key === 'down' || get().lite.drive) info(); else setLite({ drive: true });
+      return;
     case 'home': {
       const n = icons().length;
       if (way) setDs({ row: (d.row + dx + dy * 4 + n * 4) % n === d.row ? (d.row + 1) % n : (d.row + dx + dy * 4 + n * 4) % n }); else if (key === 'a' || key === 'start') enter(); else if (key === 'x') change(0); else if (key === 'y') change(2); else if (key === 'l') go('camera'); else if (key === 'r') go(d.sd ? 'album' : 'camera'); else info();
@@ -241,7 +249,7 @@ export function press(key: Key) {
 type Place = [number, number, number];
 const UP: Place = [0, 0, 1], UNDER: Place = [0, 0, -1], REAR: Place = [0, 1, 0], NEARBY: Place = [0, -1, 0], LEFT: Place = [-1, 0, 0], RIGHT: Place = [1, 0, 0], LID = 'lid-pivot';
 const X = (x: number) => (x - 268) / 4, Y = (y: number) => (415 - y) / 4, L = (y: number) => 39.4 + (264 - y) / 4;
-const key = (id: Key, name: string, x: number, y: number, w: number, h: number): Control => ({ id, name, faces: UP, box: [x, y, 13.4, w, h, 1.5], press: () => press(id), when: lidOpen });
+const key = (id: Key, name: string, x: number, y: number, w: number, h: number): Control => ({ id, name, faces: UP, box: [x, y, 13.4, w, h, 1.5], press: () => press(id), held: (is) => { if (me().page === 'hero' || !is) steerHero(id)(is); }, when: lidOpen });
 const plug = (what: 'phones' | 'dc' | 'cord' | 'sd' | 'game' | 'stylus' | 'sdDoor', make: () => Float32Array, pitch: number) => () => { setDs({ [what]: !me()[what] }); sound(make, 0.7, me()[what] ? pitch : pitch * 0.88); };
 /** A place on the touchscreen, given in its 320 by 240 dots. */
 const touch = (page: DsPage, id: string, name: Control['name'], x: number, y: number, w: number, h: number, act: () => void, more: Partial<Control> = {}): Control => ({
@@ -257,6 +265,7 @@ export const CONTROLS: Control[] = [
     const was = me().stick, far = Math.abs(stick - 0.5) > 0.24;
     if (was === 0.5) sound(tick, 0.35, 0.62);
     setDs({ stick });
+    if (me().page === 'hero' && powered()) { steerHero('left')(stick < 0.26); steerHero('right')(stick > 0.74); if (far) setLite({ drive: true }); return; }
     if (powered() && far && Math.abs(was - 0.5) <= 0.24) press(stick > 0.5 ? 'right' : 'left');
   } },
   key('up', 'up', PX, PY + arm, 5.8, 6), key('down', 'down', PX, PY - arm, 5.8, 6), key('left', 'left', PX - arm, PY, 6, 5.8), key('right', 'right', PX + arm, PY, 6, 5.8),
@@ -294,6 +303,7 @@ export const CONTROLS: Control[] = [
   paper('map', 'the race track: draw on it'), bar('map', 'tool', (s) => `draws ${s.ds.tool === 'none' ? 'nothing: it erases' : `${s.ds.tool}s`}`, 0, 3, nextTool), bar('map', 'wipe', 'clear the track', 3, 2, wipeTrack), bar('map', 'race', 'start or pause the race', 5, 3, () => psp.press('start')),
   paper('eye', 'the fisheye picture: touch where it should bulge'), bar('eye', 'film', (s) => (s.camcorder.recording ? 'stop filming' : 'film'), 0, 3, film, { on: (s) => s.camcorder.recording }), bar('eye', 'light', 'light of the camcorder', 3, 2, () => setCam({ light: !get().camcorder.light }), { on: (s) => s.camcorder.light }), bar('eye', 'middle', 'bulge in the middle', 5, 3, () => (me().bulge.join() === '0.5,0.5' ? info() : setDs({ bulge: [0.5, 0.5] }))),
   touch('stereo', 'left', 'a step to the left', 0, 120, 70, 70, () => aside(-1)), touch('stereo', 'right', 'a step to the right', 250, 120, 70, 70, () => aside(1)), bar('stereo', 'take', 'take a photo with the Cyber-shot', 0, 5, () => press('a')), bar('stereo', 'again', 'start over', 5, 3, again),
+  ...([['left', 'walk to the left', 0], ['right', 'walk to the right', 2], ['a', 'jump, and hold to glide', 5]] as const).map(([id, name, n]) => bar('hero', id === 'a' ? 'jump' : id, name, n, n > 4 ? 3 : 2, () => { if (get().lite.end) apps?.kite.next(); setLite({ drive: true }); }, { held: (is) => steerHero(id)(is) })),
 ];
 export const PORTS: Port[] = [
   { on: (s) => s.ds.dc, shape: 'flat', at: [-33, 35.9, 4.2], out: [0, 1, 0], wide: 6, aside: true },
@@ -373,6 +383,7 @@ const HELP: Record<DsPage, [string, string]> = {
   map: ['draw on the track     X: ramp, crate or eraser', 'START: race on the PSP     Y: clear'],
   eye: ['3D slider or L and R: bend the picture', 'touch it to move the bulge     A: film     X: light'],
   stereo: ['take one photo, step aside, take another', '3D slider: depth     B: start over'],
+  hero: ['D-pad or Circle Pad: walk     A or B: jump, hold to glide     Y: run', 'X: use an item     L, R: see it all     START: pause'],
 };
 const ICON: Partial<Record<DsPage, (g: G) => void>> = {
   sketch: (g) => { g.beginPath(); g.moveTo(-13, 9); g.bezierCurveTo(-6, -14, 2, 14, 13, -9); g.stroke(); g.beginPath(); g.arc(13, -9, 3.4, 0, 7); g.fill(); },
@@ -385,8 +396,9 @@ const ICON: Partial<Record<DsPage, (g: G) => void>> = {
   map: (g) => { g.beginPath(); g.ellipse(0, 0, 13, 8, 0.4, 0, 7); g.stroke(); g.fillRect(-3, -11, 6, 5); },
   eye: (g) => { g.beginPath(); g.arc(0, 0, 13, 0, 7); g.moveTo(-13, 0); g.quadraticCurveTo(0, 9, 13, 0); g.moveTo(0, -13); g.quadraticCurveTo(9, 0, 0, 13); g.stroke(); },
   stereo: (g) => { g.strokeRect(-14, -9, 18, 14); g.strokeRect(-6, -4, 20, 14); },
+  hero: (g) => { g.beginPath(); g.moveTo(3, -14); g.lineTo(12, -5); g.lineTo(3, 4); g.lineTo(-6, -5); g.closePath(); g.fill(); g.beginPath(); g.moveTo(3, 4); g.quadraticCurveTo(-2, 8, -10, 13); g.stroke(); },
 };
-const TINT: Record<DsPage, string> = { home: '#777', sketch: '#e86b5a', camera: '#5a86cf', album: '#a274c4', boat: '#f0a53b', pond: '#3f9f92', settings: '#7a8791', roll: '#d67aa2', map: '#4b5a86', eye: '#c9783f', stereo: '#3f8fa8' };
+const TINT: Record<DsPage, string> = { home: '#777', sketch: '#e86b5a', camera: '#5a86cf', album: '#a274c4', boat: '#f0a53b', pond: '#3f9f92', settings: '#7a8791', roll: '#d67aa2', map: '#4b5a86', eye: '#c9783f', stereo: '#3f8fa8', hero: '#4f9d69' };
 /** The lower screen, 320 by 240. */
 export function drawLow(g: G, s: DeskState, now: number) {
   black(g, 320);

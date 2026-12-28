@@ -190,15 +190,16 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
   if (look.roughness! < 0.16 && !look.metalness) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 0.;\nclearcoatSpecularIndirect *= .28;\n#endif\nreflectedLight.indirectSpecular *= .28;'); };
   if (bend) material.onBeforeCompile = (s) => {
     const black = !look.metalness, mm = 1 / G[kind!]().repeat.x, slope = Math.tan(THREE.MathUtils.degToRad(bend)) / 50;
+    // The parts are stored at another scale, so directions that go through the normal matrix need their length back.
     // How far a spot faces straight out of the device. Edges are found by this, so they stay the same as it turns.
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, north_;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nup_ = normalize(objectNormal).y; east_ = normalMatrix * vec3(1., 0., 0.); north_ = normalMatrix * vec3(0., 0., -1.);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, north_;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, south_;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nup_ = normalize(objectNormal).y; east_ = normalize(normalMatrix * vec3(1., 0., 0.)); south_ = normalize(normalMatrix * vec3(0., 0., 1.));');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up_; varying vec3 east_, south_;')
       // On long thin triangles the frame that is made from neighbouring pixels breaks into dots, so without a grain it is not used at all.
       .replace('#include <normal_fragment_maps>', bump ? '#include <normal_fragment_maps>' : '')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         vec2 out_ = vNormalMapUv * ${mm.toFixed(1)};
         out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.5, .5);
-        vec3 lean = abs(up_) > .8 ? east_ * out_.x + north_ * out_.y : tbn[0] * out_.x + tbn[1] * out_.y;
+        vec3 lean = abs(up_) > .8 ? east_ * out_.x + south_ * out_.y : tbn[0] * out_.x + tbn[1] * out_.y;
         normal = normalize(normal + lean);
         #ifdef USE_CLEARCOAT
         clearcoatNormal = normalize(clearcoatNormal + lean);
@@ -206,8 +207,12 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
       // Weak reflections drown in lacquer. On silver the glare levels off before it turns white and swallows the print.
       .replace('#include <lights_fragment_end>', black ? `#include <lights_fragment_end>
         clearcoatSpecularDirect *= 0.;
-        clearcoatSpecularIndirect *=   .68 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
+        clearcoatSpecularIndirect *= .55 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
         reflectedLight.directSpecular *= 0.;
+        // A large soft window, up and to the left. It lies on the case as a broad glow and moves as the device tilts.
+        vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), clearcoatNormal), viewMatrix);
+        vec2 pane = abs(ray.xz / max(.2, ray.y) - vec2(-.95, -.45));
+        clearcoatSpecularIndirect = max(clearcoatSpecularIndirect, vec3(.92, .95, 1.) * RECIPROCAL_PI * iblIrradiance * .15 * (1. - smoothstep(.15, .9, pane.x)) * (1. - smoothstep(.1, .7, pane.y)) * step(0., ray.y));
         float away = 1. - abs(up_);
         float facing = 0.;
         #if NUM_SPOT_LIGHTS > 0

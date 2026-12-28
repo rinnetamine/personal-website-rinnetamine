@@ -3,9 +3,10 @@ import { deviceSound, playSong, songLevel, songSeconds, spectrum, stopSong } fro
 import { on } from '../bus';
 import { gap } from '../place';
 import { SONGS, type Song } from '../songs';
-import { get, set, setPsp, subscribe, type DeskState, type GadgetId, type PspApp } from '../store';
+import { get, set, setLite, setPsp, subscribe, type DeskState, type GadgetId, type PspApp } from '../store';
 import { chime, clunk, deny, flick, horn, leaf, pin, plugClick, ratchet, spinUp, tick, tray, whirr } from '../sounds';
 import type { Control, Keys, Port } from './control';
+import type * as Ball from './gapball';
 import type * as Race from './race';
 
 const me = () => get().psp;
@@ -20,6 +21,9 @@ const click = (pitch: number) => { sound(tick, 0.6, 0.7 + pitch * 0.07); if (pow
 
 let race: typeof Race | null = null;
 export const loadRace = () => import('./race').then((made) => { race = made; });
+
+let ball: typeof Ball | null = null;
+export const loadBall = () => import('./gapball').then((made) => { ball = made; });
 
 /** Flipper's buzzer played something, and the microphone heard it. */
 export const hearTune = (name: string, notes: (number | null)[]) => void loadRace().then(() => race!.heard(name, notes));
@@ -82,7 +86,7 @@ export function items(s = get()): Item[] {
     case 'photo': return p.stick ? PICTURES.map((_, i) => ({ name: `picture ${i + 1}`, side: 'memory stick', app: 'photo' as const })) : [];
     case 'music': return songs(s).map((id) => song(id, id === 'harbour' ? 'memory stick' : 'disc'));
     case 'video': return p.disc ? [{ name: 'last tram', side: 'disc / 24 seconds', app: 'video' }] : [];
-    case 'game': return [{ name: 'night road', side: 'racing game', app: 'race' }];
+    case 'game': return [{ name: 'night road', side: 'racing game', app: 'race' }, ...(s.pairs.includes('gap ball') ? [{ name: 'gap ball', side: 'with the Switch', app: 'ball' as const }] : [])];
     default: return [{ name: 'who is near', side: p.wlan ? 'wlan on' : 'wlan off', app: 'near' }];
   }
 }
@@ -90,6 +94,7 @@ export function open(app: PspApp, row = me().row) {
   if (app === 'music') { const item = items()[row]; if (item?.song && (item.song !== me().song || !me().playing)) start(item.song); }
   if (app === 'video') { film = 0; start('tram'); }
   if (app === 'race') { pause(); void loadRace(); }
+  if (app === 'ball') void loadBall();
   setPsp({ app, row, drive: false, paused: false, info: false });
 }
 
@@ -131,6 +136,9 @@ export function press(key: Key) {
       return;
     }
     case 'near': if (key === 'cross' || key === 'start') wlan(); else setPsp({ info: !p.info }); return;
+    case 'ball':
+      if (key === 'cross' || key === 'start') setLite({ paused: !get().lite.paused }); else if (tall) setPsp({ info: false }); else if (key === 'square') setPsp({ info: !p.info }); else setLite({ pace: (get().lite.pace + by + 4) % 4 });
+      return;
     case 'race': {
       if (!p.drive) {
         if (tall) setPsp({ row: (p.row + by + 3) % 3 });
@@ -231,6 +239,7 @@ export function draw(g: G, s: DeskState, now: number) {
   if (!powered(s)) return;
   g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
   if (p.app === 'race') { if (race) race.draw(g, s, now, down); else { g.fillStyle = '#fff'; type(g, 'loading', 240, 140, 14, 'center'); } }
+  else if (p.app === 'ball') { if (ball) { ball.tick(s, now); ball.draw(g, 480, 272, 1, s); } if (p.info) { g.fillStyle = '#fff'; type(g, 'up and down: paddle     cross: pause     left and right: speed', 240, 226, 12, 'center'); } }
   else if (p.app === 'music') music(g, s, t);
   else if (p.app === 'video') { const at = p.playing ? songSeconds() % FILM : film; tram(g, at); if (!p.playing || p.info) bar(g, at / FILM, `last tram   ${time(at)} / ${time(FILM)}`, !p.playing); }
   else if (p.app === 'photo') { tram(g, PICTURES[p.row % PICTURES.length]); if (p.info) bar(g, (p.row + 1) / PICTURES.length, `picture ${p.row + 1} of ${PICTURES.length}`, false); }

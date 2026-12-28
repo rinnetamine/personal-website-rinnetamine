@@ -13,6 +13,7 @@ import * as cybershot from '../devices/cybershot';
 import * as ds3 from '../devices/ds3';
 import * as flipper from '../devices/flipper';
 import * as psp from '../devices/psp';
+import * as switchLite from '../devices/switch';
 import { keep } from '../film';
 import { partner } from '../pairs';
 import { get, setCyber, subscribe, type GadgetId } from '../store';
@@ -88,7 +89,7 @@ interface Body {
 interface Screen { device: string; fps: number; last: number; /** The state that it was last drawn from, for a screen that is drawn again when that changes. */ of?: unknown; paint: (at: number) => void }
 
 /** The part of the state that a screen is drawn from. */
-const STATE = { flipper: 'flipper', psp: 'psp', '3ds': 'ds' } as const;
+const STATE = { flipper: 'flipper', psp: 'psp', '3ds': 'ds', switch: 'lite' } as const;
 
 const FLAT = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 1., 1.); }';
 /** Spreads the desk behind a device in hand like an open lens does. Drawn once, whenever that desk changes. */
@@ -381,6 +382,8 @@ export function Stage() {
     };
 
     // ---- the two lenses ----
+    /** Beside the Switch, the Cyber-shot is after something else on the desk to cut out: whatever lies nearest. */
+    const nearby = ({ now: { x, z } }: Body) => bodies.filter((b) => b.model && b.model.id !== 'switch' && b.model.id !== 'cybershot').sort((a, b) => Math.hypot(a.now.x - x, a.now.z - z) - Math.hypot(b.now.x - x, b.now.z - z))[0].model!.id;
     const eyeOf = (body: Body, aside = 0): Eye => {
       const { lens, id } = body.model!, s = get(), { at, way: ahead, up, half, fisheye, height } = lens!;
       const y = toScene(...up), z = toScene(...ahead).negate(), turnIn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
@@ -397,7 +400,7 @@ export function Stage() {
       }
       // Everything lies flat, below what a lens on the desk can see. So the Cyber-shot looks as if it were held up over what it is turned to: its partner, or the middle of the desk.
       if (id === 'cybershot' && body !== inHand) {
-        const beside = partner('cybershot'), to = beside ? bodyOf(beside).now : { x: body.now.x * 0.35, z: body.now.z * 0.2 - 10 };
+        const beside = partner('cybershot') === 'switch' ? nearby(body) : partner('cybershot'), to = beside ? bodyOf(beside).now : { x: body.now.x * 0.35, z: body.now.z * 0.2 - 10 };
         point.set(to.x + (point.x - to.x) * 0.4, height * (beside ? 0.75 : 1), to.z + (beside ? 90 : 150));
         turn.setFromRotationMatrix(new THREE.Matrix4().lookAt(point, new THREE.Vector3(to.x, 0, to.z), new THREE.Vector3(0, 1, 0)));
       }
@@ -689,8 +692,8 @@ export function Stage() {
       let turned = false;
       for (const b of bodies) for (const p of b.screens) {
         const camera = p.device === 'camcorder' ? camcorder.powered(s) : p.device === 'cybershot' ? cybershot.powered(s) && (s.held === p.device || b.now.prop > 0) : false;
-        // Flipper, the PSP and the 3DS also go on while a pair uses them, and what someone started moves even where movement is not wanted.
-        const works = p.device === 'flipper' ? (s.held === 'flipper' || s.pairs.length > 0) && flipper.lively(s, now) && (!reduced.matches || s.flipper.page !== 'home') : p.device === 'psp' ? (s.held === 'psp' || s.pairs.length > 0) && (psp.lively(s) || (s.held === 'psp' && !reduced.matches)) : p.device === '3ds' ? (s.held === '3ds' || s.pairs.length > 0) && ds3.lively(s) && (!reduced.matches || s.ds.page !== 'home') : p.device === s.held && !reduced.matches && p.device !== 'cybershot';
+        // Flipper, the PSP, the 3DS and the Switch also go on while a pair uses them, and what someone started moves even where movement is not wanted.
+        const works = p.device === 'flipper' ? (s.held === 'flipper' || s.pairs.length > 0) && flipper.lively(s, now) && (!reduced.matches || s.flipper.page !== 'home') : p.device === 'psp' ? (s.held === 'psp' || s.pairs.length > 0) && (psp.lively(s) || (s.held === 'psp' && !reduced.matches)) : p.device === '3ds' ? (s.held === '3ds' || s.pairs.length > 0) && ds3.lively(s) && (!reduced.matches || s.ds.page !== 'home') : p.device === 'switch' ? (s.held === 'switch' || s.pairs.length > 0) && switchLite.lively(s) && (!reduced.matches || s.lite.page !== 'home') : false;
         const changed = p.of !== undefined && (p.of !== s[STATE[p.device as keyof typeof STATE]] || (p.device === '3ds' && (s.open !== wasOpen || (s.held === '3ds' && (Math.abs(gaze.x - lookedFrom[0]) > 0.02 || Math.abs(gaze.y - lookedFrom[1]) > 0.02)))));
         if (now - p.last < 1000 / p.fps || !(camera || works || changed)) continue;
         if (changed) p.of = s[STATE[p.device as keyof typeof STATE]];

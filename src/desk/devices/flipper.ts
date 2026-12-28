@@ -111,6 +111,14 @@ on('infrared', ({ from }) => { if (from !== 'flipper' && powered() && !away()) {
 /** It notices when Flipper is carried across the desk. */
 export function jolt() { if (!powered() || away()) return; jumped = performance.now(); say('whoa!'); cheer(-2); }
 
+/** Holds what is chosen under "saved" to an NFC reader. */
+export function hand() {
+  const f = me();
+  blinked = performance.now();
+  sound(chirp, 0.45, 1.05); setFlipper({ xp: f.xp + 1 });
+  emit('tap', { signal: f.saved[f.row] ?? null });
+}
+
 // ---- keys ----
 
 const MENU: [FlipperPage, string][] = [['sub', 'sub-ghz'], ['nfc', 'nfc'], ['ir', 'infrared'], ['gpio', 'gpio'], ['key', 'ibutton'], ['tunes', 'buzzer'], ['saved', 'saved'], ['settings', 'settings']];
@@ -127,6 +135,8 @@ export function press(key: Key) {
   beep(PITCH[key], 0.16);
   const by = key in TURN ? TURN[key as keyof typeof TURN] : 0, tall = key === 'up' || key === 'down';
   const roll = (n: number) => setFlipper({ row: (row + by + n) % n });
+  // Held to the reader in the Switch's right stick, OK hands over what is chosen.
+  if (key === 'ok' && page === 'saved' && get().pairs.includes('item tap')) { hand(); return; }
   if (key === 'back') { hush(); if (page === 'home' && away()) call(); else if (page === 'home') { say('hm?'); cheer(1); } else if (page === 'menu' || page === 'passport' || page === 'beat') go('home'); else go('menu', menuRow); return; }
   switch (page) {
     case 'home':
@@ -307,7 +317,7 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, t: number) {
       title('saved', f.card ? `${f.saved.length} of ${ROOM}` : 'no card');
       if (f.playing) { write(g, f.playing.name, 64, 14, 'center'); wave(g, f.playing.notes, 6, 44, 116, 18, f.playing.step); hint('', 'ok: stop'); return; }
       if (!f.saved.length) { write(g, 'nothing caught yet', 64, 28, 'center'); hint('', 'ok: listen'); return; }
-      list(f.saved.map(({ name, kind }) => [name, kind]), 14); hint('right: erase', 'ok: play'); return;
+      list(f.saved.map(({ name, kind }) => [name, kind]), 14); hint('right: erase', s.pairs.includes('item tap') ? 'ok: hand over' : 'ok: play'); return;
     case 'settings': title('settings'); list([['backlight', f.light ? 'on' : 'off'], ['buzzer', f.quiet ? 'off' : 'on'], ['switch off']], 14); hint('', 'ok: change'); return;
     case 'passport': {
       box(0, 0, 128, 64); if (!away(s)) { paint(g, DOLPHIN, 6, 14); wear(g, f.souvenir, 6, 14, back); } g.fillRect(4, 40, 40, 1);

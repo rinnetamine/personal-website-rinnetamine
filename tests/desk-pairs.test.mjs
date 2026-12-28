@@ -8,6 +8,7 @@ const context = new Proxy({}, { get: (own, key) => own[key] ?? (key === 'getImag
 globalThis.document = { createElement: () => ({ width: 960, height: 540, getContext: () => context }) };
 globalThis.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 5);
 globalThis.cancelAnimationFrame = clearTimeout;
+globalThis.addEventListener = globalThis.removeEventListener = () => {};
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const urls = {};
@@ -19,7 +20,7 @@ async function load(path) {
   return import(urls[name]);
 }
 await load('pattern');
-const { get, set, setCyber, setFlipper, setPsp, setDs } = await load('store');
+const { get, set, setCyber, setFlipper, setPsp, setDs, setLite } = await load('store');
 const { on, emit, eyes, flash } = await load('bus');
 // Sound needs a browser. Here it only counts.
 urls.audio = asUrl(`import { set } from '${urls.store}'; export const heard = []; export const deviceSound = (make) => heard.push(make.name); export const playTape = () => {}, record = () => {}, stopTape = () => {}, playSong = async () => {}, stopSong = () => 0, songLevel = () => {}, songSeconds = () => 0, spectrum = () => new Uint8Array(128), hum = () => {}, lampClick = () => {}, play = () => set({ playing: true }), stop = () => set({ playing: false });`);
@@ -33,11 +34,18 @@ const flipper = await load('devices/flipper');
 await load('songs');
 // The game knows the PSP and the PSP fetches the game, so here the game gets a PSP without it.
 urls.race = asUrl(`import { get, setPsp } from '${urls.store}'; export const reset = () => {}, tick = () => {}, field = () => [], boost = () => {}, draw = () => {}; export const heard = (name) => setPsp({ unlocked: [...new Set([...get().psp.unlocked, name])] });`);
+// The games of the Switch and the devices know each other too, so whoever fetches a game gets a stand-in that asks the real one.
+const late = (name) => `new Proxy({}, { get: (_, key) => globalThis.apps.${name}[key] })`;
+urls.liteapps = asUrl(`export const kite = ${late('kite')}, steps = ${late('steps')}, gapball = ${late('gapball')}, draw = () => {}, blow = () => 0, report = () => {};`);
+urls.gapball = asUrl('export const press = () => {}, draw = () => {};');
+const switchLite = await load('devices/switch');
 const psp = await load('devices/psp');
 // The apps of the 3DS fetch the 3DS and it fetches them, so here it gets a camera without them.
 urls.ds3apps = asUrl(`import { keep } from '${urls.film}'; export const stereoShot = async () => keep(document.createElement('canvas')), tune = () => {}, forget = () => {}, top = () => {}, low = () => {};`);
 const ds3 = await load('devices/ds3');
 const { PAIRS, watchPairs, columns } = await load('pairs');
+const apps = (globalThis.apps = { kite: await load('devices/kite'), steps: await load('devices/steps'), gapball: await load('devices/gapball') });
+const { kite, steps, gapball } = apps;
 const { keysOf, join } = await load('devices/ds3apps');
 const race = await load('devices/race');
 
@@ -45,18 +53,22 @@ let shots = 0;
 eyes.shoot = async () => { shots++; return document.createElement('canvas'); };
 watchPairs();
 
-const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [730, 600], switch: [360, 1000], cybershot: [1340, 1080], psp: [950, 900], '3ds': [240, 520] };
+// The Switch is out of the way, below the desk, until its own pairs need it.
+const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [730, 600], switch: [360, 4000], cybershot: [1340, 1080], psp: [950, 900], '3ds': [240, 520] };
 const truthy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
-const cool = ({ at, pairs, dragging, open, yaw, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, souvenir, calls, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ds: { info, cell, spot, ...handheld }, ...rest }) => ({ ...rest, ds: handheld, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
+const cool = ({ at, pairs, dragging, open, yaw, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, souvenir, calls, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ds: { info, cell, spot, ...handheld }, lite: { shots: _5, at: _6, cuts, hero, feathers, hearts, end, pocket, won, rally, good, miss, stray, streak, ...games }, ...rest }) => ({ ...rest, lite: games, ds: handheld, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
 const beside = { 'music video': ['camcorder', 1160 + 90 + 39 * 3 + 45, 260], 'photo sound': ['cybershot', 1160 - 90 - 45 * 3 - 45, 200], 'film each other': ['camcorder', 1340 + 135 + 39 * 3 + 45, 900], 'buzzer beat': ['flipper', 1070 - 150 - 45, 200], 'song to disc': ['psp', 1300, 386 + 45 + 108], 'tune garage': ['flipper', 950, 792 - 45 - 60],
-  'piano roll': ['po33', 240 + 201 + 90 + 45, 520], 'dolphin visit': ['flipper', 240 + 201 + 150 + 45, 520], 'live map': ['psp', 240 + 201 + 255 + 45, 520], 'fisheye depth': ['camcorder', 240 + 201 + 117 + 45, 520], '3d photo': ['cybershot', 240 + 201 + 135 + 45, 520] };
+  'piano roll': ['po33', 240 + 201 + 90 + 45, 520], 'dolphin visit': ['flipper', 240 + 201 + 150 + 45, 520], 'live map': ['psp', 240 + 201 + 255 + 45, 520], 'fisheye depth': ['camcorder', 240 + 201 + 117 + 45, 520], '3d photo': ['cybershot', 240 + 201 + 135 + 45, 520],
+  'rhythm game': ['po33', 513, 600], 'item tap': ['flipper', 453, 600], 'hero falls over': ['3ds', 402, 600], 'gap ball': ['psp', 348, 600], 'film level': ['camcorder', 486, 600], 'photo hero': ['cybershot', 468, 600] };
+/** The Switch in the middle, and everything else below the desk. */
+const ROUND = Object.fromEntries(Object.keys(FAR).map((id, i) => [id, id === 'switch' ? [960, 600] : [i * 1000, 5000]]));
 /** Puts devices down one by one, as a visitor does. */
 const lay = (places) => { for (const [id, [x, y]] of Object.entries(places)) { move(id, x, y); drop(id); } };
 const bring = (name) => { const [id, x, y] = beside[name]; move(id, x, y); drop(id); };
-const part = (name) => { const [id] = beside[name]; move(id, ...FAR[id]); drop(id); };
+const part = (name) => { const [id] = beside[name]; move(id, ...(beside[name][2] === 600 ? [1700, 1000] : FAR[id])); drop(id); };
 /** Runs one pair from start to end, and checks that everything is as it was. */
 async function through(name, check) {
-  set({ moved: null, at: beside[name][2] === 520 && name !== 'dolphin visit' ? { ...FAR, flipper: [1400, 700], switch: [360, 1080], po33: [1300, 200] } : FAR, dragging: null });
+  set({ moved: null, at: beside[name][2] === 600 ? ROUND : beside[name][2] === 520 && name !== 'dolphin visit' ? { ...FAR, flipper: [1400, 700], switch: [360, 4000], po33: [1300, 200] } : FAR, dragging: null });
   const before = cool(get());
   bring(name);
   assert.deepEqual(get().pairs, [name]);
@@ -65,13 +77,14 @@ async function through(name, check) {
   await wait(20);
   assert.deepEqual(get().pairs, []);
   assert.deepEqual(cool(get()), before);
+  set({ at: FAR, moved: null });
 }
 
 test('every two of the finished devices have exactly one pair, with an effect described', () => {
   const waiting = ['camcorder + flipper', 'cybershot + flipper', 'camcorder + psp', 'cybershot + psp'];
-  const done = ['3ds', 'camcorder', 'cybershot', 'flipper', 'po33', 'psp'];
+  const done = ['3ds', 'camcorder', 'cybershot', 'flipper', 'po33', 'psp', 'switch'];
   for (const a of done) for (const b of done) if (a < b && !waiting.includes(`${a} + ${b}`)) assert.equal(PAIRS.filter(({ of }) => of.includes(a) && of.includes(b)).length, 1, `${a} + ${b}`);
-  assert.equal(PAIRS.length, 11);
+  assert.equal(PAIRS.length, 17);
   for (const { does } of PAIRS) assert.ok(does.length > 20);
 });
 
@@ -216,6 +229,135 @@ test('3DS + Cyber-shot: two photos from two spots, taken without help', () => th
   assert.notEqual(get().ds.aside, from);
 }));
 
+/** Lets the game run by itself for so many seconds, or until it ends. */
+let clock = 1000;
+const run = (seconds, until = () => get().lite.end, frame = () => 1000 / 60) => { for (const end = clock + seconds * 1000; clock < end && !until(); ) kite.tick((clock += frame()), 0); return get().lite.end; };
+
+test('PO-33 + Switch: the pattern is the chart, and a missed note rests for one bar', () => through('rhythm game', async () => {
+  await wait(20);
+  assert.ok(get().playing && get().lite.page === 'beat' && get().lite.run);
+  emit('beat', { step: 0, hits: [] });
+  assert.ok(steps.chartNow().notes.length > 0);
+}));
+
+test('Flipper + Switch: a tap on the right stick drops a saved item into the game', () => through('item tap', async () => {
+  await wait(20);
+  assert.ok(get().lite.page === 'kite' && get().flipper.page === 'saved' && get().flipper.saved.length);
+  const { drops } = kite.standing();
+  switchLite.press('right stick');
+  await wait(20);
+  assert.ok(kite.standing().drops > drops);
+}));
+
+test('3DS + Switch: the hero falls onto the 3DS, goes on there, and comes back when they part', async () => {
+  setLite({ page: 'home' }); kite.enter(0);
+  let at = 0;
+  await through('hero falls over', async () => {
+    await wait(20);
+    assert.ok(get().ds.page === 'hero' && get().lite.page === 'kite');
+    run(60, () => get().lite.over);
+    assert.ok(get().lite.over && !get().lite.end);
+    run(1, () => false);
+    at = kite.standing().x;
+    part('hero falls over');
+    assert.ok(!get().lite.over && get().lite.page === 'kite' && kite.standing().x === at);
+    switchLite.go('home');
+  });
+});
+
+test('3DS + Switch: the level can be finished across both screens', () => through('hero falls over', async () => {
+  await wait(20);
+  kite.enter(1);
+  assert.equal(run(120), 'won');
+  kite.enter(0);
+}));
+
+test('PSP + Switch: one ball crosses both screens and the gap between them', () => through('gap ball', async () => {
+  await wait(20);
+  assert.ok(get().lite.page === 'ball' && get().psp.app === 'ball');
+  const seen = new Set();
+  let now = 1000;
+  for (let i = 0; i < 2000; i++) { gapball.tick(get(), (now += 16)); const { u } = gapball.where(); seen.add(u < 1 ? 'switch' : u > gapball.long() - 1 ? 'psp' : 'gap'); }
+  assert.deepEqual([...seen].sort(), ['gap', 'psp', 'switch']);
+}));
+
+test('camcorder + Switch: a still becomes a level that can be finished', () => through('film level', async () => {
+  await wait(1400);
+  assert.notEqual(get().lite.film, null);
+  assert.ok(kite.standing().level.ground.length > 40);
+  assert.equal(run(120), 'won');
+}));
+
+test('Cyber-shot + Switch: the first photo becomes a hero, the next one an item', () => through('photo hero', async () => {
+  const { cuts } = get().lite, own = switchLite.CAST.length;
+  await wait(1500);
+  assert.equal(get().lite.cuts.length, cuts.length + 1);
+  assert.equal(get().lite.hero, own + cuts.length);
+  await cybershot.shoot(); await wait(20);
+  assert.equal(get().lite.cuts.length, cuts.length + 1);
+}));
+
+test('a missed note is silent for exactly one bar, and then it comes back', () => {
+  const before = get(), { patterns, pattern } = before, row = 0, silent = [];
+  // One drum on the first step of the bar, and nobody presses.
+  set({ held: 'switch', playing: true, patterns: patterns.map((p, i) => (i === pattern ? p.map((_, slot) => Array.from({ length: 16 }, (__, step) => (slot === row && step === 0 ? 5 : null))) : p)) });
+  steps.play(true);
+  for (let bar = 0; bar < 5; bar++) for (let step = 0; step < 16; step++) { emit('beat', { step, hits: [] }); if (step === 0) silent.push(get().rests.includes(`${row}.0`)); }
+  steps.play(false);
+  // Missed, silent, back and missed again, silent, back.
+  assert.deepEqual(silent, [false, true, false, true, false]);
+  assert.deepEqual(get().rests, []);
+  set({ ...before, moved: null });
+});
+
+test('all five levels, and 200 random ones, can be finished without a scratch from the ground', () => {
+  switchLite.go('home');
+  let seed = 7;
+  const luck = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // On a fast computer, and on slow ones whose pictures come unevenly.
+  for (const slow of [0, 20, 120]) for (let i = 0; i < kite.LEVELS.length * (slow ? 20 : 1); i++) { kite.enter(i % 5); assert.equal(run(90, undefined, () => 1000 / 60 + luck() * slow), 'won', kite.LEVELS[i % 5].name); }
+  const blank = { name: 'luck', boards: [], clouds: [], feathers: [], beetles: [], moths: [], thorns: [], springs: [], sky: 0 };
+  for (let n = 0; n < 200; n++) {
+    let h = 5;
+    const wild = Array.from({ length: 60 }, () => (n % 4 === 0 ? luck() * 24 : n % 4 === 1 ? (luck() < 0.3 ? 0 : luck() * 20) : n % 4 === 2 ? (h = Math.max(0, h + (luck() - 0.5) * 12)) : luck() < 0.6 ? 0 : 24));
+    kite.begin({ ...blank, ground: kite.tame(wild) });
+    assert.equal(run(60), 'won', kite.standing().level.ground.join());
+  }
+  kite.enter(0);
+});
+
+test('every key of the Switch changes something on every page', async () => {
+  const before = get(), photo = keep(document.createElement('canvas'));
+  set({ held: 'switch' }); await switchLite.loadApps();
+  const start = get().lite, snap = () => { const { x, ...rest } = kite.standing(); return JSON.stringify([get(), [...switchLite.down], rest.level.name, rest.drops, Math.round(x)]); };
+  for (const page of ['home', 'kite', 'beat', 'ball', 'heroes', 'album', 'settings', 'keys']) for (const full of [true, false])
+    for (const key of ['up', 'down', 'left', 'right', 'a', 'b', 'x', 'y', 'l', 'r', 'zl', 'zr', 'plus', 'minus', 'capture', 'home', 'left stick', 'right stick']) {
+      setLite({ ...start, page, on: true, sd: full, game: full || page === 'kite', shots: full ? [photo, photo + 1] : [], run: full, good: 3, hero: full ? 3 : 0, cuts: full ? [photo] : [], pocket: full ? 'shield' : null });
+      const steers = (page === 'kite' && ['left', 'right', 'a', 'b', 'y', 'zr'].includes(key)) || (page === 'ball' && ['up', 'down'].includes(key)), control = switchLite.CONTROLS.find(({ id }) => id === key);
+      if (page === 'kite') { kite.enter(0); setLite({ drive: false }); run(0.5); setLite({ drive: start.drive }); }   // so that a restart is a change
+      const was = snap();
+      if (steers) control.held(true);
+      switchLite.press(key);
+      await wait(2);
+      const is = snap();
+      if (steers) control.held(false);
+      assert.notEqual(is, was, `${key} on ${page} (${full})`);
+    }
+  steps.play(false);
+  set({ ...before, moved: null });
+});
+
+test('three devices together with the Switch: each screen shows its newest pair, and goes back to the one before', () => {
+  set({ at: ROUND, moved: null });
+  lay({ '3ds': [402, 600], po33: [1407, 600] });
+  assert.deepEqual([get().pairs.join(), get().ds.page, get().lite.page], ['hero falls over,rhythm game', 'hero', 'beat']);
+  lay({ po33: [1700, 1000] });
+  assert.deepEqual([get().pairs.join(), get().ds.page, get().lite.page], ['hero falls over', 'hero', 'kite']);
+  lay({ '3ds': [1600, 200] });
+  assert.deepEqual([get().pairs.join(), get().ds.page], ['', 'home']);
+  set({ at: FAR, moved: null });
+});
+
 test('a device that is pushed aside starts nothing, also when it ends up beside a partner', () => {
   const ids = Object.keys(FAR);
   let pushed = 0;
@@ -233,7 +375,7 @@ test('a device that is pushed aside starts nothing, also when it ends up beside 
 });
 
 test('the 3DS and the PSP with Flipper: each screen shows only its newest pair, and goes back to the one before', () => {
-  set({ at: { ...FAR, '3ds': [240, 520], psp: [741, 520], flipper: [1500, 700], switch: [360, 1080] }, moved: null });
+  set({ at: { ...FAR, '3ds': [240, 520], psp: [741, 520], flipper: [1500, 700], switch: [360, 4000] }, moved: null });
   drop('psp');
   assert.deepEqual([get().pairs.join(), get().ds.page, get().psp.app], ['live map', 'map', 'race']);
   lay({ po33: [741, 520 + 108 + 45 + 186] });
@@ -245,6 +387,7 @@ test('the 3DS and the PSP with Flipper: each screen shows only its newest pair, 
 });
 
 test('no device comes to rest under the sound buttons', () => {
+  set({ at: { ...FAR, switch: [360, 1000] } });
   const ids = Object.keys(FAR), tall = { po33: 18, camcorder: 76, flipper: 26, switch: 14, cybershot: 56, psp: 19, '3ds': 30 };
   for (const panel of [[1650, 0, 1920, 120], [900, 0, 1420, 190]]) {
     keepFree(panel);

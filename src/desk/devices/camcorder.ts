@@ -49,7 +49,7 @@ export const running = () => reel;
 /** What its lens saw last. */
 export const seeing = () => last;
 
-async function still() {
+export async function still() {
   if (!cam().card) { sound(deny); return; }
   sound(shutterFold, 0.8);
   const picture = await eyes.shoot('camcorder', cam().light);

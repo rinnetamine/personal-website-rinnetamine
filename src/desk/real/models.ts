@@ -131,7 +131,29 @@ const flipper: Model = {
 const switchLite: Model = {
   id: 'switch', file: 'switch', name: 'Switch Lite', middle: [0, 0, 7], size: () => [208, 91, 14], contact: [-134, 134, -76, 76],
   views: { front: 'front', back: 'back', top: 'top', bottom: 'bottom', left: 'left', right: 'right' },
-  pose() {},
+  pose(parts, s, ease) {
+    const { 'k-pad': pad, 'k-volume': volume, 'game-door': door, 'sd-door': flap, game, sd } = parts, l = s.lite, tip = (key: string) => (pressed.has(`switch.${key}`) ? 1 : 0);
+    ease(pad, 'nod', tip('down') - tip('up'), (v) => { pad.rotation.x = rad(v * 4); }, 30);
+    ease(pad, 'lean', tip('left') - tip('right'), (v) => { pad.rotation.z = rad(v * 4); }, 30);
+    for (const key of ['a', 'b', 'x', 'y', 'home']) push(parts, ease, 'switch', key, 'y', -0.8);
+    for (const key of ['plus', 'minus', 'capture']) push(parts, ease, 'switch', key, 'y', -0.5);
+    push(parts, ease, 'switch', 'l', 'z', 0.5); push(parts, ease, 'switch', 'r', 'z', 0.5); push(parts, ease, 'switch', 'zl', 'y', 1); push(parts, ease, 'switch', 'zr', 'y', 1);
+    push(parts, ease, 'switch', 'power', 'z', 0.4);
+    ease(volume, 'tip', tip('louder') - tip('quieter'), (v) => { volume.position.z = volume.userData.z + Math.abs(v) * 0.4; }, 30);
+    for (const side of ['left', 'right'] as const) {
+      const stick = parts[`stick-${side}`], [x, y] = l[side];
+      ease(stick, 'east', x, (v) => { stick.rotation.z = -rad(v * 17); }, 40);
+      ease(stick, 'north', y, (v) => { stick.rotation.x = -rad(v * 17); }, 40);
+      ease(stick, 'in', tip(`${side}-stick`), (v) => { stick.position.y = stick.userData.y - v * 1; }, 30);
+    }
+    ease(door, 'open', l.gameDoor ? 1 : 0, (v) => { door.rotation.x = -rad(v * 108); }, 110);
+    ease(flap, 'open', l.sdDoor ? 1 : 0, (v) => { flap.rotation.x = rad(v * 108); }, 110);
+    ease(game, 'out', l.game ? 0 : 1, (v) => { game.position.z = game.userData.z - v * 36; }, 110);
+    ease(sd, 'out', l.sd ? 0 : 1, (v) => { sd.position.z = sd.userData.z + v * 18; }, 110);
+    // Behind their shut doors the cards are not drawn, or their edges would shine through the case.
+    game.visible = (door.userData.open ?? 0) > 0 && game.userData.out < 0.98;
+    sd.visible = (flap.userData.open ?? 0) > 0 && sd.userData.out < 0.98;
+  },
 };
 
 const cybershot: Model = {

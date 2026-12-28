@@ -336,7 +336,7 @@ const later = (n: number) => (n % 2 ? (get().swing * stepLength()) / 3 : 0);
 
 function playStep(n: number, time: number) {
   if (n % STEPS === 0 && n > 0) nextBar();
-  const { pattern: at, patterns, stepFx, write, tweak, slot: selected } = get();
+  const { pattern: at, patterns, stepFx, write, tweak, slot: selected, rests } = get();
   let step = n % STEPS;
   const live = get().fx;
   if (live !== null && live < 15 && write) set({ stepFx: { ...stepFx, [`${at}.${step}`]: live } });
@@ -348,7 +348,7 @@ function playStep(n: number, time: number) {
   const length = stepLength();
   const trigger = (source: number, when: number, level = 1) => patterns[at].flatMap((row, slot) => {
     const key = row[source];
-    if (key === null) return [];
+    if (key === null || (rests.length && rests.includes(`${slot}.${source}`))) return [];
     if (write && tweak && slot === selected) lockStep(at, slot, source, tweak);
     voice(slot, key, when, { step: source, fx, level });
     return [slot];

@@ -19,16 +19,20 @@ const files = readdirSync(dir);
 const NORMAL = 0.2, ERROR = 0.0004;
 /** Nobody sees these before the full copy is here: what lies inside a case, and the pictures on undersides. */
 const INSIDE = /^(disc|label|battery|stick|sd|game|stylus|fill)/, UNDER = /^(ds|sw|po33|fl|psp)-back|^(cam|cy)-bottom/;
+const spread = (part) => { const a = part.getAttribute('POSITION'); return { min: a.getMin([]), max: a.getMax([]) }; };
 await MeshoptSimplifier.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 for (const f of files.filter((name) => name.endsWith('.glb') && (!only.length || only.includes(name.slice(0, -4))))) {
   const doc = (await io.read(dir + f)).setLogger(new Logger(Verbosity.ERROR));
   await doc.transform(dequantize(), weld());
   const inside = new Set(doc.getRoot().listNodes().filter((node) => node.getMesh() && INSIDE.test(node.getName())).map((node) => node.getMesh()));
+  // The simplifier measures by the size of each part, so without this a small key would keep far more detail than the case around it.
+  const reach = (mesh) => Math.max(...mesh.listPrimitives().map((part) => { const { min, max } = spread(part); return Math.max(...max.map((v, i) => v - min[i])); })) * Math.max(...mesh.listParents().map((node) => node.getScale?.()[0] ?? 0));
+  const largest = Math.max(...doc.getRoot().listMeshes().map(reach));
   for (const mesh of doc.getRoot().listMeshes()) for (const part of mesh.listPrimitives()) {
     const read = (name) => { const a = part.getAttribute(name), out = new Float32Array(a.getCount() * a.getElementSize()), row = []; for (let i = 0; i < a.getCount(); i++) out.set(a.getElement(i, row), i * a.getElementSize()); return out; };
     // Flat faces keep facing where they did, so that they mirror the same light as before. With less weight on that, star-shaped facets show around the holes in glossy cases.
-    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(part.getIndices().getArray()), read('POSITION'), 3, read('NORMAL'), 3, [NORMAL, NORMAL, NORMAL], null, 0, inside.has(mesh) ? 0.05 : ERROR);
+    const [fewer] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(part.getIndices().getArray()), read('POSITION'), 3, read('NORMAL'), 3, [NORMAL, NORMAL, NORMAL], null, 0, inside.has(mesh) ? 0.05 : Math.min(0.006, ERROR * largest / reach(mesh)));
     // Numbers with short tails pack better, and a grain that shifts by a hundredth of its tile looks the same.
     for (const name of ['TEXCOORD_0', 'TEXCOORD_1']) { const a = part.getAttribute(name); a?.setArray(a.getArray().map((v) => (Math.abs(v) > 1 ? Math.round(v * 128) / 128 : v))); }
     part.setIndices(part.getIndices().clone().setArray(fewer));

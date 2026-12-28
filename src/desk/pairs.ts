@@ -6,11 +6,12 @@ import * as cybershot from './devices/cybershot';
 import * as ds3 from './devices/ds3';
 import * as flipper from './devices/flipper';
 import * as psp from './devices/psp';
+import * as switchLite from './devices/switch';
 import { photos } from './film';
 import { melody, type Pattern } from './pattern';
 import { APART, fit, gap, NEAR } from './place';
 import { photoSound } from './sounds';
-import { get, set, setCam, setCyber, setDs, setFlipper, setPsp, show, subscribe, type DsPage, type FlipperPage, type GadgetId } from './store';
+import { get, set, setCam, setCyber, setDs, setFlipper, setLite, setPsp, show, subscribe, type DsPage, type FlipperPage, type GadgetId, type ItemKind, type LitePage, type PspApp, type Signal } from './store';
 
 export interface Pair {
   name: string;
@@ -56,7 +57,7 @@ const wakePsp = () => hold('psp', () => {
   if (open.psp && get().held !== 'psp') psp.door(false);
   return () => {
     if (get().psp.playing) psp.press('home');
-    setPsp({ on: was, app: app === 'race' || app === 'video' ? null : app, section, row, disc, battery, info, drive: false, paused: false, radio: false, writing: null });
+    setPsp({ on: was, app: app === 'race' || app === 'video' || app === 'ball' ? null : app, section, row, disc, battery, info, drive: false, paused: false, radio: false, writing: null });
     if (open.psp && !get().open.psp) psp.door(true);
   };
 });
@@ -66,18 +67,36 @@ const wake3ds = () => hold('3ds', () => {
   setDs({ on: true });
   return () => { ds3.go(page); setDs({ on: was, row }); if (shut) ds3.lid(false); };
 });
+const wakeLite = () => hold('switch', () => {
+  const { on: was, page, row, game, info, level, points, pace, run } = get().lite;
+  setLite({ on: true, game: true });
+  void switchLite.loadApps();
+  return () => {
+    const { film } = get().lite;
+    // A hero who was just on the other screen goes on here, so that nobody loses the level.
+    switchLite.go(staying ? 'kite' : page);
+    staying = false;
+    if (film !== null) { setLite({ film: null }); switchLite.games()?.kite.enter(level); }
+    setLite({ on: was, row, game, info, points, pace, ...(page === 'beat' && { run }) });
+  };
+});
+let staying = false;
 /** The device that this one works with, and the last one to come if there are several. */
 export const partner = (id: GadgetId) => { const of = PAIRS.find(({ name }) => name === newest((n) => PAIRS.some((p) => p.name === n && p.of.includes(id))))?.of; return of ? of[of[0] === id ? 1 : 0] : null; };
+/** Which pairs a device is in, and the one of them that its screen shows. */
+export const running = (id: GadgetId) => PAIRS.filter(({ name, of }) => get().pairs.includes(name) && of.includes(id));
+export const shown = (id: GadgetId) => newest((name) => running(id).some((pair) => pair.name === name));
 const newest = (fits: (name: string) => boolean) => [...get().pairs].reverse().find(fits);
 /** A device in several pairs shows the one that started last. When that ends, it goes back to the one before. */
 const shows = <T,>(screens: Record<string, T>): T | null => { const name = newest((n) => n in screens); return name ? screens[name] : null; };
-const flipperShows = () => { const page = shows<FlipperPage>({ 'buzzer beat': 'beat', 'tune garage': 'tunes', 'dolphin visit': 'home' }); if (page) setFlipper({ on: true, page, row: 0 }); };
+const flipperShows = () => { const page = shows<FlipperPage>({ 'buzzer beat': 'beat', 'tune garage': 'tunes', 'dolphin visit': 'home', 'item tap': 'saved' }); if (page) setFlipper({ on: true, page, row: 0 }); };
 const pspShows = () => {
-  const { psp: { app } } = get(), next = shows<'race' | 'music'>({ 'tune garage': 'race', 'song to disc': 'music', 'live map': 'race' });
+  const { psp: { app } } = get(), next = shows<PspApp>({ 'tune garage': 'race', 'song to disc': 'music', 'live map': 'race', 'gap ball': 'ball' });
   if (!next) return;
   setPsp({ on: true, battery: true, ...(app !== next && { app: next, row: 0, drive: false }) });
-  if (next === 'race') void psp.loadRace();
+  if (next === 'race') void psp.loadRace(); else if (next === 'ball') void psp.loadBall();
 };
+const liteShows = () => { const page = shows<LitePage>(switchLite.SHARED); if (page && (page !== get().lite.page || page === 'beat')) switchLite.go(page); };
 const dsShows = () => { const page = shows<DsPage>(ds3.SHARED); if (page && page !== get().ds.page) ds3.go(page); };
 /** Turns a device so that its lens looks at another one. */
 const face = (id: 'camcorder' | 'cybershot', other: GadgetId, degrees: number) => hold(`turn ${id}`, () => {
@@ -261,7 +280,76 @@ export const PAIRS: Pair[] = [
       return all(deaf, () => clearTimeout(next), () => { setDs({ pair: [], aside: 0 }); setCyber({ flash }); }, dsShows, sleep);
     },
   },
+  {
+    name: 'rhythm game', of: ['po33', 'switch'], does: 'The pattern becomes a rhythm game on the Switch. A note that is missed stays silent for one bar.',
+    start() {
+      const sleep = all(wakeSampler(), wakeLite(), music());
+      liteShows();
+      return all(liteShows, sleep);
+    },
+  },
+  {
+    name: 'item tap', of: ['flipper', 'switch'], does: 'Flipper is held to the right stick of the Switch, and what it has saved falls into the platform game.',
+    start() {
+      const sleep = all(wakeFlipper(), wakeLite());
+      if (!get().flipper.saved.length) flipper.keepSignal({ kind: 'nfc', name: 'lucky card', bpm: 140, notes: [5, null, 9, null, 12, null, 9, 12, null, null, null, null, null, null, null, null] });
+      flipperShows(); liteShows();
+      const deaf = on('tap', ({ signal }) => { const kind = ITEM[signal?.kind ?? 'nfc']; void switchLite.loadApps().then(({ kite }) => { if (get().pairs.includes('item tap')) kite.give(kind); }); });
+      switchLite.onTap(flipper.hand);
+      const first = setTimeout(flipper.hand, 1400);
+      return all(deaf, () => clearTimeout(first), () => switchLite.onTap(null), flipperShows, liteShows, sleep);
+    },
+  },
+  {
+    name: 'hero falls over', of: ['3ds', 'switch'], does: 'The hero of the platform game walks off the edge of the Switch, falls onto the 3DS, and the level goes on there.',
+    start() {
+      const sleep = all(wakeLite(), wake3ds());
+      liteShows(); dsShows();
+      let over = false;
+      void switchLite.loadApps().then(({ kite }) => { if (!over) kite.part(true); });
+      return all(() => { over = true; staying = get().lite.over && !get().lite.end; switchLite.games()?.kite.part(false); }, dsShows, liteShows, sleep);
+    },
+  },
+  {
+    name: 'gap ball', of: ['psp', 'switch'], does: 'One ball game runs over both screens and the gap between them.',
+    start() {
+      const sleep = all(wakeLite(), wakePsp());
+      setLite({ points: [0, 0] });
+      liteShows(); pspShows();
+      let over = false, deaf = () => {};
+      void switchLite.loadApps().then(({ gapball }) => { if (!over) { deaf = gapball.listen(); gapball.serve(1); } });
+      return all(() => { over = true; deaf(); }, liteShows, pspShows, sleep);
+    },
+  },
+  {
+    name: 'film level', of: ['camcorder', 'switch'], does: 'A still from the camcorder becomes a level, and the outlines of the things on the desk are its ground.',
+    start() {
+      const sleep = all(face('camcorder', 'switch', 90), wakeCamcorder(), wakeLite());
+      liteShows();
+      const deaf = on('photo', ({ from, id }) => { const picture = photos.get(id); if (from === 'camcorder' && picture) void switchLite.loadApps().then(({ kite }) => { if (get().pairs.includes('film level')) kite.film(picture, id); }); });
+      const first = setTimeout(() => void camcorder.still(), 1200);
+      return all(deaf, () => clearTimeout(first), liteShows, sleep);
+    },
+  },
+  {
+    name: 'photo hero', of: ['cybershot', 'switch'], does: 'What the Cyber-shot photographs is cut out, and walks through the platform game or falls into it as an item.',
+    start() {
+      const sleep = all(face('cybershot', 'switch', 60), wakeCyber(), wakeLite());
+      liteShows();
+      let n = 0;
+      // The first photo is a hero, the next one an item, and so on.
+      const deaf = on('photo', ({ from, id }) => {
+        const picture = photos.get(id);
+        if (from !== 'cybershot' || !picture) return;
+        void switchLite.loadApps().then(({ kite }) => { if (!get().pairs.includes('photo hero')) return; const cut = kite.cutOut(picture); if (n++ % 2) kite.give('shield', cut); else switchLite.join(cut); });
+      });
+      const first = setTimeout(() => void cybershot.shoot(), 1200);
+      return all(deaf, () => clearTimeout(first), liteShows, sleep);
+    },
+  },
 ];
+/** What each kind of signal turns into. */
+const ITEM: Record<Signal['kind'], ItemKind> = { sub: 'wind', nfc: 'shield', ir: 'magnet', key: 'bridge', beat: 'spring' };
 
 const COLUMNS = 48;
 /** How bright each column of a photo is. */

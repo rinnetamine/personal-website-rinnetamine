@@ -61,7 +61,7 @@ export interface Flipper {
   /** What it brought home from its last visit to the 3DS, and how often it was called while it was away. */
   souvenir: number; calls: number;
 }
-export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | null;
+export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | 'ball' | null;
 export interface Psp {
   on: boolean; section: number; row: number; app: PspApp;
   playing: boolean; song: string | null; look: number; info: boolean;
@@ -77,7 +77,7 @@ export interface Psp {
   track: number; weather: number; car: number; paint: number | null; unlocked: string[];
 }
 
-export type DsPage = 'home' | 'sketch' | 'camera' | 'album' | 'boat' | 'pond' | 'settings' | 'roll' | 'map' | 'eye' | 'stereo';
+export type DsPage = 'home' | 'sketch' | 'camera' | 'album' | 'boat' | 'pond' | 'settings' | 'roll' | 'map' | 'eye' | 'stereo' | 'hero';
 export interface Stroke { points: [x: number, y: number][]; colour: number; thick: boolean }
 /** Something drawn onto the PSP's race track: how far along the lap, and where on the road, -1 to 1. */
 export interface Hurdle { z: number; x: number; kind: 'ramp' | 'crate' }
@@ -109,6 +109,32 @@ export interface Ds {
   pair: number[]; aside: number;
 }
 
+export type LitePage = 'home' | 'kite' | 'beat' | 'ball' | 'heroes' | 'album' | 'keys' | 'settings';
+/** What Flipper can drop into the platform game, or the Cyber-shot. */
+export type ItemKind = 'spring' | 'shield' | 'wind' | 'bridge' | 'magnet';
+export interface Lite {
+  on: boolean; page: LitePage; row: number; info: boolean;
+  /** Both sticks, from -1 to 1. */
+  left: [x: number, y: number]; right: [x: number, y: number];
+  volume: number; theme: number; keys: boolean; bright: number; large: boolean;
+  gameDoor: boolean; game: boolean; sdDoor: boolean; sd: boolean; phones: boolean; usb: boolean;
+  /** Pictures of its own screen on the microSD card. */
+  shots: number[]; at: number;
+  /** The key that was tried last on the page that shows them all. */
+  tried: string; tries: number;
+  /** The platform game: which level, whether someone plays it, and how it stands. A film level is one that the camcorder made. */
+  level: number; film: number | null; drive: boolean; paused: boolean; far: boolean;
+  feathers: number; hearts: number; end: 'won' | 'lost' | null; pocket: ItemKind | null; won: number[];
+  /** Who walks through it: one of its own heroes, or behind them the things that the Cyber-shot cut out. */
+  hero: number; cuts: number[];
+  /** The hero has walked over to the 3DS. */
+  over: boolean;
+  /** The rhythm game: whether it runs without the sampler, and how it goes. */
+  run: boolean; good: number; miss: number; stray: number; streak: number;
+  /** The ball game: the points of the Switch and of the other side, and its speed. */
+  points: [number, number]; pace: number; rally: boolean;
+}
+
 export interface DeskState {
   held: GadgetId | null;
   /** Where the middle of each device lies on the desk, in desk units, and how far a pair has turned it, in degrees. */
@@ -125,6 +151,7 @@ export interface DeskState {
   flipper: Flipper;
   psp: Psp;
   ds: Ds;
+  lite: Lite;
   view: View;
   /** Magnification of the device in hand, and the point that is looked at. */
   zoom: number;
@@ -157,6 +184,8 @@ export interface DeskState {
   /** Parameter locks by "pattern.slot.step", saved effects by "pattern.step". */
   locks: Record<string, Partial<Tone>>;
   stepFx: Record<string, number>;
+  /** Notes that stay silent for now, by "slot.step": they were missed in the rhythm game. */
+  rests: string[];
   /** What a knob is doing to the selected sound this moment, so that write mode can lock it. */
   tweak: Partial<Tone> | null;
   tones: Tone[];
@@ -204,13 +233,20 @@ export const DS: Ds = {
   boat: { x: 1, lane: 1, score: 0, lives: 3, run: false, hops: 0 }, pond: { x: 160, y: 110, food: 0, night: false }, cell: [0, 8], hurdles: [], tool: 'ramp', spot: [300, 0], bulge: [0.5, 0.5], pair: [], aside: 0,
 };
 
+export const LITE: Lite = {
+  on: true, page: 'home', row: 0, info: false, left: [0, 0], right: [0, 0], volume: 4, theme: 0, keys: true, bright: 2, large: false,
+  gameDoor: false, game: true, sdDoor: false, sd: true, phones: false, usb: false, shots: [], at: 0, tried: '', tries: 0,
+  level: 0, film: null, drive: false, paused: false, far: false, feathers: 0, hearts: 3, end: null, pocket: null, won: [], hero: 0, cuts: [], over: false,
+  run: false, good: 0, miss: 0, stray: 0, streak: 0, points: [0, 0], pace: 1, rally: false,
+};
+
 let state: DeskState = {
   at: { po33: [1160, 300], camcorder: [1730, 600], flipper: [245, 630], switch: [420, 950], cybershot: [1240, 1000], psp: [1090, 690], '3ds': [690, 300] },
-  yaw: { camcorder: 24 }, dragging: null, moved: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP, ds: DS,
+  yaw: { camcorder: 24 }, dragging: null, moved: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP, ds: DS, lite: LITE,
   held: null, view: 'front', zoom: 1, look: null, lamp: true, muted: false,
   playing: false, bpm: 120, swing: 0, volume: 1, hold: null, used: false, write: false, page: 0, fx: null,
   slot: 1, pattern: 0, chain: [0], chainAt: 0, chainWaiting: false, armed: null, recording: false, recorded: [],
-  patterns: starterPatterns(), locks: {}, stepFx: {}, tweak: null,
+  patterns: starterPatterns(), locks: {}, stepFx: {}, rests: [], tweak: null,
   tones: Array.from({ length: SLOTS }, plainTone),
   lastKey: Array(SLOTS).fill(ROOT_KEY),
   power: true, tabBroken: false, lineIn: false, headphones: false, stand: false, lid: 0, lidTurn: 0, open: { '3ds': true },
@@ -229,6 +265,7 @@ export const setCyber = (patch: Partial<Cybershot>) => set({ cybershot: { ...sta
 export const setFlipper = (patch: Partial<Flipper>) => set({ flipper: { ...state.flipper, ...patch } });
 export const setPsp = (patch: Partial<Psp>) => set({ psp: { ...state.psp, ...patch } });
 export const setDs = (patch: Partial<Ds>) => set({ ds: { ...state.ds, ...patch } });
+export const setLite = (patch: Partial<Lite>) => set({ lite: { ...state.lite, ...patch } });
 export const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);

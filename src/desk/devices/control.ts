@@ -23,6 +23,8 @@ export interface Control {
   swipe?: (by: -1 | 1) => void;
   /** A surface that is drawn on, by what lies under the finger: 0 to 1 across the 3D part `part`. */
   pen?: { part: string; at: (x: number, y: number, how: 'down' | 'move' | 'up') => void; /** Moves the pen by key, or sets it down and lifts it. */ step: (dx: number, dy: number) => void; tap: () => void };
+  /** A stick: tilted by dragging it, from -1 to 1 each way, and pressed in by a click. It springs back. */
+  stick?: (x: number, y: number) => void;
   /** Called when it goes down and when it is let go, for keys that a game wants held. */
   held?: (down: boolean) => void;
   /** Where a slide springs back to when it is let go. */

@@ -6,10 +6,13 @@ import { get, setDs, type DeskState } from '../store';
 import { chime, clunk, KIT, splash } from '../sounds';
 import { seeing as fisheye } from './camcorder';
 import { boat, COLOURS, layers, loop, PAPER, ROLL, SETTINGS, sky, sound, speak, THEMES, type, wave } from './ds3';
+import { blow, kite, report } from './liteapps';
 import { down } from './psp';
 import * as race from './race';
+import { down as down_ } from './switch';
 
 type G = CanvasRenderingContext2D;
+export { kite };
 type Layer = [z: number, paint: () => void];
 const canvas = (width: number, height: number) => Object.assign(document.createElement('canvas'), { width, height });
 
@@ -376,6 +379,19 @@ function eyeLow(g: G, s: DeskState, now: number) {
   bar(g, [[recording ? 'stop' : 'film', 3, recording], ['light', 2, light], ['middle', 3]]);
 }
 
+// ---- with the Switch: the hero of kite hill walks on over here ----
+
+function heroTop(g: G, s: DeskState, now: number) {
+  blow(s, now);
+  kite.draw(g, 400, true, s.lite.far); report(g, s, 400, 240);
+  if (!s.lite.over && !s.lite.end) type(g, 'the hero is still on the Switch', 200, 222, 13, 'center');
+}
+function heroLow(g: G, s: DeskState) {
+  g.fillStyle = '#223042'; g.fillRect(0, 0, 320, 240); kite.map(g, 14, 40, 292, 110);
+  type(g, s.lite.over ? 'over here' : 'on the Switch', 160, 20, 13, 'center'); type(g, 'the white line: from one screen to the other', 160, 174, 11.5, 'center', '#c5ccd4');
+  bar(g, [['left', 2, down_.has('left')], ['right', 2, down_.has('right')], ['', 1], ['jump', 3, down_.has('a')]]);
+}
+
 // ---- which page ----
 
 function settings(g: G, s: DeskState) {
@@ -399,6 +415,7 @@ export function top(g: G, s: DeskState, now: number) {
     case 'map': mapTop(g, s, now); return;
     case 'eye': bend(g, s, now, 400, 240); badge(g, s.ds.depth ? 'the 3D slider bends it' : 'flat'); return;
     case 'stereo': stereoTop(g, s, now); return;
+    case 'hero': heroTop(g, s, now); return;
     default: { const [, high, low] = THEMES[s.ds.theme]; layers(g, s, now, [[-1, () => sky(g, high, low)], [-0.4, () => wave(g, 150, 10, 50, 0, '#6f7fa8')], [0.2, () => wave(g, 184, 12, 62, 2, '#27426e')], [0.9, () => type(g, 'settings', 200, 92, 26, 'center')]]); }
   }
 }
@@ -413,6 +430,7 @@ export function low(g: G, s: DeskState, now: number, live: HTMLCanvasElement | n
     case 'map': mapLow(g, s, now); return;
     case 'eye': eyeLow(g, s, now); return;
     case 'stereo': stereoLow(g, s); return;
+    case 'hero': heroLow(g, s); return;
     default: settings(g, s);
   }
 }

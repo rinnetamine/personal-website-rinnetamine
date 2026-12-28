@@ -97,9 +97,13 @@ function settled(at: At, id: GadgetId): At {
   }
   // On a crowded desk pushing can go round in circles. Then the device in hand keeps its place, and of the others, the largest first, each that lies in one before it takes the nearest free place.
   const size = (a: GadgetId) => { const [l, t, r, b] = lies(a); return (r - l) * (b - t); };
-  [id, ...all.slice(1).sort((a, b) => size(b) - size(a))].forEach((a, i, order) => {
-    const [x, y] = at[a], blocked = () => [...obstacles(a), ...order.slice(0, i).map(lies)].some((r) => push(lies(a), r));
-    for (let n = 1; n < 1200 && blocked(); n++) { const far = Math.sqrt(n) * 32; at = put(at, a, x + Math.cos(n * 2.4) * far, y + Math.sin(n * 2.4) * far); }
-  });
+  const order = [id, ...all.slice(1).sort((a, b) => size(b) - size(a))], from = at;
+  for (let tries = 0, i = 0; i < order.length; i++) {
+    const a = order[i], [x, y] = at[a], blocked = () => [...obstacles(a), ...order.slice(0, i).map(lies)].some((r) => push(lies(a), r));
+    let n = 1;
+    for (; n < 1200 && blocked(); n++) { const far = Math.sqrt(n) * 32; at = put(at, a, x + Math.cos(n * 2.4) * far, y + Math.sin(n * 2.4) * far); }
+    // No room is left for this one, so it chooses before the others and they start again.
+    if (n === 1200 && i > 1 && tries++ < 9) { order.splice(1, 0, ...order.splice(i, 1)); at = from; i = -1; }
+  }
   return at;
 }

@@ -81,8 +81,13 @@ export class Lens {
       this.picture.getContext('2d')!.putImageData(new ImageData(bytes, width, height), 0, 0);
     } finally { this.busy = false; }
   }
-  /** Where a point of the scene lies in the last picture, from 0 to 1, or null outside it. Only right for a lens that is not a fisheye. */
+  /** Where a point of the scene lies in the last picture, from 0 to 1, or null outside it. */
   find(point: THREE.Vector3) {
+    const u = this.develop.material.uniforms;
+    if (u.fisheye.value) {
+      const p = point.clone().applyMatrix4(this.camera.matrixWorldInverse), out = Math.hypot(p.x, p.y) || 1, angle = Math.atan2(out, -p.z), r = angle / u.reach.value, x = (p.x / out) * r / u.aspect.value, y = (p.y / out) * r;
+      return angle < 1.1 && Math.abs(x) < 0.94 && Math.abs(y) < 0.94 ? { x: (x + 1) / 2, y: (1 - y) / 2, far: p.length() } : null;
+    }
     const p = point.clone().project(this.camera);
     return p.z < 1 && Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.92 ? { x: (p.x + 1) / 2, y: (1 - p.y) / 2, far: point.distanceTo(this.camera.position) } : null;
   }

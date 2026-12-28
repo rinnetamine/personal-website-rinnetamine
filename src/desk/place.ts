@@ -41,6 +41,10 @@ const TALL: Record<GadgetId, number> = { po33: 18, camcorder: 76, flipper: 26, s
 const RISE = 0.34;
 const obstacles = (id: GadgetId): Rect[] => (panel ? [LAMP, [panel[0], panel[1], panel[2], panel[3] + TALL[id] * RISE * MM]] : [LAMP]);
 
+/** Whether a part of the desk lies open, not counting these devices. */
+export const free = (part: Rect, but: GadgetId[]) => part[0] > 10 && part[1] > 10 && part[2] < WORLD.w - 10 && part[3] < WORLD.h - 10
+  && ![...(panel ? [LAMP, panel] : [LAMP]), ...(Object.keys(get().at) as GadgetId[]).filter((id) => !but.includes(id)).map(covers)].some((r) => part[0] < r[2] && part[2] > r[0] && part[1] < r[3] && part[3] > r[1]);
+
 /** How far apart two devices are in millimetres, or Infinity when they only meet corner to corner. */
 export function gap(a: GadgetId, b: GadgetId, s = get()) {
   const p = rect(a, s), q = rect(b, s);

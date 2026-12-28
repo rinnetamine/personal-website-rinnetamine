@@ -23,9 +23,10 @@ quad('screen-3ds-low', 'top', (0, 0, T - 0.12), (X(146), Y(491), X(390), Y(307))
 quad('glass', 'top', (0, 0, T - 0.05), (X(142), Y(496), X(394), Y(304)), 'glass-screen')
 for name, x0, x1 in (('select', 134, 224), ('home', 225, 317), ('start', 318, 408)):
     keys.append(plate(f'k-{name}', R(x0, 516, x1, 548, 0.4), T - 0.6, T + 0.05, 'piano-key', bevel=0.18, seg=3))
-# circle pad
-cut(body, deep(circle(X(67), Y(364), 10.6, 80), 0.35), deep(circle(X(67), Y(364), 9.2, 80), 3.2, 'dark'))
+# circle pad: its rim swells out of the case without a step, because a thin wall seen from above breaks into dots
+cut(body, deep(circle(X(67), Y(364), 9.2, 80), 3.2, 'dark'))
 extra += [lathe('dish', [(-3.3, 0), (-3.3, 9.1), (-0.3, 9.1), (-0.9, 8.4), (-2.4, 7.2), (-2.6, 0)], 'ds-ring', at(67, 364), 80),
+          lathe('lip', [(-0.2, 9.15), (-0.2, 11.4), (-0.05, 11.0), (0.1, 10.4), (0.18, 9.9), (0.16, 9.5), (0.02, 9.2), (-0.2, 9.15)], 'ds-black', at(67, 364), 96, close=False),
           lathe('stem', [(-2.8, 0), (-2.8, 4.2), (0.4, 3.6), (0.4, 0)], 'stick', at(67, 364), 40)]
 keys.append(lathe('k-circle', [(0.2, 0), (0.2, 6.4), (0.45, 7.0), (0.95, 7.2), (1.4, 7.05), (1.65, 6.6), (1.62, 6.0), (1.35, 5.0), (1.2, 3), (1.15, 0)], 'pad-grey', at(67, 364), 80))
 # direction pad

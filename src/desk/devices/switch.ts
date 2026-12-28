@@ -47,7 +47,7 @@ export function go(page: LitePage) {
 function startBeat() { setLite({ run: true, good: 0, miss: 0, stray: 0, streak: 0 }); apps?.steps.play(true); }
 const sleep = () => { go('home'); setLite({ on: !me().on }); sound(chime, 0.5, me().on ? 1.25 : 0.65); };
 const enter = (row: number) => { const door = doors()[row]; if (!door) return; setLite({ row }); speak(chime, 0.4, 1.6); if (door.page === 'sleep') sleep(); else go(door.page); };
-on('hush', () => { if (me().page === 'beat' && me().run) { apps?.steps.play(false); setLite({ run: false }); } });
+on('hush', () => { if (me().page === 'kite' || me().page === 'ball') setLite({ paused: true }); else if (me().page === 'beat' && me().run) { apps?.steps.play(false); setLite({ run: false }); } });
 
 // ---- keys ----
 

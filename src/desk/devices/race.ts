@@ -2,7 +2,8 @@
 import { deviceSound, hum } from '../audio';
 import { get, setPsp, type DeskState, type Hurdle } from '../store';
 import { chime, clunk, whirr } from '../sounds';
-import { GARAGE, has } from './psp';
+import { cover, photos } from '../film';
+import { GARAGE, guest, has } from './psp';
 
 const W = 480, H = 272, SKY = 118, LAP = 2600, LAPS = 3;
 interface Car { z: number; x: number; speed: number; color: string }
@@ -12,6 +13,16 @@ const LOOK = {
   frost: { sky: ['#8fa9c4', '#e6edf4'], land: ['#e8eef4', '#d5dfe9'], road: '#6c7682', edge: ['#c94545', '#f6f6f6'] },
 };
 const PAINTS = ['#e8413a', '#ffb03a', '#35b48a', '#3f8be0', '#a45bd6', '#f2f0ea'];
+
+/** The photos on the Cyber-shot's card while it sits in the PSP, the newest first, small enough for a billboard. */
+const small = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+function album(s: DeskState) {
+  return guest(s) !== 'duo' ? [] : [...s.cybershot.photos].reverse().flatMap((id) => {
+    const photo = photos.get(id);
+    if (photo && !small.has(photo)) { const c = Object.assign(document.createElement('canvas'), { width: 192, height: 108 }); cover(c.getContext('2d')!, photo, 0, 0, 192, 108); small.set(photo, c); }
+    return photo ? [small.get(photo)!] : [];
+  });
+}
 
 let air = 0, ticked = 0;
 const knocked = new Map<Hurdle, number>();
@@ -105,8 +116,10 @@ export function draw(g: G, s: DeskState, now: number, keys: Set<string>) {
     if (Math.floor((z + ahead * 3.2) / LAP) !== Math.floor((z + ahead * 3.2 + 6) / LAP)) for (let i = 0; i < 12; i++) { g.fillStyle = (i + band) % 2 ? '#fff' : '#111'; g.fillRect(at - half + (i * half) / 6, y, half / 6, tall); }
   }
   // what stands beside it, and who else drives on it
+  const boards = album(s), skin = boards[p.skin % boards.length];
   const things: { ahead: number; paint: (at: number, y: number, k: number) => void; side: number }[] = [];
   for (let i = 0; i < 11; i++) { const gapped = 26, at = Math.ceil(z / gapped) * gapped + i * gapped; things.push({ ahead: (at - z) / 3.2 + 1, side: (Math.round(at / gapped) % 2 ? 1 : -1) * 1.5, paint: (px, py, k) => post(g, p.track, px, py, k * 330, storm) }); }
+  if (boards.length) for (let i = 0; i < 4; i++) { const n = Math.ceil(z / 78) + i, ahead = (n * 78 - z) / 3.2 + 1, side = n % 2 ? 2.15 : -2.15; things.push({ ahead, side, paint: (px, py, k) => billboard(g, boards[n % boards.length], px, py, k * 330) }); }
   for (const r of rivals) { const far = (self ? ((r.z - z) % 240 + 240) % 240 : r.z - z) / 3.2 + 1.6; if (far > 0.9 && far < 80) things.push({ ahead: far, side: r.x, paint: (px, py, k) => car(g, px, py, k * 330 * 0.3, r.color, 0, 0) }); }
   for (const hurdle of s.ds.hurdles) { const ahead = ((((hurdle.z - z) % LAP) + LAP) % LAP) / 3.2 + 1; if (ahead < 80) things.push({ ahead, side: hurdle.x, paint: (px, py, k) => block(g, hurdle.kind, px, py, k * 330 * 0.34, clock - (knocked.get(hurdle) ?? -9) < 4) }); }
   things.sort((a, b) => b.ahead - a.ahead).forEach(({ ahead, side, paint }) => { const { y, at, k } = project(ahead, side, p.track, low); if (at > -200 && at < W + 200 && y < H + 160) paint(at, y, k); });
@@ -114,11 +127,11 @@ export function draw(g: G, s: DeskState, now: number, keys: Set<string>) {
   const own = p.paint === null ? (p.car ? '#3f8be0' : '#e8413a') : PAINTS[p.paint % PAINTS.length];
   const jump = Math.sin(Math.PI * air) * 62;
   if (jump && !p.view) { g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(W / 2, 254, 50, 6, 0, 0, 7); g.fill(); }
-  if (!p.view) car(g, W / 2 + steer * 6, 252 + wobble - jump, 104, own, p.car, steer * 0.05, burning > 0, keys.has('square')); else { g.fillStyle = own; g.beginPath(); g.moveTo(60, H + 4); g.quadraticCurveTo(W / 2, 222 + wobble, W - 60, H + 4); g.fill(); }
+  if (!p.view) car(g, W / 2 + steer * 6, 252 + wobble - jump, 104, own, p.car, steer * 0.05, burning > 0, keys.has('square'), skin); else { g.save(); g.fillStyle = own; g.beginPath(); g.moveTo(60, H + 4); g.quadraticCurveTo(W / 2, 222 + wobble, W - 60, H + 4); g.fill(); if (skin) { g.clip(); cover(g, skin, 60, 210, W - 120, 66); } g.restore(); }
   if (storm) { g.strokeStyle = 'rgba(210,225,245,.4)'; g.lineWidth = 1; g.beginPath(); for (let i = 0; i < 60; i++) { const rx = (i * 97 + now * 0.05) % 500, ry = (i * 61 + now * 0.7) % 290; g.moveTo(rx, ry); g.lineTo(rx - 3 - x * 2, ry + 15); } g.stroke(); if (Math.floor(now / 90) % 61 === 0) { g.fillStyle = 'rgba(230,236,255,.28)'; g.fillRect(0, 0, W, SKY); } }
   if (p.track === 2 && !storm) { g.fillStyle = '#fff'; for (let i = 0; i < 50; i++) g.fillRect((Math.abs(Math.sin(i * 12.9)) * 900 + now * (0.02 + (i % 3) * 0.012)) % W, (Math.abs(Math.sin(i * 78.2)) * 900 + now * (0.07 + (i % 4) * 0.02)) % H, 1.6 + (i % 3), 1.6 + (i % 3)); }
   g.restore();
-  if (self) garage(g, s, now); else dash(g, s);
+  if (self) garage(g, s, now, skin, boards.length); else dash(g, s);
 }
 const text = (g: G, t: string, x_: number, y: number, size = 13, align: CanvasTextAlign = 'left', color = '#fff') => { g.font = `600 ${size}px Inter, sans-serif`; g.textAlign = align; g.fillStyle = color; g.fillText(t, x_, y); };
 const clockText = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -130,10 +143,10 @@ function dash(g: G, s: DeskState) {
   text(g, `place ${place} of 4`, 374, 27, 12); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(374, 34, 84, 6); g.fillStyle = burning ? '#fff' : '#ffb03a'; g.fillRect(374, 34, 84 * Math.max(0, nitro), 6);
   if (clock < 0) text(g, clock < -0.6 ? String(Math.min(3, Math.ceil((-clock - 0.4) / 0.6))) : 'go', 240, 130, 54, 'center');
   if (done) { text(g, place === 1 ? 'first!' : `finished ${place}.`, 240, 120, 40, 'center'); text(g, `best lap ${clockText(best)}, circle: garage`, 240, 146, 13, 'center'); }
-  if (p.paused) { g.fillStyle = 'rgba(8,10,18,.6)'; g.fillRect(0, 0, W, H); text(g, 'paused', 240, 130, 30, 'center'); text(g, 'start: go on     circle: garage', 240, 156, 13, 'center'); }
+  if (p.paused && p.drive) { g.fillStyle = 'rgba(8,10,18,.6)'; g.fillRect(0, 0, W, H); text(g, 'paused', 240, 130, 30, 'center'); text(g, 'start: go on     circle: garage', 240, 156, 13, 'center'); }
   if (p.radio) text(g, 'radio on', 468, 262, 11, 'right');
 }
-function garage(g: G, s: DeskState, now: number) {
+function garage(g: G, s: DeskState, now: number, skin: HTMLCanvasElement | undefined, many: number) {
   const p = s.psp, listens = s.pairs.includes('tune garage'), rows = [['track', p.track], ['weather', p.weather], ['car', p.car]] as const;
   g.fillStyle = 'rgba(8,10,18,.62)'; g.beginPath(); g.roundRect(20, 18, 270, 146, 8); g.fill();
   text(g, 'night road', 36, 44, 20);
@@ -145,6 +158,13 @@ function garage(g: G, s: DeskState, now: number) {
     GARAGE[row].forEach((name, n) => { const free = has(name, s); text(g, free ? name : 'locked', left, y, 13, 'left', n === at ? '#ffb03a' : free ? '#fff' : 'rgba(255,255,255,.4)'); left += 62; });
   });
   text(g, 'cross: drive', 36, 153, 12, 'left', 'rgba(255,255,255,.8)');
+  if (skin) {
+    g.fillStyle = 'rgba(8,10,18,.62)'; g.beginPath(); g.roundRect(304, 96, 156, 68, 8); g.fill();
+    cover(g, skin, 312, 104, 62, 52); text(g, 'car paint', 382, 118, 12); text(g, `photo ${(p.skin % many) + 1} of ${many}`, 382, 135, 11, 'left', 'rgba(255,255,255,.75)'); text(g, many > 1 ? 'square: next' : 'take more', 382, 151, 11, 'left', '#ffb03a');
+  } else if (s.pairs.includes('photo paint')) {
+    g.fillStyle = 'rgba(8,10,18,.62)'; g.beginPath(); g.roundRect(304, 96, 156, 68, 8); g.fill();
+    text(g, 'Push the Cyber-shot\'s', 316, 116, 12); text(g, 'card in: its photos', 316, 133, 12); text(g, 'become paint and signs', 316, 150, 12);
+  }
   if (listens) {
     // the microphone hears the buzzer
     const f = s.flipper.playing;
@@ -170,6 +190,13 @@ function post(g: G, track: number, x_: number, y: number, u: number, storm: bool
   g.fillStyle = '#5b4030'; g.fillRect(x_ - u * 0.02, y - u * 0.12, u * 0.04, u * 0.12);
   for (const [k, w] of [[0.1, 0.2], [0.27, 0.16], [0.44, 0.11]]) { g.fillStyle = '#2f5b4a'; g.beginPath(); g.moveTo(x_ - u * w, y - u * k); g.lineTo(x_, y - u * (k + 0.3)); g.lineTo(x_ + u * w, y - u * k); g.fill(); g.fillStyle = '#f4f8fb'; g.beginPath(); g.moveTo(x_ - u * w * 0.4, y - u * (k + 0.18)); g.lineTo(x_, y - u * (k + 0.3)); g.lineTo(x_ + u * w * 0.4, y - u * (k + 0.18)); g.fill(); }
 }
+/** A photo on two legs beside the road. */
+function billboard(g: G, photo: HTMLCanvasElement, x_: number, y: number, u: number) {
+  const w = u * 0.98, h = w * 0.56, top = y - u * 0.92;
+  g.fillStyle = '#2b2a33'; for (const a of [-0.34, 0.3]) g.fillRect(x_ + a * w, top + h, w * 0.045, y - top - h);
+  g.fillStyle = '#efeae0'; g.fillRect(x_ - w / 2 - w * 0.025, top - w * 0.025, w * 1.05, h + w * 0.05);
+  cover(g, photo, x_ - w / 2, top, w, h);
+}
 /** A ramp or a stack of crates, as drawn on the 3DS. */
 function block(g: G, kind: Hurdle['kind'], x_: number, y: number, w: number, down: boolean) {
   if (kind === 'ramp') {
@@ -180,13 +207,17 @@ function block(g: G, kind: Hurdle['kind'], x_: number, y: number, w: number, dow
   for (const [a, b] of down ? [[-0.8, 0], [0.1, 0], [0.6, 0]] : [[-0.5, 0], [0, 0], [-0.25, 0.5]]) { g.fillStyle = '#a9713c'; g.fillRect(x_ + a * w, y - (b + 0.5) * w, w * 0.47, w * 0.47); g.strokeStyle = '#5f3c1c'; g.lineWidth = Math.max(1, w * 0.04); g.strokeRect(x_ + a * w, y - (b + 0.5) * w, w * 0.47, w * 0.47); g.beginPath(); g.moveTo(x_ + a * w, y - b * w); g.lineTo(x_ + (a + 0.47) * w, y - (b + 0.5) * w); g.stroke(); }
 }
 /** A car from behind, `w` wide. The first kind is a small hatchback, the second a low sports car. */
-function car(g: G, x_: number, y: number, w: number, color: string, kind: number, lean: number, fire = false, brakes = false) {
+function car(g: G, x_: number, y: number, w: number, color: string, kind: number, lean: number, fire = false, brakes = false, skin?: HTMLCanvasElement) {
   g.save(); g.translate(x_, y); g.rotate(lean); const u = w / 100;
   g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 0, 52 * u, 6 * u, 0, 0, 7); g.fill();
   g.fillStyle = '#121218'; for (const a of [-44, 28]) { g.beginPath(); g.roundRect(a * u, -18 * u, 16 * u, 19 * u, 3 * u); g.fill(); }
   const roof = kind ? 46 : 60;
   g.fillStyle = color; g.beginPath(); g.roundRect(-48 * u, -36 * u, 96 * u, 27 * u, 7 * u); g.fill();
   g.beginPath(); g.moveTo(-38 * u, -34 * u); g.lineTo(-27 * u, -roof * u); g.lineTo(27 * u, -roof * u); g.lineTo(38 * u, -34 * u); g.fill();
+  if (skin) {
+    g.save(); g.beginPath(); g.roundRect(-48 * u, -36 * u, 96 * u, 27 * u, 7 * u); g.moveTo(-38 * u, -34 * u); g.lineTo(-27 * u, -roof * u); g.lineTo(27 * u, -roof * u); g.lineTo(38 * u, -34 * u); g.clip();
+    cover(g, skin, -48 * u, -roof * u, 96 * u, (roof - 9) * u); g.restore();
+  }
   g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(-48 * u, -19 * u, 96 * u, 9 * u);
   g.fillStyle = '#1d2b3a'; g.beginPath(); g.moveTo(-31 * u, -36 * u); g.lineTo(-23 * u, -(roof - 5) * u); g.lineTo(23 * u, -(roof - 5) * u); g.lineTo(31 * u, -36 * u); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(-8 * u, -36 * u); g.lineTo(0, -(roof - 5) * u); g.lineTo(9 * u, -(roof - 5) * u); g.lineTo(2 * u, -36 * u); g.fill();
   g.fillStyle = brakes ? '#ff4a3a' : '#b3201c'; if (kind) g.fillRect(-43 * u, -31 * u, 86 * u, 4 * u); else for (const a of [-44, 32]) g.fillRect(a * u, -32 * u, 12 * u, 8 * u);

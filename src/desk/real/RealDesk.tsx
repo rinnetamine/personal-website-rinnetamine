@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import '../desk.css';
 import './real.css';
 import { deviceSound, knock, lampClick, plug, plugHeadphones, plugLineIn, unlock } from '../audio';
+import { CARDS, isLoose, letGo, spot, step as stepCard, swap } from '../cards';
 import * as camcorder from '../devices/camcorder';
 import type { Control } from '../devices/control';
 import * as cybershot from '../devices/cybershot';
@@ -18,7 +19,7 @@ import { PAIRS, running, shown, watchPairs, type Pair } from '../pairs';
 import { covers, drop, gap, keepFree, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
 import { ratchet } from '../sounds';
-import { get, set, type GadgetId, type View } from '../store';
+import { get, set, type CardId, type GadgetId, type View } from '../store';
 import { Panel, putBack, ViewBar } from '../ui';
 import { cam, fitScreen, onFrame, panTo, pose, reduced, WORLD } from '../view';
 import { MODELS, pressed, X, Y } from './models';
@@ -112,11 +113,11 @@ function Po33Controls() {
 /** Help that is not printed on the real one, on a card of its own. */
 const HELP: Partial<Record<GadgetId, string[]>> = {
   po33: ['Click a function key to hold it, click again to let go.', 'Pattern + keys: chain patterns.', 'FX + keys: 16 effects.', 'Write, play, turn a knob: lock it to the steps.'],
-  camcorder: ['Swing the screen out to switch it on.', 'START/STOP records up to 6 seconds, the play key shows the clips.', 'Its other keys and jacks are behind the screen.', 'Beside the sampler, the beat cuts your clips. Beside the Cyber-shot, they film each other.'],
-  cybershot: ['Slide the cover down, then turn it over to see its screen.', 'Point it by turning it.', 'Swipe through the album.', 'Beside the sampler, a photo becomes a sound.'],
-  flipper: ['Your arrow keys, Enter and Backspace press its buttons too. Hold Shift to turn it instead.', 'Feed and pet the dolphin, or it gets bored.', 'Everything that it catches is pretend, and plays on the buzzer.', 'Beside the sampler, it learns your beat. Beside the PSP, its tunes open parts of the racing game.'],
+  camcorder: ['Swing the screen out to switch it on.', 'START/STOP records up to 6 seconds, the play key shows the clips.', 'Its other keys and jacks are behind the screen.', 'Beside the sampler, the beat cuts your clips. Beside Flipper, it films a light that the eye cannot see. Beside the PSP, its memory card can be pulled out and pushed in there.'],
+  cybershot: ['Slide the cover down, then turn it over to see its screen.', 'Point it by turning it.', 'Swipe through the album.', 'Beside the sampler, a photo becomes a sound. Beside Flipper, the dolphin moves into your photos. Beside the PSP, its Memory Stick turns them into car paint and billboards.'],
+  flipper: ['Your arrow keys, Enter and Backspace press its buttons too. Hold Shift to turn it instead.', 'Feed and pet the dolphin, or it gets bored.', 'Everything that it catches is pretend, and plays on the buzzer.', 'Beside the sampler, it learns your beat. Beside the PSP, its tunes open parts of the racing game. Beside the cameras, it hides messages in the light and lives in photos.'],
   '3ds': ['Draw on the lower screen under sketch tune: every line is a melody. The stylus in the rear edge draws finer.', 'The 3D slider on the right edge of the lid sets the depth. Turn the device to look around in it.', 'Your arrow keys, Enter (A) and Backspace (B) press its buttons too. Hold Shift to turn it instead. SELECT shows help.', 'Closing the lid puts it to sleep. Beside each of the others it opens something new.'],
-  psp: ['Your arrow keys, Enter (cross) and Backspace (circle) press its buttons too. Hold Shift to turn it instead.', 'Night road is under game: hold left and right to steer, cross for speed, R for nitro.', 'The disc, battery and memory stick come out.', 'Beside the sampler, your chain of patterns becomes a song on the disc.'],
+  psp: ['Your arrow keys, Enter (cross) and Backspace (circle) press its buttons too. Hold Shift to turn it instead.', 'Night road is under game: hold left and right to steer, cross for speed, R for nitro.', 'The disc, battery and memory stick come out.', 'Beside the sampler, your chain of patterns becomes a song on the disc. Beside a camera, push its memory card in: left and right scrub a clip, up and down slow it.'],
   switch: ['Your arrow keys, Enter (A) and Backspace (B) press its buttons too. Hold Shift to turn it instead. Minus shows help.', 'Kite hill: hold A in the air to open the kite. Tilt the Switch, and the wind blows.', 'Drag a stick to tilt it, click it to press it in.', 'Beside each of the others it plays something new. Beside the Cyber-shot, the first photo becomes a hero, the next one an item.'],
 };
 const title = (id: GadgetId) => MODELS.find((m) => m.id === id)!.name, list = (all: string[]) => all.join(', ').replace(/, ([^,]*)$/, ' and $1');
@@ -226,6 +227,35 @@ function OpenBar({ id }: { id: GadgetId }) {
   );
 }
 
+// ---- the cameras' memory cards ----
+
+/** A card on the desk. A drag carries it, a click or Enter sends it into the PSP or home again, and the arrow keys move it. */
+function MemoryCard({ id }: { id: CardId }) {
+  const place = useDesk((s) => s.cards[id].in), from = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null), dragged = useRef(false);
+  const { name, of, size: [w, l, thick] } = CARDS[id], camera = MODELS.find((m) => m.id === of)!.name;
+  const move = (e: PointerEvent) => { const f = from.current!; return [f.cx + (e.clientX - f.x) / cam.k, f.cy + (e.clientY - f.y) / cam.k] as [number, number]; };
+  return <Hit device={id} box={[0, 0, thick / 2, w, l, thick]} className="hit" data-card={id} aria-describedby="card-help"
+    aria-label={place === 'psp' ? `${name}, in the PSP: put it back into the ${camera}` : `${name}, ${place === 'home' ? `in the ${camera}` : 'on the desk'}: push it into the PSP`}
+    onPointerDown={(e) => { if (e.button) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); const { x, y } = spot(id); from.current = { x: e.clientX, y: e.clientY, cx: x, cy: y, moved: false }; dragged.current = false; }}
+    onPointerMove={(e) => {
+      const f = from.current;
+      if (!f || (!f.moved && Math.hypot(e.clientX - f.x, e.clientY - f.y) < 7)) return;
+      if (!f.moved) { f.moved = dragged.current = true; set({ carried: id }); }
+      const { cards } = get();
+      set({ cards: { ...cards, [id]: { in: 'desk', at: move(e) } } });
+    }}
+    onPointerUp={(e) => { if (from.current?.moved) letGo(id, ...move(e)); from.current = null; }}
+    onPointerCancel={(e) => { if (from.current?.moved) letGo(id, ...move(e)); from.current = null; }}
+    onClick={() => { if (!dragged.current) swap(id); dragged.current = false; }}
+    onKeyDown={(e) => {
+      const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!by) return;
+      e.preventDefault();
+      const far = e.shiftKey ? 60 : 15;
+      stepCard(id, by[0] * far, by[1] * far);
+    }} />;
+}
+
 // ---- the desk ----
 
 const flick = () => { const lamp = !get().lamp; set({ lamp }); lampClick(lamp); };
@@ -324,6 +354,7 @@ export default function RealDesk() {
   const lamp = useDesk((s) => s.lamp);
   const pairs = useDesk((s) => s.pairs);
   const dragging = useDesk((s) => s.dragging);
+  const carried = useDesk((s) => s.carried);
   const [keyed, setKeyed] = useState<GadgetId | null>(null);   // moved with the arrow keys
   const moving = dragging ?? keyed;
   useDesk((s) => s.open); useDesk((s) => s.lid);   // both change how big a device is
@@ -417,7 +448,7 @@ export default function RealDesk() {
         {MODELS.map(({ id, name, middle: [x, y, z], size, shift }) => {
           const [dx, dy] = shift?.(get()) ?? [0, 0];
           const pair = PAIRS.find(({ of }) => id !== moving && of.includes(id) && of.includes(moving!));
-          return <Hit key={id} data-pair={pair?.name} onBlur={() => setKeyed(null)} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} aria-describedby="move-help" onPointerEnter={(e) => { if (e.pointerType === 'mouse') rig.detail(id); }}
+          return <Hit key={id} data-pair={pair?.name ?? (carried && id === 'psp' ? 'push it in' : carried && id === CARDS[carried].of ? 'put it back' : undefined)} onBlur={() => setKeyed(null)} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} aria-describedby="move-help" onPointerEnter={(e) => { if (e.pointerType === 'mouse') rig.detail(id); }}
             onKeyDown={(e) => {
               const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
               if (!by) return;
@@ -429,11 +460,13 @@ export default function RealDesk() {
             }}
             onClick={() => set({ held: id, view: 'front', zoom: 1, look: null })} />;
         })}
+        {(Object.keys(CARDS) as CardId[]).filter(isLoose).map((id) => <MemoryCard key={id} id={id} />)}
         <Hit device="lamp" box={[0, -7.9, 8, 18, 24, 4]} className="hit" role="switch" aria-checked={lamp} aria-label="desk lamp" onClick={flick} />
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
       </div>
-      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper, the PSP, the 3DS and the Switch all work with each other. The two cameras work with the sampler, the 3DS, the Switch and each other.</p>
+      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, every two of the seven work together.</p>
+      <p id="card-help" className="sr">Drag it, or use the arrow keys, to move it. It is safe: moving the camera away or pressing stop all brings it home.</p>
       <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
       {PAIRS.filter((p) => pairs.includes(p.name)).map((p) => <PairName key={p.name} {...p} />)}
       <Panel />

@@ -24,6 +24,14 @@ export function frameAt(id: number, seconds: number) {
   return found.picture;
 }
 
+/** The two frames around a moment, and how far it is from the first to the second, for a clip that runs slower than it was filmed. */
+export function between(id: number, seconds: number): [HTMLCanvasElement, HTMLCanvasElement, number] | null {
+  const frames = reels.get(id)?.frames;
+  if (!frames?.length) return null;
+  const next = frames.findIndex((frame) => frame.at > seconds), b = frames[next < 0 ? frames.length - 1 : next], a = next > 0 ? frames[next - 1] : b;
+  return [a.picture, b.picture, a === b ? 0 : (seconds - a.at) / (b.at - a.at)];
+}
+
 const copy = (from: HTMLCanvasElement, width: number) => {
   const to = Object.assign(document.createElement('canvas'), { width, height: Math.round((width * from.height) / from.width) });
   to.getContext('2d')!.drawImage(from, 0, 0, to.width, to.height);
@@ -70,4 +78,16 @@ export const addPhoto = (all: number[], id: number) => {
 export function cover(g: CanvasRenderingContext2D, picture: HTMLCanvasElement, x: number, y: number, w: number, h: number) {
   const k = Math.max(w / picture.width, h / picture.height), sw = w / k, sh = h / k;
   g.drawImage(picture, (picture.width - sw) / 2, (picture.height - sh) / 2, sw, sh, x, y, w, h);
+}
+
+/** A clip made from one picture: the camera moves across it and draws back. */
+export function panned(picture: HTMLCanvasElement): Clip {
+  const id = newId(), seconds = 4, n = 28;
+  const frames = Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1), ease = t * t * (3 - 2 * t), w = picture.width * (0.45 + 0.55 * ease), h = (w * 9) / 16, to = Object.assign(document.createElement('canvas'), { width: 480, height: 270 });
+    to.getContext('2d')!.drawImage(picture, (picture.width - w) * (0.15 + 0.5 * ease), (picture.height - h) * 0.6, w, h, 0, 0, 480, 270);
+    return { at: (i * seconds) / n, picture: to };
+  });
+  reels.set(id, { frames, sounds: [] });
+  return { id, seconds, cuts: [] };
 }

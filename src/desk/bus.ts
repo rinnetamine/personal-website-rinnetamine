@@ -1,5 +1,5 @@
 /** What devices tell each other. Every pair listens here, so no device has to know another one. */
-import type { GadgetId, Signal } from './store';
+import type { CardId, CardPlace, GadgetId, Signal } from './store';
 
 export type Camera = 'camcorder' | 'cybershot' | '3ds';
 export interface Events {
@@ -17,6 +17,10 @@ export interface Events {
   infrared: { from: GadgetId };
   /** Flipper was held to an NFC reader with something that it has saved. */
   tap: { signal: Signal | null };
+  /** The dolphin on Flipper smiles. */
+  smile: object;
+  /** A camera's memory card was moved on the desk. */
+  card: { id: CardId; to: CardPlace };
   /** Someone calls the dolphin back from its visit. */
   call: object;
   /** Someone pressed "stop all". */

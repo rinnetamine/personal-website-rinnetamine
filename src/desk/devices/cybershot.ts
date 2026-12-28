@@ -1,6 +1,6 @@
 /** The Cyber-shot: what its controls do, and what its screen shows. */
 import { deviceSound, playTape, record, stopTape } from '../audio';
-import { emit, eyes, flash } from '../bus';
+import { emit, eyes, flash, on } from '../bus';
 import { addClip, addPhoto, cover, frameAt, keep, LONGEST, photos, Recording, reels } from '../film';
 import { get, set, setCyber, type DeskState } from '../store';
 import { chime, clunk, deny, flick, leaf, mirror, pin, plugClick, ratchet, tick, tray, whirr } from '../sounds';
@@ -80,14 +80,16 @@ export function slide(open = !shutOpen(get())) {
 }
 const off = { on: false, home: false, play: false, slides: false } as const;
 function show(play: boolean) {
+  silent = -1;
   stopRecording(); stopWaiting(); stopTape();
   setCyber({ on: true, play, slides: false, home: false, at: Math.max(0, items().length - 1) });
 }
 /** Photos first, then clips. */
-export const items = (s = get()) => [...s.cybershot.photos.map((id) => ({ id, clip: null })), ...s.cybershot.clips.map((clip) => ({ id: clip.id, clip }))];
+export const items = (s = get()) => !s.cybershot.card ? [] : [...s.cybershot.photos.map((id) => ({ id, clip: null })), ...s.cybershot.clips.map((clip) => ({ id: clip.id, clip }))];
 export function leafTo(by: number, rate = 1) {
   const n = items().length;
   sound(leaf, 0.7, rate * (by > 0 ? 1 : 0.9));
+  silent = -1;
   stopTape();
   if (n < 2) { slid = performance.now(); from = by; return; }
   slid = performance.now(); from = by; started = slid;
@@ -144,11 +146,14 @@ export const PORTS: Port[] = [
 ];
 
 /** Smile Shutter watches the one face on the desk that always smiles: the Flipper's dolphin. The scene says where it is. */
-export const face: { at: { x: number; y: number; size: number } | null } = { at: null };
+export const face: { at: { x: number; y: number; size: number } | null; /** It does not always smile: someone says when. */ shy: boolean } = { at: null, shy: false };
+/** It smiles, and Smile Shutter fires. */
+export function smiled() { if (cyber().smile && looking() && !cyber().movie) { smiling = 1; void shoot(); } }
 let smiling = 0, rest = 0, before = 0;
 function watchFace(now: number) {
   const dt = Math.min(200, now - before);
   before = now;
+  if (face.shy) { smiling = Math.max(0, smiling - dt / 1500); return; }
   if (rest > now || !face.at) { smiling = 0; return; }
   smiling += dt / 1500;
   if (smiling >= 1) { smiling = 0; rest = now + 3000; void shoot(); }
@@ -184,7 +189,7 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvas
       const t = Math.min(1, (now - slid) / 220), ease = 1 - (1 - t) ** 3, was = all[(c.at - from + all.length) % all.length];
       if (t < 1 && was) paint(was, -320 * from * ease);
       paint(item, t < 1 && all.length > 1 ? 320 * from * (1 - ease) : t < 1 ? 20 * from * Math.sin(t * Math.PI) : 0);
-      if (item.clip && t >= 1) { const round = Math.floor((now - started) / 1000 / item.clip.seconds); if (`${item.id}.${round}` !== heard) { heard = `${item.id}.${round}`; playTape(reels.get(item.id)?.sounds ?? [], 1); } text('movie', 160, 14, 'center'); }
+      if (item.clip && t >= 1) { const round = Math.floor((now - started) / 1000 / item.clip.seconds); if (`${item.id}.${round}` !== heard && silent !== item.id) { heard = `${item.id}.${round}`; playTape(reels.get(item.id)?.sounds ?? [], 1); } text('movie', 160, 14, 'center'); }
       if (c.scan !== null) {
         const x = c.scan * 320, glow = g.createLinearGradient(x - 40, 0, x, 0);
         glow.addColorStop(0, 'rgba(255,150,40,0)'); glow.addColorStop(1, 'rgba(255,150,40,.55)');
@@ -222,4 +227,6 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvas
   if (c.count) text(String(c.count), 160, 88, 'center', '#fff', 46);
 }
 const it = (id: number) => `101-${String(id).padStart(4, '0')}`;
-let heard = '';
+let heard = '', silent = -1;
+on('hush', () => { const item = items()[cyber().at]; if (!cyber().play) return; stopTape(); silent = item?.id ?? -1; setCyber({ slides: false }); });
+on('card', ({ id, to }) => { if (id === 'duo' && to !== 'home') stopRecording(); });

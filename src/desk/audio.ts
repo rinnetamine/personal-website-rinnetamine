@@ -225,9 +225,10 @@ let tape: Tape | null = null, tapeFrom = 0, replaying: ReturnType<typeof setTime
 const note = (again: () => void) => { if (tape && !replaying.length) tape.push([(performance.now() - tapeFrom) / 1000, again]); };
 export const record = (to: Tape | null) => { tape = to; tapeFrom = performance.now(); };
 export const stopTape = () => { replaying.forEach(clearTimeout); replaying = []; };
-export function playTape(sounds: Tape, level: number) {
+/** Plays the sounds of a clip from a moment on, at this speed. */
+export function playTape(sounds: Tape, level: number, from = 0, speed = 1) {
   stopTape();
-  replaying = sounds.map(([at, again]) => setTimeout(() => { loudness = level; again(); loudness = 1; }, at * 1000));
+  replaying = sounds.filter(([at]) => at >= from).map(([at, again]) => setTimeout(() => { loudness = level; again(); loudness = 1; }, ((at - from) / speed) * 1000));
 }
 
 /** Sounds made by touching things. They go through the bus that the sampler can record. */

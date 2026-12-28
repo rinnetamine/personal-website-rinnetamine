@@ -15,9 +15,11 @@ import * as flipper from '../devices/flipper';
 import * as psp from '../devices/psp';
 import * as switchLite from '../devices/switch';
 import { keep } from '../film';
+import { CARDS, isLoose, spot as cardSpot } from '../cards';
 import { partner } from '../pairs';
-import { get, setCyber, subscribe, type GadgetId } from '../store';
+import { get, setCyber, subscribe, type CardId, type GadgetId } from '../store';
 import { aim, cam, pose, reduced, runFrame, TILT } from '../view';
+import { makeCard } from './cards';
 import { deskAt, LAMP, LEAN, MODELS, type Model, type Parts } from './models';
 import { paintLcd } from './lcd';
 import { Lens, room as makeRoom, type Eye } from './lens';
@@ -245,6 +247,7 @@ export function Stage() {
       if (!model) { root.position.set(x, 0, z); contact.position.set(x + (l + r) / 2, 0.05, z - (b + t) / 2); }
       return body;
     };
+    const cards = (Object.keys(CARDS) as CardId[]).map((id) => ({ id, root: makeCard(id), now: { x: 0, z: 0, high: 0, turn: 0 }, seen: false }));
     const bodies = [...MODELS.map((m, i) => make(m, m.file, i)), make(null, 'lamp', MODELS.length)];
 
     // lamp
@@ -290,13 +293,13 @@ export function Stage() {
     const wide = new THREE.PerspectiveCamera(20, 1, 800, 3200), hand = new THREE.PerspectiveCamera(20, 1, 300, 2600);
     hand.layers.disableAll();
     const behind = makeRoom();
-    return { bodies, dress, lenses, behind, lcd, surface, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
+    return { bodies, cards, dress, lenses, behind, lcd, surface, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
   });
 
   const lcdSource = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    const { bodies, dress, lenses, behind, lcd, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
+    const { bodies, cards, dress, lenses, behind, lcd, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
     lcdSource.current = document.querySelector('#lcd-source');
     const paintAll = () => bodies.forEach((b) => b.screens.forEach((p) => p.paint(performance.now())));
     paintAll();
@@ -335,12 +338,12 @@ export function Stage() {
     };
 
     const place = ({ el, box, faces, device, part }: Hit) => {
-      const own = bodies.find((b) => (b.model?.id ?? 'lamp') === device)!;
+      const own = cards.find((c) => c.id === device) ?? bodies.find((b) => (b.model?.id ?? 'lamp') === device)!;
       const held = get().held;
-      const pick = el.dataset.place !== undefined || device === 'lamp';
+      const pick = el.dataset.place !== undefined || device === 'lamp' || device in CARDS;
       const eyeOf = pick ? wide : hand;
-      const node = part ? own.parts[part] : own.root;
-      let show = pick ? !held : held === device;
+      const node = part && 'parts' in own ? own.parts[part] : own.root;
+      let show = pick ? !held && own.root.visible : held === device;
       if (show && faces) {
         v.set(...faces).applyQuaternion(uprighted.clone().invert()).transformDirection(node.matrixWorld);
         node.getWorldPosition(way).sub(eyeOf.position).normalize();
@@ -455,6 +458,7 @@ export function Stage() {
         own.at = now;
         lens.sharp = rig.quality > 1 ? 1 : 0.5;
         void see(lens, eyeOf(bodyOf(camera)), pulse(now)).then(() => {
+          if (camera === 'camcorder' && camcorder.hidden.on) { const spot = lens.find(bodyOf('flipper').root.localToWorld(new THREE.Vector3(-49.5, 11, 1))); camcorder.hidden.at = spot && { x: spot.x, y: spot.y, size: Math.min(0.3, 14 / spot.far * (1 + s.camcorder.zoom * 16)) }; }
           // Fifteen pictures a second, or as many as leave the computer time for the rest.
           own.every = Math.max(66, 2.5 * (performance.now() - now));
           device.seen(lens.picture);
@@ -609,6 +613,15 @@ export function Stage() {
         n.yaw = step(n.yaw, s.yaw[b.model.id] ?? 0, 150, 0.05); n.prop = step(n.prop, rest.prop, 130, 0.002); n.lift = step(n.lift, rest.lift + (mine ? 14 : sway * 7), 70, 0.05);
         if (before !== `${n.x}${n.z}${n.yaw}${n.prop}${n.lift}`) { shifted = moving = true; if (b !== inHand) settle(b); }
       }
+      for (const { id, root, now: n } of cards) {
+        // Inside a device that is in hand, a card is there and not on the desk.
+        const place = s.cards[id].in, show = isLoose(id) && !(s.held && s.held === (place === 'psp' ? 'psp' : place === 'home' ? CARDS[id].of : null));
+        const to = cardSpot(id), [x, z] = deskAt(to.x, to.y), carried = s.carried === id, came = show && !root.visible, before = `${n.x}${n.z}${n.high}${n.turn}${root.visible}`;
+        const go = (from: number, end: number, speed: number) => (came || carried ? end : step(from, end, speed, 0.05));
+        root.visible = show;
+        if (show) { n.x = go(n.x, x, 90); n.z = go(n.z, z, 90); n.turn = go(n.turn, to.turn, 90); n.high = came ? to.z : step(n.high, to.z + (carried ? 16 : 0), 60, 0.05); root.position.set(n.x, n.high + 0.05, n.z); root.rotation.y = rad(n.turn); }
+        if (before !== `${n.x}${n.z}${n.high}${n.turn}${show}`) shifted = moving = true;
+      }
       if (shifted) { rig.desk = true; stale = true; }
       // Slow computers draw the shadows of a moving device less often.
       if (stale && (rig.quality > 1 || !moving || now - shadedAt > 250)) { stale = false; shadedAt = now; deskSun.shadow.needsUpdate = rig.dirty = true; }
@@ -744,6 +757,7 @@ export function Stage() {
         <mesh scale={50}><sphereGeometry args={[1, 64, 48]} /><shaderMaterial {...STUDIO} side={THREE.BackSide} toneMapped={false} /></mesh>
       </Environment>
       <primitive object={world.surface} /><primitive object={world.behind.mesh} />
+      {world.cards.map((c) => <primitive key={c.id} object={c.root} />)}
       {world.bodies.map((b) => <group key={b.layer}><primitive object={b.contact} /><primitive object={b.root} /></group>)}
       <primitive object={world.deskSun} /><primitive object={world.deskSun.target} /><primitive object={world.handSun} /><primitive object={world.handSun.target} /><primitive object={world.fill} />
     </>

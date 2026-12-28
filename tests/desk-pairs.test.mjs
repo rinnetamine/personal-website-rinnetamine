@@ -28,6 +28,7 @@ const { gap, move, drop, nudge, keepFree, covers, MM, NEAR, APART } = await load
 const { photos, reels, keep } = await load('film');
 const { photoSound } = await load('sounds');
 await load('devices/control');
+const cards = await load('cards');
 const camcorder = await load('devices/camcorder');
 const cybershot = await load('devices/cybershot');
 const flipper = await load('devices/flipper');
@@ -54,21 +55,24 @@ eyes.shoot = async () => { shots++; return document.createElement('canvas'); };
 watchPairs();
 
 // The Switch is out of the way, below the desk, until its own pairs need it.
-const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [730, 600], switch: [360, 4000], cybershot: [1340, 1080], psp: [950, 900], '3ds': [240, 520] };
+const FAR = { po33: [1160, 200], camcorder: [1730, 320], flipper: [730, 600], switch: [360, 4000], cybershot: [1480, 1080], psp: [950, 900], '3ds': [240, 520] };
 const truthy = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
-const cool = ({ at, pairs, dragging, open, yaw, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, souvenir, calls, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ds: { info, cell, spot, ...handheld }, lite: { shots: _5, at: _6, cuts, hero, feathers, hearts, end, pocket, won, rally, good, miss, stray, streak, ...games }, ...rest }) => ({ ...rest, lite: games, ds: handheld, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
-const beside = { 'music video': ['camcorder', 1160 + 90 + 39 * 3 + 45, 260], 'photo sound': ['cybershot', 1160 - 90 - 45 * 3 - 45, 200], 'film each other': ['camcorder', 1340 + 135 + 39 * 3 + 45, 900], 'buzzer beat': ['flipper', 1070 - 150 - 45, 200], 'song to disc': ['psp', 1300, 386 + 45 + 108], 'tune garage': ['flipper', 950, 792 - 45 - 60],
-  'piano roll': ['po33', 240 + 201 + 90 + 45, 520], 'dolphin visit': ['flipper', 240 + 201 + 150 + 45, 520], 'live map': ['psp', 240 + 201 + 255 + 45, 520], 'fisheye depth': ['camcorder', 240 + 201 + 117 + 45, 520], '3d photo': ['cybershot', 240 + 201 + 135 + 45, 520],
-  'rhythm game': ['po33', 513, 600], 'item tap': ['flipper', 453, 600], 'hero falls over': ['3ds', 402, 600], 'gap ball': ['psp', 348, 600], 'film level': ['camcorder', 486, 600], 'photo hero': ['cybershot', 468, 600] };
-/** The Switch in the middle, and everything else below the desk. */
-const ROUND = Object.fromEntries(Object.keys(FAR).map((id, i) => [id, id === 'switch' ? [960, 600] : [i * 1000, 5000]]));
+const cool = ({ at, pairs, dragging, open, yaw, cards: { video, duo }, camcorder: { clips: _, stills: __, at: ___, ...cam }, cybershot: { photos: ____, at: _____, ...cyber }, flipper: { saved, mood, since, meals, xp, souvenir, calls, ...flip }, psp: { written, unlocked, track, weather, car, paint, ...portable }, ds: { info, cell, spot, ...handheld }, lite: { shots: _5, at: _6, cuts, hero, feathers, hearts, end, pocket, won, rally, good, miss, stray, streak, ...games }, ...rest }) => ({ ...rest, cards: [video.in, duo.in], lite: games, ds: handheld, flipper: flip, psp: portable, open: truthy(open), yaw: truthy(yaw), camcorder: cam, cybershot: cyber, readout: null, beat: null });
+const beside = { 'music video': ['camcorder', 1160 + 90 + 39 * 3 + 45, 260], 'photo sound': ['cybershot', 1160 - 90 - 45 * 3 - 45, 200], 'film each other': ['camcorder', 1480 + 135 + 39 * 3 + 45, 900], 'buzzer beat': ['flipper', 1070 - 150 - 45, 200], 'song to disc': ['psp', 960, 600 + 186 + 108 + 45], 'tune garage': ['flipper', 950, 792 - 45 - 60],
+  'piano roll': ['po33', 240 + 201 + 90 + 45, 520], 'dolphin visit': ['flipper', 240 + 201 + 150 + 45, 520], 'live map': ['psp', 240 + 201 + 255 + 45, 520], 'fisheye depth': ['camcorder', 960 + 201 + 117 + 45, 600], '3d photo': ['cybershot', 240 + 201 + 135 + 45, 520],
+  'rhythm game': ['po33', 513, 600], 'item tap': ['flipper', 453, 600], 'hero falls over': ['3ds', 402, 600], 'gap ball': ['psp', 348, 600], 'film level': ['camcorder', 486, 600], 'photo hero': ['cybershot', 468, 600],
+  'hidden light': ['camcorder', 1286, 600], 'pixel photo': ['cybershot', 1290, 600], 'slow motion': ['camcorder', 1377, 600], 'photo paint': ['cybershot', 1395, 600] };
+/** One device in the middle, and everything else below the desk. */
+const round = (middle) => Object.fromEntries(Object.keys(FAR).map((id, i) => [id, id === middle ? [960, 600] : [i * 1000, 5000]]));
+const ROUND = round('switch');
+const middle = (name) => ({ 'hidden light': 'flipper', 'pixel photo': 'flipper', 'slow motion': 'psp', 'photo paint': 'psp', 'song to disc': 'po33', 'fisheye depth': '3ds' })[name] ?? (beside[name][2] === 600 && 'switch');
 /** Puts devices down one by one, as a visitor does. */
 const lay = (places) => { for (const [id, [x, y]] of Object.entries(places)) { move(id, x, y); drop(id); } };
 const bring = (name) => { const [id, x, y] = beside[name]; move(id, x, y); drop(id); };
-const part = (name) => { const [id] = beside[name]; move(id, ...(beside[name][2] === 600 ? [1700, 1000] : FAR[id])); drop(id); };
+const part = (name) => { const [id] = beside[name]; move(id, ...(middle(name) ? [1700, 1000] : FAR[id])); drop(id); };
 /** Runs one pair from start to end, and checks that everything is as it was. */
 async function through(name, check) {
-  set({ moved: null, at: beside[name][2] === 600 ? ROUND : beside[name][2] === 520 && name !== 'dolphin visit' ? { ...FAR, flipper: [1400, 700], switch: [360, 4000], po33: [1300, 200] } : FAR, dragging: null });
+  set({ moved: null, at: middle(name) ? round(middle(name)) : beside[name][2] === 520 && name !== 'dolphin visit' ? { ...FAR, flipper: [1400, 700], switch: [360, 4000], po33: [1300, 200] } : FAR, dragging: null });
   const before = cool(get());
   bring(name);
   assert.deepEqual(get().pairs, [name]);
@@ -81,10 +85,9 @@ async function through(name, check) {
 }
 
 test('every two of the finished devices have exactly one pair, with an effect described', () => {
-  const waiting = ['camcorder + flipper', 'cybershot + flipper', 'camcorder + psp', 'cybershot + psp'];
   const done = ['3ds', 'camcorder', 'cybershot', 'flipper', 'po33', 'psp', 'switch'];
-  for (const a of done) for (const b of done) if (a < b && !waiting.includes(`${a} + ${b}`)) assert.equal(PAIRS.filter(({ of }) => of.includes(a) && of.includes(b)).length, 1, `${a} + ${b}`);
-  assert.equal(PAIRS.length, 17);
+  for (const a of done) for (const b of done) if (a < b) assert.equal(PAIRS.filter(({ of }) => of.includes(a) && of.includes(b)).length, 1, `${a} + ${b}`);
+  assert.equal(PAIRS.length, 21);
   for (const { does } of PAIRS) assert.ok(does.length > 20);
 });
 
@@ -272,6 +275,30 @@ test('3DS + Switch: the level can be finished across both screens', () => throug
   kite.enter(0);
 }));
 
+test('a pair at the edge of side by side goes on when the camera turns to its partner', () => {
+  set({ at: FAR });
+  const x = covers('po33')[0] - (NEAR - 1) * MM - 45 * MM;
+  move('cybershot', x, 250); drop('cybershot');
+  assert.ok(gap('po33', 'cybershot') > APART && get().pairs.includes('photo sound'));
+  move('cybershot', x - 15 * MM, 250); drop('cybershot');
+  assert.ok(!get().pairs.includes('photo sound'));
+  // With its screen open the camcorder is wide on that side, until it turns.
+  set({ at: { ...FAR, camcorder: [1500, 600], cybershot: [200, 1000] }, lid: 1 });
+  move('flipper', covers('camcorder')[0] - 60 * MM, 600); drop('flipper');
+  assert.ok(gap('flipper', 'camcorder') > APART && get().pairs.includes('hidden light'));
+  move('flipper', 300, 1000); drop('flipper');
+  assert.ok(!get().pairs.includes('hidden light'));
+  set({ lid: 0, at: FAR });
+});
+test('stop all pauses the games, and they go on with the next pair', () => through('gap ball', async () => {
+  setPsp({ app: 'race', paused: false }); setDs({ boat: { ...get().ds.boat, run: true } });
+  emit('hush', {});
+  assert.deepEqual([get().lite.paused, get().psp.paused, get().ds.boat.run], [true, true, false]);
+  move('psp', 948, 1000); drop('psp');
+  assert.ok(!get().pairs.includes('gap ball'));
+  move('psp', 348, 600); drop('psp');
+  assert.deepEqual([get().pairs.includes('gap ball'), get().lite.paused, get().psp.paused], [true, false, false]);
+}));
 test('PSP + Switch: one ball crosses both screens and the gap between them', () => through('gap ball', async () => {
   await wait(20);
   assert.ok(get().lite.page === 'ball' && get().psp.app === 'ball');
@@ -295,6 +322,60 @@ test('Cyber-shot + Switch: the first photo becomes a hero, the next one an item'
   assert.equal(get().lite.hero, own + cuts.length);
   await cybershot.shoot(); await wait(20);
   assert.equal(get().lite.cuts.length, cuts.length + 1);
+}));
+
+test('Flipper + camcorder: the light is only on the camcorder, and a clip spells the message', () => through('hidden light', async () => {
+  assert.equal(get().flipper.page, 'ir');
+  assert.ok(camcorder.hidden.on);
+  camcorder.hidden.at = { x: 0.5, y: 0.5, size: 0.1 };
+  const film = document.createElement('canvas'), now = performance.now.bind(performance);
+  camcorder.startRecording();
+  let late = 0;
+  performance.now = () => now() + late;
+  try { for (; late < 5900; late += 90) camcorder.seen(film); camcorder.stopRecording(); } finally { performance.now = now; }
+  assert.equal(camcorder.hidden.found.size, 1);
+}));
+test('Flipper + Cyber-shot: a photo becomes dots, and a smile takes the next one', () => through('pixel photo', async () => {
+  assert.equal(get().flipper.page, 'photo');
+  await cybershot.shoot();
+  const { length } = get().cybershot.photos;
+  flipper.press('up');
+  await wait(20);
+  assert.ok(get().cybershot.photos.length > length || length === 12);
+}));
+test('PSP + camcorder: a clip is ready, and the card carries it over and comes home', () => through('slow motion', async () => {
+  await wait(20);
+  assert.ok(get().camcorder.clips.length > 0);
+  assert.ok(cards.isLoose('video'));
+  assert.equal(get().psp.app, 'clips');
+  cards.swap('video');
+  assert.deepEqual([get().cards.video.in, get().camcorder.card, get().psp.stick, psp.guest()], ['psp', false, false, 'video']);
+  psp.press('down'); psp.press('down');
+  assert.equal(get().psp.slow, 2);
+  emit('hush', {});
+  assert.deepEqual([get().cards.video.in, get().camcorder.card, get().psp.stick, psp.guest()], ['home', true, true, null]);
+  cards.swap('video');
+}));
+test('PSP + Cyber-shot: its card brings photos, and lies free wherever it is dropped', () => through('photo paint', async () => {
+  assert.equal(get().psp.app, 'race');
+  for (let i = 0; i < 300; i++) {
+    cards.letGo('duo', Math.random() * 1920, Math.random() * 1200);
+    if (get().cards.duo.in !== 'desk') continue;
+    const [x, y] = get().cards.duo.at;
+    for (const id of Object.keys(FAR)) { const [l, t, r, b] = covers(id); assert.ok(x < l || x > r || y < t || y > b, `under the ${id}`); }
+  }
+  // by key it gets into the PSP from anywhere, and out again
+  cards.letGo('duo', 960, 60);
+  for (let i = 0; i < 80 && get().cards.duo.in !== 'psp'; i++) cards.step('duo', 0, 15);
+  assert.equal(get().cards.duo.in, 'psp');
+  cards.step('duo', -15, 0);
+  assert.equal(get().cards.duo.in, 'desk');
+  // a device put down on it pushes it aside
+  const [x, y] = get().cards.duo.at;
+  move('flipper', x, y); drop('flipper');
+  const [l, t, r, b] = covers('flipper'), [nx, ny] = get().cards.duo.at;
+  assert.ok(nx < l || nx > r || ny < t || ny > b);
+  move('flipper', 200, 1000); drop('flipper');
 }));
 
 test('a missed note is silent for exactly one bar, and then it comes back', () => {

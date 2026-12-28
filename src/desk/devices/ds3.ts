@@ -50,7 +50,7 @@ export function setTune(run: boolean) {
   setDs({ tune: run });
   void loadApps().then((made) => made.tune(get().ds.tune));
 }
-on('hush', () => setTune(false));
+on('hush', () => { setTune(false); if (me().boat.run) setDs({ boat: { ...me().boat, run: false } }); });
 /** The lid. While it is shut everything sleeps, and goes on where it was. */
 export function lid(wide = !lidOpen()) {
   if (!wide) { setTune(false); setDs({ touching: false, boat: { ...me().boat, run: false } }); }

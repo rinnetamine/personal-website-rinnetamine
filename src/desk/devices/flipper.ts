@@ -1,6 +1,7 @@
 /** Flipper Zero: what its keys do, the dolphin that lives in it, and what its screen shows. All signals are pretend. */
 import { deviceSound, lampClick } from '../audio';
-import { emit, on } from '../bus';
+import { emit, gaze, on } from '../bus';
+import { cover } from '../film';
 import { keyToSemitones, STEPS } from '../pattern';
 import { get, set, setFlipper, type DeskState, type FlipperPage, type Signal } from '../store';
 import { buzz, chime, chirp, deny, horn, leaf, pin, plugClick, splash, tick, tray } from '../sounds';
@@ -111,6 +112,36 @@ on('infrared', ({ from }) => { if (from !== 'flipper' && powered() && !away()) {
 /** It notices when Flipper is carried across the desk. */
 export function jolt() { if (!powered() || away()) return; jumped = performance.now(); say('whoa!'); cheer(-2); }
 
+// ---- a photo that the dolphin lives in ----
+
+/** The photo as dots: one for each dark spot. */
+let scene: HTMLCanvasElement | null = null;
+/** Where it stands in the picture and where it wants to go, which way it looks, and until when it smiles. */
+const fin = { x: 128, to: 60, left: true, grin: -1e9, seen: 0 };
+/** Turns a photo into one-bit dots. What is too bright or too dark for one is passed on to the dots beside it. */
+export function picture(photo: HTMLCanvasElement) {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 64 }), g = c.getContext('2d', { willReadFrequently: true })!;
+  cover(g, photo, 0, 0, 128, 64);
+  const image = g.getImageData(0, 0, 128, 64), { data } = image, grey = Float32Array.from({ length: 128 * 64 }, (_, i) => data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11), sorted = grey.slice().sort();
+  const low = sorted[Math.floor(sorted.length * 0.04)], range = Math.max(24, sorted[Math.floor(sorted.length * 0.9)] - low);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const i = y * 128 + x, v = Math.min(1.1, (grey[i] - low) / range), dark = v < 0.5, rest = (v - (dark ? 0 : 1)) * range;
+    for (const [dx, dy, part] of [[1, 0, 7], [-1, 1, 3], [0, 1, 5], [1, 1, 1]]) if (x + dx >= 0 && x + dx < 128 && y + dy < 64) grey[i + dy * 128 + dx] += (rest * part) / 16;
+    data.set([29, 17, 8, dark ? 255 : 0], i * 4);
+  }
+  g.putImageData(image, 0, 0);
+  if (!scene) Object.assign(fin, { x: 128, to: 44 + Math.random() * 30, left: true });
+  scene = c;
+  sound(leaf, 0.5, 1.5);
+}
+export const forget = () => { scene = null; };
+/** It smiles for a moment. Whoever watches for that hears of it. */
+export function smile() {
+  const now = performance.now();
+  if (!scene || away() || !powered() || now - fin.grin < 2600) return;
+  fin.grin = now; sound(splash, 0.6, 1.3); cheer(6); emit('smile', {});
+}
+
 /** Holds what is chosen under "saved" to an NFC reader. */
 export function hand() {
   const f = me();
@@ -137,7 +168,7 @@ export function press(key: Key) {
   const roll = (n: number) => setFlipper({ row: (row + by + n) % n });
   // Held to the reader in the Switch's right stick, OK hands over what is chosen.
   if (key === 'ok' && page === 'saved' && get().pairs.includes('item tap')) { hand(); return; }
-  if (key === 'back') { hush(); if (page === 'home' && away()) call(); else if (page === 'home') { say('hm?'); cheer(1); } else if (page === 'menu' || page === 'passport' || page === 'beat') go('home'); else go('menu', menuRow); return; }
+  if (key === 'back') { hush(); if (page === 'home' && away()) call(); else if (page === 'home') { say('hm?'); cheer(1); } else if (page === 'menu' || page === 'passport' || page === 'beat' || page === 'photo') go('home'); else go('menu', menuRow); return; }
   switch (page) {
     case 'home':
       if (key === 'ok') go('menu', menuRow); else if (away() && key !== 'right' && key !== 'down') call(); else if (key === 'up') pet(); else if (key === 'left') feed(); else if (key === 'right') go('passport'); else go('saved');
@@ -172,6 +203,7 @@ export function press(key: Key) {
       if (tall) roll(3); else if (row === 0) setFlipper({ light: !f.light }); else if (row === 1) setFlipper({ quiet: !f.quiet }); else { hush(); setFlipper({ on: false, page: 'home', row: 0 }); sound(chime, 0.4, 0.6); }
       return;
     case 'passport': go(key === 'ok' ? 'menu' : 'home', key === 'ok' ? menuRow : 0); return;
+    case 'photo': if (key === 'ok' || key === 'up') smile(); else if (key === 'down') feed(); else fin.to = Math.max(4, Math.min(90, fin.to + (key === 'left' ? -30 : 30))); return;
     case 'beat': if (key === 'ok') setFlipper({ quiet: !f.quiet }); else go('saved'); return;
   }
 }
@@ -211,7 +243,7 @@ export const light = (s: DeskState, now: number): [string, number] => {
   return f.usb ? ['#ff8a1e', 1] : ['#000', 0];
 };
 /** Something on its screen moves by itself. */
-export const lively = (s: DeskState, now: number) => powered(s) && (s.flipper.page === 'home' || s.flipper.page === 'beat' || s.flipper.catching !== null || !!s.flipper.playing || now - blinked < 700);
+export const lively = (s: DeskState, now: number) => powered(s) && (s.flipper.page === 'home' || s.flipper.page === 'beat' || s.flipper.page === 'photo' || s.flipper.catching !== null || !!s.flipper.playing || now - blinked < 700);
 
 // ---- the screen, 128 by 64 dots ----
 
@@ -300,10 +332,11 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, t: number) {
     case 'nfc': title('nfc', '13.56 mhz'); radio('nfc', 'hold a card to its back'); return;
     case 'key': title('ibutton'); radio('key', 'touch the contacts'); return;
     case 'ir': {
-      title('infrared', f.catching === null ? '' : 'learning');
+      const unseen = s.pairs.includes('hidden light') && f.catching === null;
+      title('infrared', unseen ? 'sending' : f.catching === null ? '' : 'learning');
       list([['desk lamp', s.lamp ? 'on' : 'off'], ['pretend tv'], ['pretend fan']], 14);
       if (t - blinked < 500) for (let i = 0; i < 3; i++) if ((t - blinked) / 90 > i) { g.fillRect(84 + i * 4, 30 - i * 2, 1, 5 + i * 4); }
-      if (f.catching !== null) { box(3, 50, 122, 4); g.fillRect(5, 51, Math.round(118 * f.catching), 2); } hint(f.catching === null ? 'left: learn' : '', 'ok: send');
+      if (f.catching !== null) { box(3, 50, 122, 4); g.fillRect(5, 51, Math.round(118 * f.catching), 2); } hint(unseen ? 'only a camera sees it' : f.catching === null ? 'left: learn' : '', unseen ? '' : 'ok: send');
       return;
     }
     case 'gpio': {
@@ -319,6 +352,7 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, t: number) {
       if (!f.saved.length) { write(g, 'nothing caught yet', 64, 28, 'center'); hint('', 'ok: listen'); return; }
       list(f.saved.map(({ name, kind }) => [name, kind]), 14); hint('right: erase', s.pairs.includes('item tap') ? 'ok: hand over' : 'ok: play'); return;
     case 'settings': title('settings'); list([['backlight', f.light ? 'on' : 'off'], ['buzzer', f.quiet ? 'off' : 'on'], ['switch off']], 14); hint('', 'ok: change'); return;
+    case 'photo': inPhoto(g, s, t, back); return;
     case 'passport': {
       box(0, 0, 128, 64); if (!away(s)) { paint(g, DOLPHIN, 6, 14); wear(g, f.souvenir, 6, 14, back); } g.fillRect(4, 40, 40, 1);
       const m = Math.round(mood(s, t));
@@ -347,6 +381,31 @@ function wear(g: CanvasRenderingContext2D, what: number, x: number, y: number, b
   if (what === 3) { g.fillRect(x + 5, y + 5, 5, 4); g.fillRect(x + 11, y + 5, 5, 4); g.fillRect(x + 10, y + 6, 1, 1); g.fillRect(x + 16, y + 5, 4, 1); g.fillStyle = back; g.fillRect(x + 6, y + 6, 1, 1); g.fillRect(x + 12, y + 6, 1, 1); }
   if (what === 4) { g.fillRect(x + 13, y - 1, 2, 2); for (const d of [-1, 1]) for (let i = 0; i < 3; i++) g.fillRect(x + (d < 0 ? 12 - i : 15 + i), y - 1 - i, 1, 2 + 2 * i); }
   g.fillStyle = ink;
+}
+
+/** The photo, with the dolphin in it. It walks in from the right, wanders about, and smiles now and then. */
+function inPhoto(g: CanvasRenderingContext2D, s: DeskState, now: number, back: string) {
+  const ink = g.fillStyle as string, hint = (t: string) => { g.fillStyle = back; g.fillRect(0, 54, 128, 10); g.fillStyle = ink; g.fillRect(0, 54, 128, 1); write(g, t, 64, 56, 'center'); };
+  if (!scene) { write(g, 'waiting for a photo', 64, 26, 'center'); return; }
+  g.imageSmoothingEnabled = false; g.drawImage(scene, 0, 0);
+  if (away(s)) { hint('fin is on the 3ds'); return; }
+  const dt = Math.min(0.1, (now - fin.seen) / 1000), grins = now - fin.grin < 1800;
+  fin.seen = now;
+  const way = fin.to - fin.x, walks = Math.abs(way) > 1 && !grins;
+  if (walks) { fin.left = way < 0; fin.x += Math.sign(way) * Math.min(Math.abs(way), dt * 26); } else if (!grins && !gaze.still && Math.floor(now / 1000) % 9 === 0) fin.to = 4 + Math.random() * 86;
+  const x = Math.round(fin.x), y = 33 - (walks && Math.floor(now / 160) % 2 ? 2 : 0) - (now - ate < 500 ? 3 : 0);
+  const dots = (row: string, j: number, dx: number, dy: number) => [...row].forEach((p, i) => { if (p === '#') g.fillRect(x + (fin.left ? i : 33 - i) + dx, y + j + dy, 1, 1); });
+  // Its own dots stand on a clear shape, so that the picture does not run through it.
+  g.fillStyle = back;
+  DOLPHIN.forEach((row, j) => { const a = row.indexOf('#'), b = row.lastIndexOf('#'); g.fillRect(x + (fin.left ? a : 33 - b) - 1, y + j - 1, b - a + 3, 3); });
+  g.fillStyle = ink;
+  DOLPHIN.forEach((row, j) => dots(grins && j === 6 ? row.replace('#...##', '#..#..') : row, j, 0, 0));
+  if (grins) {
+    // eyes shut, a wide mouth, and rays around the head
+    ['.......#..#', '......#.##.', '.....#.....', '.####......'].forEach((row, j) => dots(row, 5 + j, 1, 0));
+    for (const [i, j, w, h] of [[-6, 6, 4, 1], [-4, 0, 1, 3], [2, -5, 1, 3]]) g.fillRect(x + (fin.left ? i : 34 - i - w), y + j, w, h);
+  }
+  hint(grins ? 'smile!' : 'up: smile    down: feed');
 }
 
 function home(g: CanvasRenderingContext2D, s: DeskState, now: number, ink: string, back: string) {

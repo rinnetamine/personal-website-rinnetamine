@@ -2,6 +2,9 @@ import { clampTempo, emptyPattern, starterPatterns, toggleStep, ROOT_KEY, SLOTS,
 
 export type Held = 'sound' | 'pattern' | 'bpm' | 'fx' | 'rec' | null;
 export type GadgetId = 'po33' | 'flipper' | 'switch' | '3ds' | 'psp' | 'camcorder' | 'cybershot';
+/** The memory card of the camcorder, and that of the Cyber-shot. */
+export type CardId = 'video' | 'duo';
+export type CardPlace = 'home' | 'desk' | 'psp';
 export type View = 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right';
 
 /** pitch counts scale steps. filter runs from low-pass (-1) through open (0) to high-pass (1). The rest run 0 to 1. */
@@ -44,7 +47,7 @@ export interface Cybershot {
 
 /** Something that Flipper caught: up to 16 steps, each a key on the scale or a rest. */
 export interface Signal { id: number; name: string; kind: 'sub' | 'nfc' | 'ir' | 'key' | 'beat'; bpm: number; notes: (number | null)[] }
-export type FlipperPage = 'home' | 'menu' | 'sub' | 'nfc' | 'ir' | 'gpio' | 'key' | 'tunes' | 'saved' | 'settings' | 'passport' | 'beat';
+export type FlipperPage = 'home' | 'menu' | 'sub' | 'nfc' | 'ir' | 'gpio' | 'key' | 'tunes' | 'saved' | 'settings' | 'passport' | 'beat' | 'photo';
 export interface Flipper {
   on: boolean; page: FlipperPage; row: number; light: boolean; quiet: boolean;
   card: boolean; usb: boolean; cord: boolean;
@@ -61,7 +64,7 @@ export interface Flipper {
   /** What it brought home from its last visit to the 3DS, and how often it was called while it was away. */
   souvenir: number; calls: number;
 }
-export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | 'ball' | null;
+export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | 'ball' | 'clips' | null;
 export interface Psp {
   on: boolean; section: number; row: number; app: PspApp;
   playing: boolean; song: string | null; look: number; info: boolean;
@@ -75,6 +78,8 @@ export interface Psp {
   /** The racing game: which track, weather and car, and which of them Flipper has unlocked. */
   drive: boolean; paused: boolean; view: number; radio: boolean;
   track: number; weather: number; car: number; paint: number | null; unlocked: string[];
+  /** How slowly it plays the camcorder's clips, in steps, and which photo of the Cyber-shot the car wears, counted from the newest. */
+  slow: number; skin: number;
 }
 
 export type DsPage = 'home' | 'sketch' | 'camera' | 'album' | 'boat' | 'pond' | 'settings' | 'roll' | 'map' | 'eye' | 'stereo' | 'hero';
@@ -144,6 +149,9 @@ export interface DeskState {
   dragging: GadgetId | null;
   /** The device that was just put down or moved by key. Only such a one starts a pair, and not one that was pushed aside. */
   moved: GadgetId | null;
+  /** Where the cameras' cards are, and the one that someone is carrying. */
+  cards: Record<CardId, { in: CardPlace; at: [x: number, y: number] }>;
+  carried: CardId | null;
   /** Pairs that are running, by name. */
   pairs: string[];
   camcorder: Camcorder;
@@ -224,7 +232,7 @@ export const FLIPPER: Flipper = {
 export const PSP: Psp = {
   on: true, section: 2, row: 0, app: null, playing: false, song: null, look: 0, info: false, disc: true, stickDoor: false, stick: true, cover: true, battery: true,
   wlan: false, usb: false, phones: false, dc: false, cord: false, mic: false, volume: 4, bright: 2, mute: false, theme: 0, keys: true, nub: 0.5, written: null, writing: null,
-  drive: false, paused: false, view: 0, radio: false, track: 0, weather: 0, car: 0, paint: null, unlocked: [],
+  drive: false, paused: false, view: 0, radio: false, track: 0, weather: 0, car: 0, paint: null, unlocked: [], slow: 0, skin: 0,
 };
 
 export const DS: Ds = {
@@ -242,7 +250,7 @@ export const LITE: Lite = {
 
 let state: DeskState = {
   at: { po33: [1160, 300], camcorder: [1730, 600], flipper: [245, 630], switch: [420, 950], cybershot: [1240, 1000], psp: [1090, 690], '3ds': [690, 300] },
-  yaw: { camcorder: 24 }, dragging: null, moved: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP, ds: DS, lite: LITE,
+  yaw: { camcorder: 24 }, dragging: null, moved: null, pairs: [], cards: { video: { in: 'home', at: [0, 0] }, duo: { in: 'home', at: [0, 0] } }, carried: null, camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP, ds: DS, lite: LITE,
   held: null, view: 'front', zoom: 1, look: null, lamp: true, muted: false,
   playing: false, bpm: 120, swing: 0, volume: 1, hold: null, used: false, write: false, page: 0, fx: null,
   slot: 1, pattern: 0, chain: [0], chainAt: 0, chainWaiting: false, armed: null, recording: false, recorded: [],

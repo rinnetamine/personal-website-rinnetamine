@@ -1,6 +1,7 @@
 /** The PSP: what its keys and doors do, its icon bar, music, film and the way into the racing game. */
-import { deviceSound, playSong, songLevel, songSeconds, spectrum, stopSong } from '../audio';
+import { deviceSound, playSong, playTape, songLevel, songSeconds, spectrum, stopSong, stopTape } from '../audio';
 import { on } from '../bus';
+import { between, cover, reels } from '../film';
 import { gap } from '../place';
 import { SONGS, type Song } from '../songs';
 import { get, set, setLite, setPsp, subscribe, type DeskState, type GadgetId, type PspApp } from '../store';
@@ -55,9 +56,10 @@ const TILT = 0.5;
 /** Every way to leave an app ends its sound, but music goes on behind the icon bar. */
 function leave() {
   if (me().app === 'video' || me().app === 'race') pause();
+  stopTape();
   setPsp({ app: null, drive: false, paused: false, radio: false, nub: TILT });
 }
-on('hush', () => { if (me().playing) pause(); });
+on('hush', () => { if (me().playing) pause(); if (me().app === 'clips' || me().app === 'race') setPsp({ paused: true }); stopTape(); });
 /** Whatever changes how loud it is, or takes the disc or the current away, is heard at once. */
 let was = me();
 subscribe(() => {
@@ -68,6 +70,68 @@ subscribe(() => {
   if (loud(before) !== loud(now)) songLevel(loud(now));
   if (now.playing && (!powered() || (!now.disc && now.song !== 'harbour' && now.song !== 'road') || (!now.stick && now.song === 'harbour'))) pause();
 });
+
+// ---- the camcorder's clips, from its memory card ----
+
+/** The card of a camera that sits in the slot. */
+export const guest = (s = get()) => (s.cards.video.in === 'psp' ? 'video' : s.cards.duo.in === 'psp' ? 'duo' : null);
+const clips = (s = get()) => (guest(s) === 'video' ? s.camcorder.clips : []);
+export const SPEEDS = [1, 0.5, 0.25, 0.125];
+/** The moment that it shows, in seconds, when it was last drawn, and whether its sound runs. */
+const watch = { at: 0, seen: 0, sounds: false };
+/** Its sound starts again from here, as slow as the picture. */
+function resound() {
+  const p = me(), clip = clips()[p.row];
+  stopTape(); watch.sounds = false;
+  if (!clip || p.paused || p.app !== 'clips' || !powered()) return;
+  playTape(reels.get(clip.id)?.sounds ?? [], loud(), watch.at, SPEEDS[p.slow]); watch.sounds = true;
+}
+/** A card was pushed in: its newest clip plays. */
+export function showClips() { watch.at = 0; open('clips', Math.max(0, clips().length - 1)); setPsp({ slow: 0 }); resound(); }
+function clipKey(key: Key) {
+  const p = me(), n = clips().length, by = key === 'left' || key === 'l' || key === 'down' ? -1 : 1;
+  if (key === 'triangle' || key === 'select' || !n) { setPsp({ info: !p.info }); return; }
+  if (key === 'l' || key === 'r') { watch.at = 0; setPsp({ row: (p.row + by + n) % n }); }
+  else if (key === 'left' || key === 'right') scrub(by * 0.2);
+  else if (key === 'up' || key === 'down') setPsp({ slow: Math.max(0, Math.min(SPEEDS.length - 1, p.slow - by)) });
+  else if (key === 'square') { watch.at = 0; setPsp({ paused: false, info: false }); } else setPsp({ paused: !p.paused });
+  resound();
+}
+function scrub(by: number) {
+  const clip = clips()[me().row];
+  if (!clip) return;
+  watch.at = Math.max(0, Math.min(clip.seconds - 0.01, watch.at + by));
+  if (watch.sounds) { stopTape(); watch.sounds = false; }
+}
+function drawClips(g: G, s: DeskState, now: number) {
+  const p = s.psp, all = clips(s), clip = all[p.row], dt = Math.min(0.2, (now - watch.seen) / 1000);
+  watch.seen = now;
+  g.fillStyle = '#fff';
+  if (!clip) {
+    const { in: place } = s.cards.video;
+    type(g, place === 'psp' ? 'no clips on this card' : 'push the camcorder\'s memory card in', 240, 128, 16, 'center');
+    type(g, place === 'psp' ? 'put it back and film something' : 'drag it here, or click it', 240, 152, 12, 'center', 0.7);
+    // the card on its way into the slot
+    if (place !== 'psp') { const x = 170 + 24 * Math.abs(((now / 900) % 2) - 1); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(214, 176, 60, 26); g.fillRect(x, 181, 30, 16); }
+    return;
+  }
+  const held = (down.has('right') ? 1 : 0) - (down.has('left') ? 1 : 0) + (p.nub - TILT) * 4;
+  if (held) scrub(held * dt * 1.6);
+  else if (!p.paused) {
+    if (!watch.sounds) resound();
+    watch.at += dt * SPEEDS[p.slow];
+    if (watch.at >= clip.seconds) { watch.at = 0; resound(); }
+  }
+  const two = between(clip.id, watch.at);
+  if (two) { cover(g, two[0], 0, 0, 480, 272); if (two[2] > 0 && p.slow) { g.globalAlpha = two[2]; cover(g, two[1], 0, 0, 480, 272); g.globalAlpha = 1; } }
+  const { at } = watch, x = (t: number) => 24 + (432 * t) / clip.seconds;
+  g.fillStyle = 'rgba(8,14,22,.72)'; g.fillRect(0, 226, 480, 46); g.fillStyle = '#fff';
+  g.globalAlpha = 0.35; g.fillRect(24, 238, 432, 4); g.globalAlpha = 1; g.fillRect(24, 238, x(at) - 24, 4);
+  g.fillStyle = '#ffb03a'; clip.cuts.forEach((cut) => g.fillRect(x(cut) - 1, 234, 3, 12)); g.fillStyle = '#fff'; g.beginPath(); g.arc(x(at), 240, 6, 0, 7); g.fill();
+  type(g, `clip ${p.row + 1} of ${all.length}   ${at.toFixed(2)} / ${clip.seconds.toFixed(1)} s`, 24, 262, 12);
+  type(g, `${p.paused ? 'paused   ' : ''}speed ${['1', '1/2', '1/4', '1/8'][p.slow]}`, 456, 262, 12, 'right');
+  if (p.info) { g.fillStyle = 'rgba(8,14,22,.78)'; g.fillRect(0, 0, 480, 34); g.fillStyle = '#fff'; type(g, 'left, right: scrub     up, down: speed     L, R: other clip     cross: pause', 240, 22, 12, 'center'); }
+}
 
 // ---- the icon bar ----
 
@@ -83,9 +147,9 @@ export function items(s = get()): Item[] {
       { name: 'key sounds', side: p.keys ? 'on' : 'off', act: () => setPsp({ keys: !me().keys }) },
       { name: 'brightness', side: String(p.bright + 1), act: () => setPsp({ bright: (me().bright + 1) % 3 }) },
     ];
-    case 'photo': return p.stick ? PICTURES.map((_, i) => ({ name: `picture ${i + 1}`, side: 'memory stick', app: 'photo' as const })) : [];
+    case 'photo': return guest(s) === 'duo' ? [{ name: 'car paint', side: 'in night road', app: 'race' }] : p.stick ? PICTURES.map((_, i) => ({ name: `picture ${i + 1}`, side: 'memory stick', app: 'photo' as const })) : [];
     case 'music': return songs(s).map((id) => song(id, id === 'harbour' ? 'memory stick' : 'disc'));
-    case 'video': return p.disc ? [{ name: 'last tram', side: 'disc / 24 seconds', app: 'video' }] : [];
+    case 'video': return [...clips(s).map((clip, i): Item => ({ name: `clip ${i + 1}`, side: `${clip.seconds.toFixed(1)} s, camcorder`, app: 'clips' })), ...(p.disc ? [{ name: 'last tram', side: 'disc / 24 seconds', app: 'video' as const }] : [])];
     case 'game': return [{ name: 'night road', side: 'racing game', app: 'race' }, ...(s.pairs.includes('gap ball') ? [{ name: 'gap ball', side: 'with the Switch', app: 'ball' as const }] : [])];
     default: return [{ name: 'who is near', side: p.wlan ? 'wlan on' : 'wlan off', app: 'near' }];
   }
@@ -95,6 +159,7 @@ export function open(app: PspApp, row = me().row) {
   if (app === 'video') { film = 0; start('tram'); }
   if (app === 'race') { pause(); void loadRace(); }
   if (app === 'ball') void loadBall();
+  if (app === 'clips') { pause(); watch.at = 0; }
   setPsp({ app, row, drive: false, paused: false, info: false });
 }
 
@@ -135,6 +200,7 @@ export function press(key: Key) {
       if (key === 'triangle' || key === 'select' || key === 'square') setPsp({ info: !p.info }); else setPsp({ row: (p.row + by + n) % n });
       return;
     }
+    case 'clips': clipKey(key); return;
     case 'near': if (key === 'cross' || key === 'start') wlan(); else setPsp({ info: !p.info }); return;
     case 'ball':
       if (key === 'cross' || key === 'start') setLite({ paused: !get().lite.paused }); else if (tall) setPsp({ info: false }); else if (key === 'square') setPsp({ info: !p.info }); else setLite({ pace: (get().lite.pace + by + 4) % 4 });
@@ -145,7 +211,7 @@ export function press(key: Key) {
         else if (flat || key === 'l' || key === 'r') {
           const row = ROWS[p.row % 3], all = GARAGE[row], free = all.map((name, i) => (has(name) ? i : -1)).filter((i) => i >= 0), next = free[(free.indexOf(p[row]) + by + free.length) % free.length];
           if (free.length < 2) { sound(deny, 0.6, 1.4); setPsp({ info: !p.info }); } else setPsp({ [row]: next });
-        } else if (key === 'circle') leave(); else if (key === 'cross' || key === 'start') { race?.reset(); sound(horn, 0.5 * loud(), 1.3); setPsp({ drive: true, paused: false }); } else setPsp({ view: (p.view + 1) % 2 });
+        } else if (key === 'square' && guest() === 'duo') setPsp({ skin: (p.skin + 1) % Math.max(1, get().cybershot.photos.length) }); else if (key === 'circle') leave(); else if (key === 'cross' || key === 'start') { race?.reset(); sound(horn, 0.5 * loud(), 1.3); setPsp({ drive: true, paused: false }); } else setPsp({ view: (p.view + 1) % 2 });
         return;
       }
       if (key === 'start') setPsp({ paused: !p.paused }); else if (key === 'circle') setPsp({ drive: false, paused: false }); else if (key === 'triangle') setPsp({ view: (p.view + 1) % 2 });
@@ -193,7 +259,7 @@ export const CONTROLS: Control[] = [
   { id: 'usb', name: 'USB', faces: TOP, box: [X(360), 34.6, 9.6, 13, 1, 5], press: plug('usb', plugClick, 1.3), on: (s) => s.psp.usb },
   { id: 'power', name: 'power', faces: RIGHT, box: [82.4, -14.3, 9.3, 2, 14, 5.4], press: () => { const { on: lit, battery, dc } = me(); if (!battery && !dc) { sound(tick, 0.4); setPsp({ on: !lit }); return; } if (lit) { pause(); leave(); } setPsp({ on: !lit }); sound(chime, 0.6, lit ? 0.55 : 1.15); }, on: (s) => powered(s) },
   { id: 'stick-door', name: (s) => (s.psp.stickDoor ? 'shut the Memory Stick door' : 'open the Memory Stick door'), part: 'stick-door', faces: LEFT, box: [-82, 9.4, 9.3, 5, 26, 6], press: () => { setPsp({ stickDoor: !me().stickDoor }); sound(me().stickDoor ? flick : clunk, 0.6, 1.7); }, on: (s) => s.psp.stickDoor },
-  { id: 'stick', name: (s) => (s.psp.stick ? 'take the Memory Stick out' : 'put the Memory Stick in'), faces: LEFT, box: [-79, 9, 9.3, 2, 20, 4], when: (s) => s.psp.stickDoor, press: () => { setPsp({ stick: !me().stick, row: 0 }); sound(tray, 0.6, me().stick ? 1.9 : 1.75); }, on: (s) => s.psp.stick },
+  { id: 'stick', name: (s) => (guest(s) ? 'take the camera\'s card out' : s.psp.stick ? 'take the Memory Stick out' : 'put the Memory Stick in'), faces: LEFT, box: [-79, 9, 9.3, 2, 20, 4], when: (s) => s.psp.stickDoor, press: () => { setPsp({ stick: !me().stick, row: 0 }); sound(tray, 0.6, me().stick ? 1.9 : 1.75); }, on: (s) => s.psp.stick || !!guest(s) },
   { id: 'phones', name: 'headphones', faces: LOWER, box: [X(116), -35.7, 3.6, 7, 1, 5], press: plug('phones', plugClick, 1), on: (s) => s.psp.phones },
   { id: 'dc', name: 'DC IN', faces: LOWER, box: [X(604), -34, 13.6, 7, 3, 7], press: plug('dc', plugClick, 0.8), on: (s) => s.psp.dc },
   { id: 'cord', name: 'strap hole', faces: LOWER, box: [-70, -33, 9.3, 14, 5, 6], press: plug('cord', leaf, 1.1), on: (s) => s.psp.cord },
@@ -243,6 +309,7 @@ export function draw(g: G, s: DeskState, now: number) {
   else if (p.app === 'music') music(g, s, t);
   else if (p.app === 'video') { const at = p.playing ? songSeconds() % FILM : film; tram(g, at); if (!p.playing || p.info) bar(g, at / FILM, `last tram   ${time(at)} / ${time(FILM)}`, !p.playing); }
   else if (p.app === 'photo') { tram(g, PICTURES[p.row % PICTURES.length]); if (p.info) bar(g, (p.row + 1) / PICTURES.length, `picture ${p.row + 1} of ${PICTURES.length}`, false); }
+  else if (p.app === 'clips') drawClips(g, s, now);
   else if (p.app === 'near') near(g, s, t);
   else menu(g, s, t, now);
   if (p.app === null && p.playing && p.song) { g.fillStyle = '#fff'; type(g, songOf(p.song, s)?.name ?? '', 20, 258, 11, 'left', 0.7); bars(g, spectrum(p.mic), 118, 260, 60, 14, 10); }

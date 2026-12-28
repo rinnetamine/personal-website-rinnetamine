@@ -24,6 +24,7 @@ export function startRecording() {
   if (reel || !powered() || c.usb || c.lead) return;
   if (!c.card) { sound(deny); return; }
   reel = new Recording();
+  read = '';
   if (last) reel.add(last);
   record(reel.sounds);
   sound(beep, 0.7);
@@ -34,6 +35,7 @@ export function stopRecording() {
   const clip = reel.done();
   reel = null;
   record(null);
+  if (hidden.on && read.length === MESSAGES[line].length && !read.includes('.')) { hidden.found.add(line); line = (line + 1) % MESSAGES.length; }
   sound(beep, 0.7, 0.8);
   const clips = addClip(cam().clips, clip);
   setCam({ recording: false, clips, at: clips.length - 1 });
@@ -42,9 +44,37 @@ export function stopRecording() {
 /** The scene hands over each picture that the lens saw. */
 export function seen(picture: HTMLCanvasElement) {
   last = picture;
+  shine(picture);
   reel?.add(picture);
   if (reel && reel.seconds >= LONGEST) stopRecording();
 }
+
+// ---- infrared: the lens sees it, and the eye does not ----
+
+const MESSAGES = ['fish at six', 'lamp off, sleep', 'pond is warm', 'gate 24 lies', 'who drew that'];
+/** A letter is one blink, as long as it stands in the alphabet, so that a whole message fits into one clip. */
+const BLINK = 370;
+let line = 0, read = '';
+/** Whether something sends, where the last picture shows it, and which messages were read so far. The scene says where it is. */
+export const hidden: { on: boolean; at: { x: number; y: number; size: number } | null; found: Set<number> } = { on: false, at: null, found: new Set() };
+/** Adds the light to a picture. In a clip each blink is written down as its letter. */
+function shine(picture: HTMLCanvasElement) {
+  if (!hidden.on) return;
+  const g = picture.getContext('2d')!, { width: w, height: h } = picture, text = MESSAGES[line];
+  const t = reel ? reel.seconds * 1000 : performance.now() % ((text.length + 2) * BLINK), n = Math.floor(t / BLINK), letter = text.charCodeAt(n) - 96;
+  const { at } = hidden;
+  if (at && letter > -64 && (t % BLINK) / BLINK < 0.3 + Math.max(0, letter) * 0.015) {
+    const x = at.x * w, y = at.y * h, r = Math.max(9, at.size * h), glow = g.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, '#fff'); glow.addColorStop(0.18, 'rgba(236,214,255,.95)'); glow.addColorStop(0.45, 'rgba(180,110,255,.4)'); glow.addColorStop(1, 'rgba(150,80,255,0)');
+    g.fillStyle = glow; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  if (!reel) return;
+  while (read.length <= n && read.length < text.length) read += at ? text[read.length] : '.';
+  g.font = `600 ${Math.round(h * 0.07)}px "DM Mono", monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(10,8,18,.6)'; const wide = g.measureText(text).width + h * 0.08; g.fillRect((w - wide) / 2, h * 0.76, wide, h * 0.1);
+  g.fillStyle = '#e6d2ff'; g.fillText(read, w / 2, h * 0.812);
+}
+
 export const running = () => reel;
 /** What its lens saw last. */
 export const seeing = () => last;
@@ -99,7 +129,8 @@ const open = (s: DeskState) => s.lid > 0;
 const touch = (id: string, name: Control['name'], x: number, y: number, w: number, h: number, press: () => void, when: (s: DeskState) => boolean = () => true, more: Partial<Control> = {}): Control => ({
   id, name, part: 'turn', faces: RIGHT, box: [-22.1, 12.4 + ((x + w / 2) / 480) * 66.4, 51 - ((y + h / 2) / 270) * 37.4, 0.4, (w / 480) * 66.4, (h / 270) * 37.4], press, when: (s) => powered(s) && !s.camcorder.usb && !s.camcorder.lead && when(s), ...more,
 });
-const inPlay = (s: DeskState) => s.camcorder.play && s.camcorder.clips.length > 0, inMenu = (s: DeskState) => s.camcorder.menu && !s.camcorder.play;
+/** The clips are on the card, so without it there are none. */
+const inPlay = (s: DeskState) => s.camcorder.play && s.camcorder.card && s.camcorder.clips.length > 0, inMenu = (s: DeskState) => s.camcorder.menu && !s.camcorder.play;
 const step = (by: number) => { const n = cam().clips.length; sound(tick, 0.8, by > 0 ? 1.25 : 0.85); if (n) playFrom((cam().at + by + n) % n); };
 
 export const CONTROLS: Control[] = [
@@ -132,7 +163,7 @@ export const CONTROLS: Control[] = [
   touch('focus', 'focus here', 150, 80, 180, 110, () => { setCam({ focus: cam().focus ? null : { x: 240, y: 135 } }); sound(tick, 0.8, 1.2); }, (s) => !s.camcorder.play && !s.camcorder.menu),
   touch('grid', 'grid lines', 90, 60, 300, 44, () => { setCam({ grid: !cam().grid }); sound(tick, 1, 1.1); }, inMenu, { on: (s) => s.camcorder.grid }),
   touch('steady', 'steady picture', 90, 112, 300, 44, () => { setCam({ steady: !cam().steady }); sound(tick, 1, 0.9); }, inMenu, { on: (s) => s.camcorder.steady }),
-  touch('erase', 'erase all clips', 90, 164, 300, 44, () => { cam().clips.forEach(({ id }) => reels.delete(id)); setCam({ clips: [], at: 0, menu: false }); sound(tray, 0.6, 1.3); }, inMenu),
+  touch('erase', 'erase all clips', 90, 164, 300, 44, () => { if (!cam().card) { sound(deny); return; } cam().clips.forEach(({ id }) => reels.delete(id)); setCam({ clips: [], at: 0, menu: false }); sound(tray, 0.6, 1.3); }, inMenu),
   touch('back', 'back to the camera', 6, 6, 66, 40, () => { sound(tick, 1, 1.6); showClips(false); }, (s) => s.camcorder.play),
   touch('previous', 'clip before', 6, 100, 60, 70, () => step(-1), inPlay),
   touch('pause', (s) => (s.camcorder.paused ? 'go on' : 'pause'), 170, 90, 140, 90, () => { const paused = !cam().paused; if (!paused) started = performance.now() - held * 1000; stopTape(); setCam({ paused }); sound(tick, 1, paused ? 0.7 : 0.75); }, inPlay, { on: (s) => s.camcorder.paused }),
@@ -152,6 +183,9 @@ export const PORTS: Port[] = [
 let loud = 0;
 on('beat', ({ hits }) => { if (hits.length) loud = Math.min(1, 0.4 + hits.length * 0.15); });
 
+on('hush', () => { if (cam().play && !cam().paused) { stopTape(); setCam({ paused: true }); } });
+on('card', ({ id, to }) => { if (id === 'video' && to !== 'home') { stopRecording(); showClips(false); } });
+
 /** The screen, 480 by 270. */
 export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvasElement, now: number) {
   const c = s.camcorder;
@@ -159,6 +193,8 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvas
   if (!powered(s)) return;
   g.font = '600 15px Inter, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round';
   const ink = '#fff', text = (t: string, x: number, y: number, align: CanvasTextAlign = 'left', color = ink) => { g.textAlign = align; g.fillStyle = color; g.fillText(t, x, y); };
+  /** Dark ground for words that lie on the picture itself. */
+  const plate = (x: number, y: number, w: number, h: number) => { g.fillStyle = 'rgba(20,24,34,.6)'; g.fillRect(x, y, w, h); };
   const tag = (x: number, y: number, w: number, h: number, lit = false) => { g.fillStyle = lit ? 'rgba(240,130,30,.85)' : 'rgba(20,24,34,.75)'; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x, y, w, h, 4); g.fill(); g.stroke(); };
   if (c.usb || c.lead) {
     g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(150, 100, 60, 44); g.strokeRect(270, 92, 70, 52); g.beginPath(); g.moveTo(210, 122); g.lineTo(270, 122); g.moveTo(290, 156); g.lineTo(320, 156); g.stroke();
@@ -168,7 +204,7 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvas
   const cutting = c.cut && c.clips[c.cut.clip] && !c.play;
   if (c.play) {
     const clip = c.clips[c.at];
-    if (!clip) { text('no clips yet', 240, 135, 'center'); }
+    if (!clip || !c.card) { text(c.card ? 'no clips yet' : 'no memory card', 240, 135, 'center'); }
     else {
       const t = c.paused ? held : (held = ((now - started) / 1000) % clip.seconds), round = c.paused ? replay : Math.floor((now - started) / 1000 / clip.seconds) + 1;
       if (round !== replay) { replay = round; playTape(reels.get(clip.id)?.sounds ?? [], c.mic ? 1.4 : 1); }
@@ -196,10 +232,15 @@ export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvas
   tag(8, 234, 34, 28); g.fillStyle = ink; g.beginPath(); g.moveTo(20, 241); g.lineTo(32, 248); g.lineTo(20, 255); g.fill();
   tag(394, 36, 78, 26); g.strokeStyle = ink; g.lineWidth = 2;
   if (c.movie) { g.strokeRect(404, 42, 18, 14); g.fillStyle = ink; for (let i = 0; i < 3; i++) { g.fillRect(400, 42 + i * 5.5, 2.5, 3); g.fillRect(424, 42 + i * 5.5, 2.5, 3); } text('film', 466, 50, 'right'); } else { g.strokeRect(402, 43, 22, 14); g.beginPath(); g.arc(413, 50, 4, 0, 7); g.stroke(); text('still', 466, 50, 'right'); }
+  plate(194, 9, c.recording ? 98 : 70, 22);
   if (c.recording && reel) { g.fillStyle = '#ff3b2a'; g.beginPath(); g.arc(206, 20, 6, 0, 7); g.fill(); text(`REC ${seconds(reel.seconds)}`, 218, 20); } else text(c.cut ? 'CUT' : 'STBY', 218, 20);
   text(c.card ? `${Math.max(0, 119 - c.clips.length)} min` : 'NO CARD', 440, 20, 'right', c.card ? ink : '#ffb03a');
   g.lineWidth = 1.5; g.strokeStyle = ink; g.strokeRect(448, 13, 21, 11); g.fillStyle = c.dc ? '#7be08a' : ink; g.fillRect(450, 15, c.dc ? 17 : 14, 7);
   if (c.zoom > 0) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(90, 36, 90, 4); g.fillStyle = ink; g.fillRect(88 + 90 * c.zoom, 32, 4, 12); text(`${Math.round(1 + c.zoom * 16)}x`, 90, 54); }
+  if (hidden.on && !c.menu) {
+    if (hidden.at && !c.recording) { const x = Math.min(400, Math.max(80, hidden.at.x * 480)), y = hidden.at.y * 270; g.strokeStyle = '#c9a0ff'; g.lineWidth = 1.5; g.strokeRect(hidden.at.x * 480 - 20, y - 18, 40, 36); const under = y > 200 ? y - 30 : y + 30; plate(x - 56, under - 10, 112, 20); text('film this light', x, under, 'center', '#e6d2ff'); }
+    text(hidden.at ? `infrared ${hidden.found.size}/${MESSAGES.length}` : 'infrared: out of view', 470, 76, 'right', '#e6d2ff');
+  }
   if (c.light) text('LIGHT', 470, 200, 'right', '#ffcf4a');
   if (c.hdmi || c.av) text(c.hdmi ? 'HDMI out' : 'A/V out', 56, 250);
   text(c.mic ? 'EXT MIC' : '5.1ch', 470, 224, 'right'); text(c.phones ? 'phones' : 'HD FX', 470, 248, 'right');

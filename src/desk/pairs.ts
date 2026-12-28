@@ -1,17 +1,18 @@
 /** Every pair of devices that does something together. To add one, add an entry here. */
 import { play, stop } from './audio';
-import { emit, on } from './bus';
+import { emit, eyes, on } from './bus';
+import { lend } from './cards';
 import * as camcorder from './devices/camcorder';
 import * as cybershot from './devices/cybershot';
 import * as ds3 from './devices/ds3';
 import * as flipper from './devices/flipper';
 import * as psp from './devices/psp';
 import * as switchLite from './devices/switch';
-import { photos } from './film';
+import { addClip, panned, photos } from './film';
 import { melody, type Pattern } from './pattern';
 import { APART, fit, gap, NEAR } from './place';
 import { photoSound } from './sounds';
-import { get, set, setCam, setCyber, setDs, setFlipper, setLite, setPsp, show, subscribe, type DsPage, type FlipperPage, type GadgetId, type ItemKind, type LitePage, type PspApp, type Signal } from './store';
+import { get, set, setCam, setCyber, setDs, setFlipper, setLite, setPsp, show, subscribe, type CardId, type DsPage, type FlipperPage, type GadgetId, type ItemKind, type LitePage, type PspApp, type Signal } from './store';
 
 export interface Pair {
   name: string;
@@ -57,7 +58,7 @@ const wakePsp = () => hold('psp', () => {
   if (open.psp && get().held !== 'psp') psp.door(false);
   return () => {
     if (get().psp.playing) psp.press('home');
-    setPsp({ on: was, app: app === 'race' || app === 'video' || app === 'ball' ? null : app, section, row, disc, battery, info, drive: false, paused: false, radio: false, writing: null });
+    setPsp({ on: was, app: app === 'race' || app === 'video' || app === 'ball' || app === 'clips' ? null : app, section, row, disc, battery, info, drive: false, paused: false, radio: false, writing: null });
     if (open.psp && !get().open.psp) psp.door(true);
   };
 });
@@ -89,9 +90,9 @@ export const shown = (id: GadgetId) => newest((name) => running(id).some((pair) 
 const newest = (fits: (name: string) => boolean) => [...get().pairs].reverse().find(fits);
 /** A device in several pairs shows the one that started last. When that ends, it goes back to the one before. */
 const shows = <T,>(screens: Record<string, T>): T | null => { const name = newest((n) => n in screens); return name ? screens[name] : null; };
-const flipperShows = () => { const page = shows<FlipperPage>({ 'buzzer beat': 'beat', 'tune garage': 'tunes', 'dolphin visit': 'home', 'item tap': 'saved' }); if (page) setFlipper({ on: true, page, row: 0 }); };
+const flipperShows = () => { const page = shows<FlipperPage>({ 'buzzer beat': 'beat', 'tune garage': 'tunes', 'dolphin visit': 'home', 'item tap': 'saved', 'hidden light': 'ir', 'pixel photo': 'photo' }); if (page) setFlipper({ on: true, page, row: 0 }); };
 const pspShows = () => {
-  const { psp: { app } } = get(), next = shows<PspApp>({ 'tune garage': 'race', 'song to disc': 'music', 'live map': 'race', 'gap ball': 'ball' });
+  const { psp: { app } } = get(), next = shows<PspApp>({ 'tune garage': 'race', 'song to disc': 'music', 'live map': 'race', 'gap ball': 'ball', 'slow motion': 'clips', 'photo paint': 'race' });
   if (!next) return;
   setPsp({ on: true, battery: true, ...(app !== next && { app: next, row: 0, drive: false }) });
   if (next === 'race') void psp.loadRace(); else if (next === 'ball') void psp.loadBall();
@@ -109,6 +110,11 @@ const face = (id: 'camcorder' | 'cybershot', other: GadgetId, degrees: number) =
 const music = () => hold('music', () => { if (get().playing) return () => {}; play(); return () => { if (get().playing) stop(); }; });
 
 const PHOTO_SLOT = 7, SCAN = 1200;
+
+/** What a pair does by itself a moment later. "Stop all" calls it off. */
+const waits = new Set<ReturnType<typeof setTimeout>>();
+const soon = (act: () => void, ms: number) => { const wait = setTimeout(() => { waits.delete(wait); act(); }, ms); waits.add(wait); return wait; };
+on('hush', () => { waits.forEach(clearTimeout); waits.clear(); });
 
 export const PAIRS: Pair[] = [
   {
@@ -156,7 +162,7 @@ export const PAIRS: Pair[] = [
         on('flash', camcorder.whiteOut),
         on('photo', ({ from, id }) => { const picture = photos.get(id); if (from === 'cybershot' && picture) camcorder.running()?.still(picture); }),
       ];
-      const first = setTimeout(() => void cybershot.shoot(), 900);
+      const first = soon(() => void cybershot.shoot(), 900);
       return all(() => clearTimeout(first), ...deaf, camcorder.stopRecording, () => setCyber({ flash }), sleep);
     },
   },
@@ -214,14 +220,14 @@ export const PAIRS: Pair[] = [
       const sleep = all(wakeFlipper(), wakePsp());
       flipperShows(); pspShows();
       // Flipper starts with its own four tunes, until someone else chooses.
-      let next = 0, waiting = setTimeout(sing, 900);
+      let next = 0, waiting = soon(sing, 900);
       function sing() {
         const { flipper: { page, playing, row } } = get();
         if (page !== 'tunes' || playing || row !== Math.max(0, next - 1) || next >= flipper.TUNES.length) return;
         setFlipper({ row: next });
         flipper.playTune(flipper.TUNES[next++]);
       }
-      const deaf = on('tune', ({ name, notes }) => { if (!get().flipper.quiet) psp.hearTune(name, notes); waiting = setTimeout(sing, 1600); });
+      const deaf = on('tune', ({ name, notes }) => { if (!get().flipper.quiet) psp.hearTune(name, notes); waiting = soon(sing, 1600); });
       return all(deaf, () => clearTimeout(waiting), () => { if (!get().pairs.includes('buzzer beat')) flipper.hush(); }, flipperShows, pspShows, sleep);
     },
   },
@@ -273,10 +279,10 @@ export const PAIRS: Pair[] = [
         if (from !== 'cybershot') return;
         const { pair } = get().ds, two = pair.length === 1;
         setDs({ pair: two ? [...pair, id] : [id] });
-        if (own && !two) next = setTimeout(() => { if (get().ds.pair.length === 1) { setDs({ aside: 2 }); next = setTimeout(take, 500); } }, 1200);
+        if (own && !two) next = soon(() => { if (get().ds.pair.length === 1) { setDs({ aside: 2 }); next = soon(take, 500); } }, 1200);
         own = false;
       });
-      next = setTimeout(take, 900);
+      next = soon(take, 900);
       return all(deaf, () => clearTimeout(next), () => { setDs({ pair: [], aside: 0 }); setCyber({ flash }); }, dsShows, sleep);
     },
   },
@@ -296,7 +302,7 @@ export const PAIRS: Pair[] = [
       flipperShows(); liteShows();
       const deaf = on('tap', ({ signal }) => { const kind = ITEM[signal?.kind ?? 'nfc']; void switchLite.loadApps().then(({ kite }) => { if (get().pairs.includes('item tap')) kite.give(kind); }); });
       switchLite.onTap(flipper.hand);
-      const first = setTimeout(flipper.hand, 1400);
+      const first = soon(flipper.hand, 1400);
       return all(deaf, () => clearTimeout(first), () => switchLite.onTap(null), flipperShows, liteShows, sleep);
     },
   },
@@ -327,7 +333,7 @@ export const PAIRS: Pair[] = [
       const sleep = all(face('camcorder', 'switch', 90), wakeCamcorder(), wakeLite());
       liteShows();
       const deaf = on('photo', ({ from, id }) => { const picture = photos.get(id); if (from === 'camcorder' && picture) void switchLite.loadApps().then(({ kite }) => { if (get().pairs.includes('film level')) kite.film(picture, id); }); });
-      const first = setTimeout(() => void camcorder.still(), 1200);
+      const first = soon(() => void camcorder.still(), 1200);
       return all(deaf, () => clearTimeout(first), liteShows, sleep);
     },
   },
@@ -343,11 +349,67 @@ export const PAIRS: Pair[] = [
         if (from !== 'cybershot' || !picture) return;
         void switchLite.loadApps().then(({ kite }) => { if (!get().pairs.includes('photo hero')) return; const cut = kite.cutOut(picture); if (n++ % 2) kite.give('shield', cut); else switchLite.join(cut); });
       });
-      const first = setTimeout(() => void cybershot.shoot(), 1200);
+      const first = soon(() => void cybershot.shoot(), 1200);
       return all(deaf, () => clearTimeout(first), liteShows, sleep);
     },
   },
+  {
+    name: 'hidden light', of: ['flipper', 'camcorder'], does: 'Flipper sends infrared light that only the camcorder sees. A clip of it spells out a hidden message.',
+    start() {
+      const sleep = all(face('camcorder', 'flipper', 90), wakeCamcorder(), wakeFlipper());
+      flipperShows();
+      camcorder.hidden.on = true;
+      return all(camcorder.stopRecording, () => { camcorder.hidden.on = false; camcorder.hidden.at = null; }, flipperShows, sleep);
+    },
+  },
+  {
+    name: 'pixel photo', of: ['flipper', 'cybershot'], does: 'Photos arrive on Flipper as one-bit pixel art, and the dolphin moves in. When it smiles, Smile Shutter fires.',
+    start() {
+      const sleep = all(face('cybershot', 'flipper', 60), wakeCyber(), wakeFlipper()), { smile, movie } = get().cybershot;
+      setCyber({ smile: true, movie: false });
+      cybershot.face.shy = true;
+      flipperShows();
+      let next = soon(() => void cybershot.shoot(), 900), first = true;
+      // Left alone it smiles soon after the first photo, and then now and again.
+      const later = (ms: number) => { clearTimeout(next); next = soon(() => { flipper.smile(); later(25000); }, ms); };
+      const deaf = [
+        on('photo', ({ from, id }) => { const photo = photos.get(id); if (from !== 'cybershot' || !photo) return; flipper.picture(photo); later(first ? 5000 : 25000); first = false; }),
+        on('smile', cybershot.smiled),
+      ];
+      return all(...deaf, () => { clearTimeout(next); flipper.forget(); cybershot.face.shy = false; setCyber({ smile, movie }); }, flipperShows, sleep);
+    },
+  },
+  {
+    name: 'slow motion', of: ['psp', 'camcorder'], does: 'The memory card of the camcorder goes into the PSP, which plays its clips, scrubs through them and slows them down.',
+    start() {
+      const sleep = all(face('camcorder', 'psp', 90), wakeCamcorder(), wakePsp()), home = lend('video');
+      pspShows();
+      // Without a clip there would be nothing to watch, so one of the desk is ready.
+      let over = false;
+      if (!get().camcorder.clips.length) void eyes.shoot('camcorder', false).then((picture) => { if (picture && !over && !get().camcorder.clips.length) setCam({ clips: addClip([], panned(picture)), at: 0 }); });
+      const deaf = pushedIn('video', 'slow motion', psp.showClips);
+      return all(() => { over = true; }, deaf, home, () => setPsp({ slow: 0 }), pspShows, sleep);
+    },
+  },
+  {
+    name: 'photo paint', of: ['psp', 'cybershot'], does: 'The Memory Stick Duo of the Cyber-shot goes into the PSP, and its photos become the paint of the car and the billboards along the race track.',
+    start() {
+      const sleep = all(face('cybershot', 'psp', 60), wakeCyber(), wakePsp()), home = lend('duo');
+      pspShows();
+      const first = soon(() => { if (!get().cybershot.photos.length) void cybershot.shoot(); }, 900);
+      const deaf = pushedIn('duo', 'photo paint', () => setPsp({ skin: 0 }));
+      return all(() => clearTimeout(first), deaf, home, () => setPsp({ skin: 0 }), pspShows, sleep);
+    },
+  },
 ];
+/** The pair whose card was pushed into the PSP last is the one that the PSP shows. */
+function pushedIn(card: CardId, name: string, then: () => void) {
+  return on('card', ({ id, to }) => {
+    if (id !== card || to !== 'psp') return;
+    set({ pairs: [...get().pairs.filter((n) => n !== name), name] });
+    pspShows(); then();
+  });
+}
 /** What each kind of signal turns into. */
 const ITEM: Record<Signal['kind'], ItemKind> = { sub: 'wind', nfc: 'shield', ir: 'magnet', key: 'bridge', beat: 'spring' };
 
@@ -363,7 +425,7 @@ const emitSound = (slot: number, picture: HTMLCanvasElement) => emit('sound', { 
 
 /** Starts a pair once a device is put down beside its partner, and ends it once they are apart. */
 export function watchPairs() {
-  const ends = new Map<string, () => void>();
+  const ends = new Map<string, { stop: () => void; /** How far apart ends it. */ apart: number }>();
   let seen = get().at, busy = false;
   const check = () => {
     const s = get();
@@ -374,8 +436,16 @@ export function watchPairs() {
       seen = get().at;
       for (const { name, of: [a, b], start } of PAIRS) {
         const mm = gap(a, b), end = ends.get(name), { dragging, moved } = get();
-        if (end && mm > APART) { ends.delete(name); set({ pairs: get().pairs.filter((n) => n !== name) }); end(); }
-        else if (!end && mm <= NEAR && !dragging && (moved === a || moved === b) && !tried.has(name)) { tried.add(name); set({ pairs: [...get().pairs, name] }); ends.set(name, start()); }
+        if (end && mm > end.apart) { ends.delete(name); set({ pairs: get().pairs.filter((n) => n !== name) }); end.stop(); }
+        else if (!end && mm <= NEAR && !dragging && (moved === a || moved === b) && !tried.has(name)) {
+          tried.add(name); set({ pairs: [...get().pairs, name] });
+          // A game that "stop all" has paused goes on with a new pair.
+          if (a === 'switch' || b === 'switch') setLite({ paused: false });
+          if (a === 'psp' || b === 'psp') setPsp({ paused: false });
+          const stop = start(), far = gap(a, b);
+          // A camera that turns to its partner gets narrower, but it was not moved away.
+          ends.set(name, { stop, apart: far < 2 * APART ? Math.max(APART, far + APART - NEAR) : APART });
+        }
       }
       again = get().at !== seen;
     }
@@ -383,5 +453,5 @@ export function watchPairs() {
     busy = false;
   };
   const deaf = subscribe(check);
-  return () => { deaf(); ends.forEach((end) => end()); ends.clear(); set({ pairs: [] }); };
+  return () => { deaf(); ends.forEach((end) => end.stop()); ends.clear(); set({ pairs: [] }); };
 }

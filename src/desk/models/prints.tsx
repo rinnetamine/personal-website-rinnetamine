@@ -237,9 +237,9 @@ const SwFlap = () => <path d="M-312 163v12M-312 163l6 3.500v6" fill="none" strok
 
 // Cyber-shot
 const ENGRAVED = '#4b5053';
-const CyCover = () => <g><Sony x={52.600} y={-36.300} s={18} fill="#5d6265" /><Sony x={52} y={-37} s={18} fill="#c3c6c8" /></g>;
+const CyCover = () => <g><Sony x={52.600} y={-36.300} s={18} fill="#5d6265" /><Sony x={52} y={-37} s={18} fill="#8f9294" /></g>;
 const CyFront = () => (
-  <g fill="none" stroke="#2b2e30" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" transform="translate(-136 74) scale(.98)">
+  <g fill="none" stroke="#2b2e30" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round" transform="translate(-136 81) scale(.72)">
     <path d="M17 2H7Q1 2 1 8T7 14H17M21 6V11Q21 14 24 14H30M31 6V15Q31 19 27 19H23M36 0V14H43Q46 14 46 11V9Q46 6 43 6H36M61 10H51M61 10V9Q61 6 58 6H54Q51 6 51 9V11Q51 14 54 14H60M66 14V9Q66 6 69 6H73M77 9H81M95 6H88Q85 6 85 8T88 10H92Q95 10 95 12T92 14H85M100 0V14M100 6H107Q110 6 110 9V14M115 9Q115 6 118 6H122Q125 6 125 9V11Q125 14 122 14H118Q115 14 115 11ZM131 1V11Q131 14 134 14H138M128 6H138" />
   </g>
 );

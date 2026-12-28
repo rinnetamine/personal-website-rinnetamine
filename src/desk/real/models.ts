@@ -3,7 +3,7 @@ import { powered as camOn } from '../devices/camcorder';
 import { powered as cyberOn } from '../devices/cybershot';
 import { powered as dsOn } from '../devices/ds3';
 import { light as flipperLight } from '../devices/flipper';
-import { powered as pspOn, turning } from '../devices/psp';
+import { guest, powered as pspOn, turning } from '../devices/psp';
 import { LEGS } from './plugs';
 import { ROWS, COLS, dials, FUNCTIONS, meaning } from '../po33';
 import { WORLD } from '../view';
@@ -191,13 +191,13 @@ const psp: Model = {
     ease(wlan, 'on', p.wlan ? 1 : 0, (v) => { wlan.position.x = wlan.userData.x + (v - 0.5) * 2; }, 50);
     ease(power, 'slid', pressed.has('psp.power') ? 1 : 0, (v) => { power.position.z = power.userData.z - v * 2.2; power.position.x = power.userData.x - v * 0.6; }, 40);
     ease(flap, 'open', p.stickDoor ? 1 : 0, (v) => { flap.rotation.y = -rad(v * 100); }, 110);
-    ease(stick, 'out', p.stick ? 0 : 1, (v) => { stick.position.x = stick.userData.x - v * 24; }, 110);
+    ease(stick, 'out', p.stick ? 0 : guest(s) ? 0.36 : 1, (v) => { stick.position.x = stick.userData.x - v * 24; }, 110);
     ease(disc, 'out', p.disc ? 0 : 1, (v) => { disc.position.y = disc.userData.y - v * 34; }, 110);
     ease(cover, 'off', p.cover ? 0 : 1, (v) => { cover.position.set(cover.userData.x + v * 46, cover.userData.y - Math.min(1, v * 4) * 5, cover.userData.z); cover.visible = v < 0.98; }, 120);
     ease(battery, 'out', p.battery ? 0 : 1, (v) => { battery.position.y = battery.userData.y - v * 30; }, 110);
     // What lies behind a shut door is not drawn, or its edges would shine through the case.
     disc.visible = (door.userData.open ?? 0) > 0 && disc.userData.out < 0.98;
-    stick.visible = (flap.userData.open ?? 0) > 0 && stick.userData.out < 0.98;
+    stick.visible = (flap.userData.open ?? 0) > 0 && stick.userData.out < 0.98 && (inHand || !guest(s));
     battery.visible = (cover.userData.off ?? 0) > 0 && battery.userData.out < 0.98;
     glow(made['jack-green'], '#35ff7a', pspOn(s) ? 1.4 : 0);
     glow(made.amber, '#ff9a2e', p.dc && p.battery ? 1.8 : 0);

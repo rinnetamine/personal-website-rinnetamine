@@ -198,7 +198,7 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
       .replace('#include <normal_fragment_maps>', bump ? '#include <normal_fragment_maps>' : '')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         vec2 out_ = vNormalMapUv * ${mm.toFixed(1)};
-        out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.5, .5);
+        out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.8, .8);
         vec3 lean = abs(up_) > .8 ? east_ * out_.x + south_ * out_.y : tbn[0] * out_.x + tbn[1] * out_.y;
         normal = normalize(normal + lean);
         #ifdef USE_CLEARCOAT
@@ -209,10 +209,11 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
         clearcoatSpecularDirect *= 0.;
         clearcoatSpecularIndirect *= .55 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
         reflectedLight.directSpecular *= 0.;
-        // A large soft window, up and to the left. It lies on the case as a broad glow and moves as the device tilts.
-        vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), clearcoatNormal), viewMatrix);
-        vec2 pane = abs(ray.xz / max(.2, ray.y) - vec2(-.95, -.45));
-        clearcoatSpecularIndirect = max(clearcoatSpecularIndirect, vec3(.92, .95, 1.) * RECIPROCAL_PI * iblIrradiance * .15 * (1. - smoothstep(.15, .9, pane.x)) * (1. - smoothstep(.1, .7, pane.y)) * step(0., ray.y));
+        // A row of tall soft windows behind the eye. They slide across the case as the device turns, so that one of them always lies on it, up to a steep angle.
+        vec3 ray = reflect(-normalize(vViewPosition), clearcoatNormal);
+        vec2 pane = ray.xy / max(.05, 1. + ray.z) - vec2(-.45, .16);
+        float row = (pane.x + .45 * pane.y) / .8, across = abs(row - round(row)) * .8, bright = abs(row) < .5 ? .14 : .1;
+        clearcoatSpecularIndirect = max(clearcoatSpecularIndirect, vec3(.92, .95, 1.) * RECIPROCAL_PI * iblIrradiance * bright * (1. - smoothstep(0., .4, across)) * (1. - smoothstep(.1, 1., abs(pane.y))) * (1. - smoothstep(1., 1.7, abs(pane.x))) * step(-.5, ray.z));
         float away = 1. - abs(up_);
         float facing = 0.;
         #if NUM_SPOT_LIGHTS > 0

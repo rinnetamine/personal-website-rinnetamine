@@ -148,3 +148,33 @@ test('the glass bends the page around its middle, and stays exact where it is fl
   assert.ok(x < 100 && y < 60);
   near(pageAt(glassOf(390, 844, true), 17, 830), [17, 830]);
 });
+
+test('only a loose quote mark sends a search to the database, and the database gives up its hidden row', async () => {
+  const ctf = await vite.ssrLoadModule('/src/terminal/ctf.ts');
+  for (const q of ["bank's", "LMT's", "I'm", 'azure']) assert.equal(ctf.isRisky(q), false, q);
+  const { default: init } = await import('sql.js');
+  const sql = await init();
+  const seen = (q) => {
+    assert.ok(ctf.isRisky(q), q);
+    return ctf.ask(sql, q).filter(([, text]) => text === ctf.flag(1)).length;
+  };
+  for (const q of ["' OR 1=1 --", "' or 1=1;--", "' OR hidden=1 --"]) assert.equal(seen(q), 1, q);
+  assert.equal(seen("' OR '1'='1"), 0);
+  assert.throws(() => seen("'"), /unrecognized token/);
+  assert.equal(ctf.ask(sql, "'; DROP TABLE cv; --").length, search.lines.length);
+});
+
+test('each flag shows up only after the ones before it', async () => {
+  const { progress } = await vite.ssrLoadModule('/src/terminal/ctf.ts');
+  const cases = [
+    [[], false, [0], false], [[0], false, [0, 1], false], [[1], false, [0, 1], false], [[2], false, [0, 2], false],
+    [[1, 2], false, [0, 1, 2], false], [[0, 1], false, [0, 1, 2], false], [[2, 1, 0], false, [0, 1, 2], true],
+    [[0], true, [0, 1], false], [[0, 1], true, [0, 1], true],
+  ];
+  for (const [done, still, rows, all] of cases) assert.deepEqual(progress(done, still), { rows, all }, `${done} ${still}`);
+});
+
+test('no flag is written in the page', async () => {
+  const { flag } = await vite.ssrLoadModule('/src/terminal/ctf.ts');
+  for (const i of [0, 1, 2]) assert.ok(!page.includes(flag(i)) && !search.find(flag(i)).count);
+});

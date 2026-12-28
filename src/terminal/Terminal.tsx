@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { contact, person } from './cv';
+import { watchIdle } from './blink';
+import { enter, isRisky, mayEnter, search } from './ctf';
 import { find } from './search';
 import { nameOf, Out, panels, rowsOf, targetOf, usedAt, type PanelId, type View } from './Panels';
 import Crt from './Crt';
@@ -30,18 +32,19 @@ const letters: Record<string, string[]> = {
 /** Every big letter is built from its own small one. */
 const banner = (word: string) => [0, 1, 2, 3, 4].map((y) => [...word].map((c) => letters[c][y].replaceAll('#', c)).join('  ')).join('\n');
 
-type State = View & { depth: number };
+type State = View & { depth: number; denied?: boolean };
 const isPanel = (id: string): id is PanelId => id === 'plain' || (id !== 'find' && id in panels);
+const denied = 'Not authorized. Role: guest';
 
 function start(): State {
   if (typeof window === 'undefined') return { panel: 'jobs', row: 0, depth: 0 };
-  if (history.state?.panel) return history.state;
-  const id = location.hash.slice(1);
-  return { panel: isPanel(id) ? id : 'jobs', row: 0, depth: 0 };
+  const id = location.hash.slice(1).replace(/^8$/, 'restricted');
+  const state: State = history.state?.panel ? history.state : { panel: isPanel(id) ? id : 'jobs', row: 0, depth: 0 };
+  return state.panel === 'restricted' && !mayEnter() ? { panel: 'jobs', row: 0, depth: state.depth, denied: true } : state;
 }
 
 const optionOf = (view: View) => (view.panel === 'find' ? `find ${view.query}` : '');
-const foundText = (query: string) => { const n = find(query).count; return `${n} ${n === 1 ? 'line' : 'lines'} found`; };
+const foundText = ({ query, found }: View) => { const n = found?.length ?? find(query!).count; return `${n} ${n === 1 ? 'line' : 'lines'} found`; };
 /** Opening a panel must not bring up the keyboard of a phone. */
 const hasMouse = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 
@@ -51,7 +54,7 @@ export default function Terminal() {
   const [view, setView] = useState<State>(start);
   const [value, setValue] = useState(() => optionOf(view));
   const [caret, setCaret] = useState(value.length);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(view.denied ? denied : '');
   const [said, setSaid] = useState('');
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState('009/015');
@@ -59,13 +62,14 @@ export default function Terminal() {
   const screen = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
   const timer = useRef(0);
+  const asked = useRef(0);
 
   const type = (text: string) => { setValue(text); setCaret(text.length); };
   
   /** Puts the cursor where it belongs: in the top window, on the row that a closed window came from, or on the option line. */
   function land(now: View, before?: View) {
     const top = [...document.querySelectorAll<HTMLElement>('.window')].pop();
-    if (top) (top.querySelector<HTMLElement>('.items [aria-current=true]') ?? top).focus({ preventScroll: true });
+    if (top) (top.querySelector<HTMLElement>('.items [aria-current=true], input') ?? top).focus({ preventScroll: true });
     else if (before?.level && before.panel === now.panel) document.querySelector<HTMLElement>(hasMouse() ? 'tr.on .select' : '.details')?.focus({ preventScroll: true });
     else if (hasMouse()) option.current?.focus({ preventScroll: true });
   }
@@ -73,6 +77,7 @@ export default function Terminal() {
   /** Like a real block-mode screen: the system is busy for a moment, then the whole panel is there. */
   function send(next: View, change: () => void) {
     clearTimeout(timer.current);
+    asked.current++;
     setMessage('');
     const show = () => { flushSync(() => { setBusy(false); change(); }); land(next, view); };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
@@ -80,7 +85,7 @@ export default function Terminal() {
     timer.current = window.setTimeout(show, 120);
   }
 
-  function open(next: View) {
+  function open(next: View, note = '') {
     type(optionOf(next));
     send(next, () => {
       const state = { ...next, depth: view.depth + 1 };
@@ -88,7 +93,8 @@ export default function Terminal() {
       if (same) state.depth = view.depth;
       history[same ? 'replaceState' : 'pushState'](state, '', `#${next.panel}`);
       setView(state);
-      setSaid(next.query ? foundText(next.query) : [titleOf(next.panel), nameOf(next)].filter(Boolean).join(', '));
+      setMessage(note);
+      setSaid(next.query ? foundText(next) : [titleOf(next.panel), nameOf(next)].filter(Boolean).join(', '));
       if (!next.level) window.scrollTo(0, 0);
     });
   }
@@ -151,11 +157,37 @@ export default function Terminal() {
     else if (key === 'Esc') back();
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  /** Text with a loose quote mark goes to the database, everything else to the normal search. */
+  async function lookUp(query: string) {
+    if (!isRisky(query)) return open({ panel: 'find', row: 0, query });
+    clearTimeout(timer.current);
+    const id = ++asked.current;
+    setMessage('');
+    setBusy(true);
+    try {
+      const rows = await search(query);
+      if (id === asked.current) open({ panel: 'find', row: 0, query, found: rows });
+    } catch (error) {
+      if (id !== asked.current) return;
+      setBusy(false);
+      setMessage(`SQL error: ${(error as Error).message}`);
+    }
+  }
+
+  function check(text: string) {
+    if (!enter(text)) return setMessage('Wrong flag');
+    if (view.level) { type(''); setMessage('Flag accepted'); } else open({ panel: 'about', row: 0, level: 2 }, 'Flag accepted');
+  }
+
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
     const text = value.trim();
+    if (view.level) return check(text);
+    const answer = text.match(/^flag\s+(.+)$/i)?.[1];
+    if (answer) return check(answer);
+    if (text === '8') return mayEnter() ? open({ panel: 'restricted', row: 0 }) : setMessage(denied);
     const query = text.match(/^(?:find|f|\/)\s+(.+)$/i)?.[1];
-    if (query) open({ panel: 'find', row: 0, query });
+    if (query) lookUp(query);
     else if (keys.some(([k, , panel]) => k === text && panel)) press(text);
     else if (!text) { if (view.panel === 'skills' || hasWindow(view)) pick(view.row); }
     else setMessage('Invalid option');
@@ -171,6 +203,7 @@ export default function Terminal() {
         return back();
       }
       if (view.level) {
+        if (target === option.current) return;
         if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
           e.preventDefault();
           return moveItem(e.key);
@@ -190,10 +223,11 @@ export default function Terminal() {
         press(key);
       }
     };
-    const onBack = (e: PopStateEvent) => {
+    const onBack = () => {
       clearTimeout(timer.current);
-      const state: State = e.state?.panel ? e.state : { panel: 'jobs', row: 0, depth: 0 };
-      flushSync(() => { setBusy(false); setMessage(''); setView(state); type(optionOf(state)); setSaid(titleOf(state.panel)); });
+      asked.current++;
+      const state = start();
+      flushSync(() => { setBusy(false); setMessage(state.denied ? denied : ''); setView(state); type(optionOf(state)); setSaid(titleOf(state.panel)); });
       land(state, view);
     };
     document.addEventListener('keydown', onKey);
@@ -202,6 +236,7 @@ export default function Terminal() {
   });
 
   useEffect(() => land(view), []);
+  useEffect(watchIdle, []);
 
   useLayoutEffect(() => {
     if (document.activeElement === option.current) option.current?.setSelectionRange(caret, caret);
@@ -228,7 +263,24 @@ export default function Terminal() {
   });
 
   const panel = view.panel === 'plain' ? null : panels[view.panel];
-  const note = message || (view.panel === 'find' ? foundText(view.query!) : usedAt(view));
+  /** The line to type on. Below a window it is only a picture of itself. */
+  const prompt = (label: string, live: boolean) => (
+    <form onSubmit={submit}>
+      <label>
+        <span>{label} ===&gt; </span>
+        <span className="option">
+          <span className="line" aria-hidden="true" style={{ left: `${live ? value.length : 0}ch` }}>{'_'.repeat(93)}</span>
+          <input
+            ref={live ? option : undefined} value={live ? value : ''} maxLength={90} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
+            onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionEnd ?? 0); setMessage(''); }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionEnd ?? 0)}
+          />
+          <span className="cursor" aria-hidden="true" style={{ left: `${live ? caret : 0}ch` }}>{live && value[caret]}</span>
+        </span>
+      </label>
+    </form>
+  );
+  const note = (view.level ? '' : message) || (view.panel === 'find' ? foundText(view) : usedAt(view));
 
   return (
     <>
@@ -242,25 +294,12 @@ export default function Terminal() {
                 <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
                 <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
                 <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
-                {note && <p className="title">{note}</p>}
+                {note && <p className={note.length > 27 ? 'title long' : 'title'}>{note}</p>}
               </header>
-              <form onSubmit={submit}>
-                <label>
-                  <span>Option ===&gt; </span>
-                  <span className="option">
-                    <span className="line" aria-hidden="true" style={{ left: `${value.length}ch` }}>{'_'.repeat(93)}</span>
-                    <input
-                      ref={option} value={value} maxLength={90} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} enterKeyHint="go"
-                      onChange={(e) => { setValue(e.target.value); setCaret(e.target.selectionEnd ?? 0); setMessage(''); }}
-                      onSelect={(e) => setCaret(e.currentTarget.selectionEnd ?? 0)}
-                    />
-                    <span className="cursor" aria-hidden="true" style={{ left: `${caret}ch` }}>{value[caret]}</span>
-                  </span>
-                </label>
-              </form>
+              {prompt('Option', !view.level)}
               <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
             </div>
-            <Windows view={view} choose={choose} open={open} close={back} />
+            <Windows view={view} choose={choose} open={open} close={back} prompt={prompt('Flag', true)} message={message} check={() => submit()} />
           </div>
         ) : <CvFile />}
         <PlainCv />

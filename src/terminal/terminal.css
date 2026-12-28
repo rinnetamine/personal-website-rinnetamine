@@ -45,10 +45,12 @@ header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .code, .title, th { color: var(--mid); }
 .links { display: flex; column-gap: 3ch; }
 .title { text-align: right; white-space: nowrap; }
+/* a long message takes the empty line above the option line */
+.long { grid-column: 1 / -1; margin-bottom: calc(-1 * var(--line)); overflow: hidden; }
 
 form { margin: var(--line) 0; }
 label { display: flex; }
-label > span:first-child { flex: none; width: 12ch; white-space: pre; }
+label > span:first-child { flex: none; white-space: pre; }
 .option { position: relative; flex: 1; min-width: 0; height: var(--line); overflow: hidden; }
 .option > * { position: absolute; top: 0; }
 .option input { left: 0; width: 100%; height: var(--line); color: var(--white); caret-color: transparent; }
@@ -56,6 +58,9 @@ label > span:first-child { flex: none; width: 12ch; white-space: pre; }
 .cursor { width: 1ch; height: var(--line); box-shadow: inset 0 0 0 1px var(--white); color: transparent; pointer-events: none; }
 input:focus + .cursor { background: var(--white); color: var(--dark); animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+/* the rhythm of an idle page, see blink.ts */
+.option .cursor.lit { background: var(--white); color: var(--dark); animation: none; }
+.option .cursor.dark { opacity: 0; animation: none; }
 @media (prefers-reduced-motion: reduce) { input:focus + .cursor { animation: none; } }
 
 table { table-layout: fixed; border-collapse: collapse; width: 105ch; }
@@ -126,6 +131,10 @@ mark { background: var(--white); color: var(--bg); }
 .level-3 .items [aria-current=true] { box-shadow: -1ch 0 var(--bar), 1ch 0 var(--bar); }
 .window .points { margin: 0 0 var(--line); }
 dd button { color: var(--mid); }
+.flags dd { flex: 1; display: flex; justify-content: space-between; column-gap: 3ch; }
+.flags dd span + span { flex: none; color: var(--green); }
+.window form { margin: 0; }
+.answer { min-height: var(--line); color: var(--white); }
 .hints { display: flex; flex-wrap: wrap; column-gap: 2ch; margin-top: calc(2 * var(--line)); }
 .hints button { color: var(--mid); }
 .hints span { margin-left: auto; }
@@ -162,6 +171,7 @@ nav button { flex: none; color: var(--mid); }
   .who .code, .hint { display: none; }
   .links { flex-direction: column; }
   .title { margin-top: var(--line); text-align: left; }
+  .long { margin-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
 
   table, tbody { display: block; width: 100%; }
   thead, colgroup { display: none; }

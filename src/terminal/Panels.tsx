@@ -1,12 +1,13 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { hardSkills, jobs, projects, recommendation, schools } from './cv';
+import { flag, type Found } from './ctf';
 import { aboutMe } from './details';
 import { find, lines, matches } from './search';
 
-export type PanelId = 'jobs' | 'skills' | 'projects' | 'education' | 'letter' | 'about' | 'plain' | 'find';
+export type PanelId = 'jobs' | 'skills' | 'projects' | 'education' | 'letter' | 'about' | 'plain' | 'find' | 'restricted';
 
-/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in the top one, `skill` the skill at level 3. */
-export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number; skill?: number }
+/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in the top one, `skill` the skill at level 3, `found` what the database gave back. */
+export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number; skill?: number; found?: Found }
 
 export const Out = ({ to }: { to: string }) => <a href={`https://${to}`}>{to}</a>;
 
@@ -208,7 +209,11 @@ function About({ go }: PanelProps) {
           <div>
             {texts.map((t) => (
               <p key={t}>
-                {t.split(/(first CTF)/).map((part) => (part === 'first CTF' ? <button key={part} onClick={() => go(firstCtf)}>{part}</button> : part))}
+                {t.split(/(first CTF|\btoo\b)/).map((part) => {
+                  if (part === 'first CTF') return <button key={part} onClick={() => go(firstCtf)}>{part}</button>;
+                  // Hidden on purpose: it looks and reads like the text around it.
+                  return part === 'too' ? <span key={part} onClick={() => go({ panel: 'about', row: 0, level: 2 })}>{part}</span> : part;
+                })}
               </p>
             ))}
           </div>
@@ -239,7 +244,7 @@ function Find({ view, expand }: PanelProps) {
   return (
     <ul className="points found">
       <Edge no="000000" name="Top of CV" stars={[38, 38]} />
-      {find(query, view.open).rows.map((r) => {
+      {view.found?.map(([line, text], i) => <li key={i}>{number(line)}{text}</li>) ?? find(query, view.open).rows.map((r) => {
         if ('line' in r) return <li key={r.line}>{number(r.line + 1)}<Marked text={lines[r.line].text} query={query} /></li>;
         const text = ` ${r.hidden.length} Line(s) not Displayed `;
         return (
@@ -255,6 +260,13 @@ function Find({ view, expand }: PanelProps) {
   );
 }
 
+const Restricted = () => (
+  <>
+    <dl className="form"><Field name="Flag">{flag(0)}</Field></dl>
+    <p className="prose">Enter it on the option line: flag ...</p>
+  </>
+);
+
 export const panels: Record<Exclude<PanelId, 'plain'>, { code: string; title: string; Body: (props: PanelProps) => ReactNode }> = {
   jobs: { code: 'CVEXP', title: 'Experience', Body: Records },
   skills: { code: 'CVSKL', title: 'Skills cross-reference', Body: Skills },
@@ -263,4 +275,5 @@ export const panels: Record<Exclude<PanelId, 'plain'>, { code: string; title: st
   letter: { code: 'CVLTR', title: 'Recommendation letter', Body: Letter },
   about: { code: 'CVABT', title: 'About', Body: About },
   find: { code: 'CVFND', title: 'Find', Body: Find },
+  restricted: { code: 'CVRST', title: 'Restricted', Body: Restricted },
 };

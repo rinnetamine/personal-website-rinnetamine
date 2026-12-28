@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
-import { hardSkills, jobs, projects } from './cv';
+import { contact, hardSkills, jobs, projects } from './cv';
+import { clues, found, note, progress } from './ctf';
 import { details, words } from './details';
 import { Field, marks, number, Out, skills, targetOf, type View } from './Panels';
 
@@ -8,6 +9,7 @@ interface Item { name: string; to: View }
 /** What can be opened from the top window: skills, or the letter. */
 export function itemsOf(view: View): Item[] {
   const { panel, row } = view;
+  if (panel === 'about') return [];
   const { id } = (panel === 'jobs' ? jobs : projects)[row];
   if (view.level !== 3 && id === 'lmt') return [{ name: 'Recommendation letter', to: { panel: 'letter', row: 0 } }];
   const group = view.level === 3 ? groupOf(view.skill!).skills : null;
@@ -21,7 +23,7 @@ const groupOf = (skill: number) => hardSkills.find((g) => g.skills.includes(skil
 
 export const hasWindow = ({ panel }: View) => panel === 'jobs' || panel === 'projects';
 
-interface Props { view: View; choose: (item: number) => void; open: (to: View) => void; close: () => void }
+interface Props { view: View; choose: (item: number) => void; open: (to: View) => void; close: () => void; prompt: ReactNode; message: string; check: () => void }
 
 function Frame({ path, level, under, children, keys }: { path: string[]; level: number; under?: boolean; children: ReactNode; keys: ReactNode }) {
   return (
@@ -45,7 +47,7 @@ const Items = ({ items, item, choose, open }: Pick<Props, 'choose' | 'open'> & {
   </ul>
 );
 
-const Keys = ({ items, item, choose, open, close }: Omit<Props, 'view'> & { items: Item[]; item: number }) => (
+const Keys = ({ items, item, choose, open, close }: Pick<Props, 'choose' | 'open' | 'close'> & { items: Item[]; item: number }) => (
   <>
     {items.length > 0 && <button onClick={() => open(items[item].to)}>Enter=Open</button>}
     {items.length > 1 && <button onClick={() => choose((item + 1) % items.length)}>Arrows=Choose skill</button>}
@@ -121,8 +123,28 @@ function Skill({ view, ...rest }: Props) {
   );
 }
 
-/** Windows over a job or project. */
+/** Where the flags are entered. A flag shows up here once all before it are found. */
+function Flags({ prompt, message, check, close }: Props) {
+  const done = found();
+  const { rows, all } = progress(done, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  return (
+    <Frame path={['About', 'Flag']} level={2} keys={<>{!all && <button onClick={check}>Enter=Check</button>}<button onClick={close}>Esc=Close</button></>}>
+      <dl className="form flags">
+        {rows.map((i) => <Field key={i} name={`Flag ${i + 1}`}><span>{clues[i]}</span> <span>{done.includes(i) ? 'found' : 'not found'}</span></Field>)}
+      </dl>
+      {all ? (
+        <>
+          <p className="words">{note()}</p>
+          <p><a href={`mailto:${contact.email}?subject=I%20found%20the%20flag`}>{contact.email}</a></p>
+        </>
+      ) : <>{prompt}<p className="answer">{message}</p></>}
+    </Frame>
+  );
+}
+
+/** Windows over a job, a project or the About panel. */
 export default function Windows(props: Props) {
   if (!props.view.level) return null;
+  if (props.view.panel === 'about') return <Flags {...props} />;
   return <><Details {...props} />{props.view.level === 3 && <Skill {...props} />}</>;
 }

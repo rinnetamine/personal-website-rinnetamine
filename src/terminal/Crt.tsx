@@ -3,8 +3,6 @@ import { createTube, glassOf, pageAt, type Glass } from './glass';
 import { paint } from './paint';
 
 interface Props {
-  /** Off for the CV file, which shows in its real colours. */
-  on: boolean;
   /** When this changes, the last picture fades out in the phosphor. */
   scene: string;
 }
@@ -13,7 +11,7 @@ interface Props {
  * The picture tube. It lies over the page and shows it bent, while the HTML below stays the real page:
  * under the pointer the page is moved so that the point shown there is also the point that is hit.
  */
-export default function Crt({ on, scene }: Props) {
+export default function Crt({ scene }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tube = useRef<ReturnType<typeof createTube>>(null);
   const keep = useRef(false);
@@ -22,7 +20,7 @@ export default function Crt({ on, scene }: Props) {
   useLayoutEffect(() => { keep.current = true; }, [scene]);
 
   useLayoutEffect(() => {
-    if (!on || broken) return;
+    if (broken) return;
     keep.current = false;
     const screen = canvas.current!;
     const app = document.querySelector<HTMLElement>('.app')!;
@@ -50,6 +48,10 @@ export default function Crt({ on, scene }: Props) {
       app.style.transform = glass.bend ? `translate(${shift[0]}px, ${shift[1]}px)` : '';
     };
     const draw = (now: number) => {
+      // Two fingers on a phone enlarge the page: then the real one below is sharper than its picture.
+      const zoomed = flat.matches && (visualViewport?.scale ?? 1) > 1.05;
+      screen.style.visibility = zoomed ? 'hidden' : '';
+      if (zoomed) return;
       const cursor = document.querySelector('.screen:not(.under) .cursor');
       const lit = cursor ? getComputedStyle(cursor).opacity : '';
       if (lit !== blink) changed = true;
@@ -89,7 +91,7 @@ export default function Crt({ on, scene }: Props) {
     watch.observe(app, { subtree: true, childList: true, characterData: true, attributes: true });
     const size = new ResizeObserver(change);
     size.observe(screen);
-    const events = ['scroll', 'selectionchange', 'select', 'input', 'focusin', 'focusout', 'pointerover', 'pointerout'];
+    const events = ['scroll', 'selectionchange', 'select', 'input', 'load', 'focusin', 'focusout', 'pointerover', 'pointerout'];
     events.forEach((name) => document.addEventListener(name, change, { capture: true, passive: true }));
     document.addEventListener('pointermove', point, true);
     document.addEventListener('pointerdown', point, true);
@@ -106,7 +108,7 @@ export default function Crt({ on, scene }: Props) {
       screen.removeEventListener('webglcontextlost', lost);
       app.style.transform = '';
     };
-  }, [on, broken]);
+  }, [broken]);
 
-  return broken ? null : <canvas ref={canvas} className="crt" hidden={!on} aria-hidden="true" />;
+  return broken ? null : <canvas ref={canvas} className="crt" aria-hidden="true" />;
 }

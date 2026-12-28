@@ -317,7 +317,7 @@ export default function Terminal() {
         </footer>
         <p className="hidden" role="status">{message || said}</p>
       </div>
-      <Crt on={!!panel} scene={[view.panel, view.query, view.level, view.skill].join()} />
+      <Crt scene={[view.panel, view.query, view.level, view.skill].join()} />
     </>
   );
 }

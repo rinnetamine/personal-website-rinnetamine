@@ -7,6 +7,7 @@ export function paint(g: CanvasRenderingContext2D, root: HTMLElement, dpr: numbe
   g.fillStyle = '#000';
   g.fillRect(0, 0, width, height);
   g.setTransform(dpr, 0, 0, dpr, -shift[0] * dpr, -shift[1] * dpr);
+  g.imageSmoothingQuality = 'high';
   const range = document.createRange();
   const picked = getSelection();
   const selection = picked?.rangeCount && !picked.isCollapsed ? picked.getRangeAt(0) : null;
@@ -90,7 +91,10 @@ export function paint(g: CanvasRenderingContext2D, root: HTMLElement, dpr: numbe
       g.clip();
     }
     const font = `${style.fontSize} "3270", monospace`;
-    if (el instanceof HTMLInputElement) {
+    if (el instanceof HTMLImageElement) {
+      const box = el.getBoundingClientRect();
+      if (el.complete && el.naturalWidth) g.drawImage(el, box.left, box.top, box.width, box.height);
+    } else if (el instanceof HTMLInputElement) {
       g.font = font;
       drawInput(el, style);
     }

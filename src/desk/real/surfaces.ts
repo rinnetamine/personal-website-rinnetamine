@@ -137,7 +137,7 @@ const LOOKS: Record<string, Look> = {
   bronze: metal('#7e6a5e', 0.3), screw: metal('#48474b', 0.35), 'screen-black': { color: '#030304', roughness: 0.1 },
   'jack-green': plastic('#0f7d44', 0.4), 'jack-red': plastic('#b32424', 0.4), amber: { color: '#8a6318', roughness: 0.35 },
   // PO-33
-  'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#dcd6ce', 0.25, { grain: 'fine', bump: 0.15 }), plunger: plastic('#131315', 0.42),
+  'pcb-green': plastic('#1f5b41', 0.42), 'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#dcd6ce', 0.25, { grain: 'fine', bump: 0.15 }), plunger: plastic('#131315', 0.42),
   solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#dad6cf', 0.2, { grain: 'fine', bump: 0.08 }), shaft: metal('#c4c2bd', 0.24), cap: plastic('#e6e4de', 0.42),
   'lcd-body': { color: '#1b1c1f', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 }, 'lcd-seal': { color: '#0b0b0d', roughness: 0.3 }, 'glass-clear': clear({ roughness: 0.02, ior: 1.52, opacity: 0.4 }),
   mic: metal('#8b7a45', 0.35), jack: plastic('#0f0f11', 0.42), plug: plastic('#1a1a1c', 0.5), wire: metal('#b9b4a8', 0.24),
@@ -148,7 +148,7 @@ const LOOKS: Record<string, Look> = {
   silver: { color: '#d3d5d7', metalness: 0.95, roughness: 0.36, grain: 'fine', bump: 0.4, bend: 20, envMapIntensity: 1.5 }, 'silver-bright': { color: '#dcdfe0', metalness: 0.95, roughness: 0.27, grain: 'fine', bump: 0.12, bend: 20, envMapIntensity: 1.5 }, /* The steep walls of the wells under the cover have rounded depths that poke through it, so it is drawn about 3 mm nearer. */
   cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#e2e4e6', metalness: 1, roughness: 0.3, anisotropy: 0.6, anisotropyRotation: Math.PI / 2, grain: 'streaks', bump: 0.55, bend: 24, envMapIntensity: 1.6 }, piano: { ...PIANO, color: '#0e0e11' }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
   'piano-key': { ...PIANO, color: '#36373c', envMapIntensity: 1.5, bend: 40, rim: 0.55 }, 'cell-grey': plastic('#4b5057', 0.5), 'stick-duo': plastic('#1d2c55', 0.45), 'jack-amber': plastic('#c08a1e', 0.4), caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
-  'ds-black': { ...PIANO, color: '#131316', envMapIntensity: 1.5, bend: 26, fold: -75 }, 'ds-lid': { ...PIANO, color: '#101014', envMapIntensity: 1.3, bend: 26, fold: -75 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
+  'ds-ring': { ...PIANO, color: '#101013', bend: 26, fold: -75 }, 'ds-black': { ...PIANO, color: '#131316', envMapIntensity: 1.5, bend: 26, fold: -75 }, 'ds-lid': { ...PIANO, color: '#101014', envMapIntensity: 1.3, bend: 26, fold: -75 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
   // lamp
   aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),
 };
@@ -211,6 +211,8 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
         vec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .78, level = inversesqrt(1. + glare * glare);
         reflectedLight.directSpecular *= level; reflectedLight.indirectSpecular *= level;`);
   };
+  // The walls of a hole stand edge-on to the eye, and thin dark lines of them would show through the case. Steep faces go back a little.
+  if (!material.polygonOffset && !look.transparent) { material.polygonOffset = true; material.polygonOffsetFactor = 1; }
   material.customProgramCacheKey = () => base;
   return material;
 }

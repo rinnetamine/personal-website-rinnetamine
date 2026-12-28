@@ -30,6 +30,8 @@ const rect = (id: GadgetId, s: DeskState): Rect => {
   const [x, y] = s.at[id], [l, r, near, far] = foot(id, s);
   return [x - l * MM, y - far * MM, x + r * MM, y + near * MM];
 };
+/** Where a device lies, and how much it covers there, in desk units. */
+export const covers = (id: GadgetId) => rect(id, get());
 /** The lamp's foot and arm take the corner. */
 const LAMP: Rect = [40, 60, 440, 270];
 

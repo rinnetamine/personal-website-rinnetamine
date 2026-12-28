@@ -19,6 +19,8 @@ export const rig = {
   /** Fetches the full detail of a device, and which ones have it. */
   detail: (_id: GadgetId) => {},
   details: new Set<GadgetId>(),
+  /** A device that moves a little by itself, how far in the scene's millimetres, and since when. */
+  hint: null as { id: GadgetId; x: number; z: number; from: number } | null,
   frames: 0,
   ready: false,
   /** Whether a point of the screen lies on the device in hand. */

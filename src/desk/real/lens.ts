@@ -11,14 +11,16 @@ export interface Eye {
   hide: number;
   /** 1 is as bright as it is. */
   bright: number;
+  /** How dark it is, 0 to 1. In the dark a camera turns itself up, and its picture gets grainy. */
+  night: number;
 }
 
 const DEVELOP = {
-  uniforms: { raw: { value: null }, bright: { value: 1 }, fisheye: { value: 0 }, reach: { value: 1 }, wide: { value: 1 }, aspect: { value: 1 }, seed: { value: 0 }, toneMappingExposure: { value: 1 } },
+  uniforms: { raw: { value: null }, bright: { value: 1 }, fisheye: { value: 0 }, reach: { value: 1 }, wide: { value: 1 }, aspect: { value: 1 }, seed: { value: 0 }, night: { value: 0 }, toneMappingExposure: { value: 1 } },
   vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
   fragmentShader: `#include <common>
     #include <tonemapping_pars_fragment>
-    uniform sampler2D raw; uniform float bright, fisheye, reach, wide, aspect, seed; varying vec2 at;
+    uniform sampler2D raw; uniform float bright, fisheye, reach, wide, aspect, seed, night; varying vec2 at;
     void main() {
       // Rows go from top to bottom, as a canvas wants them.
       vec2 p = vec2(at.x, 1. - at.y) * 2. - 1.;
@@ -33,8 +35,11 @@ const DEVELOP = {
         rim = 1. - smoothstep(1.08, 1.19, angle);
       }
       vec3 light = texture2D(raw, from * .5 + .5).rgb * bright * rim;
+      // Turned up, dark things come out and bright screens do not burn.
+      float gain = 1. + 9. * night;
+      light *= gain / (1. + (gain - 1.) * luminance(light));
       light = NeutralToneMapping(light);
-      light += (rand(gl_FragCoord.xy * .37 + seed) - .5) * .035 * (1. - luminance(light)) * rim;
+      light += (rand(gl_FragCoord.xy * .37 + seed) - .5) * (.035 + .05 * night) * (1. - luminance(light)) * rim;
       gl_FragColor = vec4(pow(max(light, 0.), vec3(1. / 2.2)), 1.);
     }`,
 };
@@ -66,7 +71,7 @@ export class Lens {
     camera.fov = THREE.MathUtils.radToDeg(wide * 2); camera.aspect = aspect;
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     camera.layers.enableAll(); camera.layers.disable(eye.hide);
-    Object.assign(u.raw, { value: raw.texture }); u.bright.value = eye.bright; u.fisheye.value = eye.fisheye ? 1 : 0; u.reach.value = half; u.wide.value = wide; u.aspect.value = aspect; u.seed.value = Math.random();
+    Object.assign(u.raw, { value: raw.texture }); u.bright.value = eye.bright; u.fisheye.value = eye.fisheye ? 1 : 0; u.reach.value = half; u.wide.value = wide; u.aspect.value = aspect; u.seed.value = Math.random(); u.night.value = eye.night;
     gl.setRenderTarget(raw); gl.clear(); gl.render(scene, camera);
     gl.setRenderTarget(out); gl.render(develop, camera);
     gl.setRenderTarget(null);

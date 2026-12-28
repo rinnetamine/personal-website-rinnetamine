@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { powered as camOn } from '../devices/camcorder';
 import { powered as cyberOn } from '../devices/cybershot';
+import { light as flipperLight } from '../devices/flipper';
+import { powered as pspOn, turning } from '../devices/psp';
 import { LEGS } from './plugs';
 import { ROWS, COLS, dials, FUNCTIONS, meaning } from '../po33';
 import { WORLD } from '../view';
@@ -107,9 +109,22 @@ const camcorder: Model = {
 };
 
 const flipper: Model = {
-  id: 'flipper', file: 'flipper', name: 'Flipper Zero', middle: [0, 0, 13], size: () => [100, 40, 26], contact: [-80, 80.1, -50, 50],
+  id: 'flipper', file: 'flipper', name: 'Flipper Zero', middle: [0, 0, 13],
+  // In hand there is room for the boards in its pins.
+  size: (s) => [100, s.held === 'flipper' && (s.flipper.board || s.flipper.horn) ? 86 : 40, 26], contact: [-80, 80.1, -50, 50],
   views: { front: 'front', back: 'back', top: 'pins', bottom: 'card slot', left: 'nose', right: 'tail' }, rolls: { top: 180, left: -90, right: 90 },
-  pose() {},
+  pose(parts, s, ease, made) {
+    // The ring rocks towards the finger.
+    const { 'k-pad': pad, card } = parts, tip = (key: string) => (pressed.has(`flipper.${key}`) ? 1 : 0);
+    ease(pad, 'nod', tip('down') - tip('up'), (v) => { pad.rotation.x = rad(v * 3.5); }, 30);
+    ease(pad, 'lean', tip('left') - tip('right'), (v) => { pad.rotation.z = rad(v * 3.5); }, 30);
+    push(parts, ease, 'flipper', 'ok', 'y', -0.8); push(parts, ease, 'flipper', 'back', 'y', -0.7);
+    ease(card, 'out', s.flipper.card ? 0 : 1, (v) => { card.position.z = card.userData.z + v * 16; card.visible = v < 0.98; }, 110);
+    const now = performance.now();
+    glow(made['led-lens'], ...flipperLight(s, now));
+    const lamp = parts['plug-2']?.getObjectByName('board-lamp');
+    if (lamp instanceof THREE.Mesh) (lamp.material as THREE.MeshStandardMaterial).emissiveIntensity = s.flipper.on && s.flipper.high.some((p) => p < 8) ? 3 : 0;
+  },
 };
 
 const switchLite: Model = {
@@ -144,8 +159,27 @@ const psp: Model = {
   id: 'psp', file: 'psp', name: 'PSP', middle: [0, 0, 9], size: () => [170, 72, 19], contact: [-115, 115, -66, 66], bar: true,
   views: { front: 'front', back: 'disc', top: 'top', bottom: 'bottom', left: 'left', right: 'right' }, rolls: { top: 180, left: -90, right: 90 },
   // On the desk it lies on its disc door, so the door only stays open in hand.
-  pose(parts, s, ease) { ease(parts['door-pivot'], 'open', s.open.psp && s.held === 'psp' ? 1 : 0, (v) => { parts['door-pivot'].rotation.x = -rad(v * 74); }, 130); },
-  spin: (parts, s, ms) => { if (!s.open.psp || s.held !== 'psp') return false; parts.disc.rotation.y -= ms * 0.012; return true; },
+  pose(parts, s, ease, made) {
+    const { 'door-pivot': door, disc, 'stick-door': flap, stick, cover, battery } = parts, p = s.psp, inHand = s.held === 'psp', nub = parts['k-nub'], wlan = parts['k-wlan'], power = parts['k-power'];
+    ease(door, 'open', s.open.psp && inHand ? 1 : 0, (v) => { door.rotation.x = -rad(v * 74); }, 130);
+    for (const key of ['up', 'down', 'left', 'right', 'triangle', 'circle', 'cross', 'square', 'home', 'quieter', 'louder', 'display', 'note', 'select', 'start']) push(parts, ease, 'psp', key, 'y', -0.6);
+    push(parts, ease, 'psp', 'l', 'z', 0.5); push(parts, ease, 'psp', 'r', 'z', 0.5);
+    ease(nub, 'way', p.nub - 0.5, (v) => { nub.position.x = nub.userData.x + v * 4.4; }, 40);
+    ease(wlan, 'on', p.wlan ? 1 : 0, (v) => { wlan.position.x = wlan.userData.x + (v - 0.5) * 2; }, 50);
+    ease(power, 'slid', pressed.has('psp.power') ? 1 : 0, (v) => { power.position.z = power.userData.z - v * 2.2; power.position.x = power.userData.x - v * 0.6; }, 40);
+    ease(flap, 'open', p.stickDoor ? 1 : 0, (v) => { flap.rotation.y = -rad(v * 100); }, 110);
+    ease(stick, 'out', p.stick ? 0 : 1, (v) => { stick.position.x = stick.userData.x - v * 24; }, 110);
+    ease(disc, 'out', p.disc ? 0 : 1, (v) => { disc.position.y = disc.userData.y - v * 34; }, 110);
+    ease(cover, 'off', p.cover ? 0 : 1, (v) => { cover.position.set(cover.userData.x + v * 46, cover.userData.y - Math.min(1, v * 4) * 5, cover.userData.z); cover.visible = v < 0.98; }, 120);
+    ease(battery, 'out', p.battery ? 0 : 1, (v) => { battery.position.y = battery.userData.y - v * 30; }, 110);
+    // What lies behind a shut door is not drawn, or its edges would shine through the case.
+    disc.visible = (door.userData.open ?? 0) > 0 && disc.userData.out < 0.98;
+    stick.visible = (flap.userData.open ?? 0) > 0 && stick.userData.out < 0.98;
+    battery.visible = (cover.userData.off ?? 0) > 0 && battery.userData.out < 0.98;
+    glow(made['jack-green'], '#35ff7a', pspOn(s) ? 1.4 : 0);
+    glow(made.amber, '#ff9a2e', p.dc && p.battery ? 1.8 : 0);
+  },
+  spin: (parts, s, ms) => { const turns = s.open.psp && s.held === 'psp' ? turning(s) : 0; parts.disc.rotation.y -= (ms / 1000) * turns * Math.PI * 2; return turns > 0; },
 };
 
 const ds3: Model = {

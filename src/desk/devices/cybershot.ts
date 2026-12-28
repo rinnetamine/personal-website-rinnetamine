@@ -4,13 +4,13 @@ import { emit, eyes, flash } from '../bus';
 import { addClip, addPhoto, cover, frameAt, keep, LONGEST, photos, Recording, reels } from '../film';
 import { get, set, setCyber, type DeskState } from '../store';
 import { chime, clunk, deny, flick, leaf, mirror, pin, plugClick, ratchet, tick, tray, whirr } from '../sounds';
-import { asleep, type Control, type Port } from './control';
+import { type Control, type Port } from './control';
 
 const cyber = () => get().cybershot;
 const shutOpen = (s: DeskState) => !!s.open.cybershot;
 export const powered = (s = get()) => s.cybershot.on && s.cybershot.battery;
 /** The cover is off the lens, and the picture is wanted. */
-export const looking = (s = get()) => powered(s) && shutOpen(s) && (s.cybershot.recording || !asleep(s, 'cybershot')) && !s.cybershot.usb && !s.cybershot.home && (!s.cybershot.play || s.cybershot.recording);
+export const looking = (s = get()) => powered(s) && shutOpen(s) && !s.cybershot.usb && !s.cybershot.home && (!s.cybershot.play || s.cybershot.recording);
 
 const sound = (make: () => Float32Array, level = 1, rate = 1) => deviceSound(make, level, rate);
 const live = (act: () => void) => () => { if (powered()) act(); else sound(tick, 0.4, 0.8); };
@@ -158,7 +158,7 @@ function watchFace(now: number) {
 export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvasElement, now: number) {
   const c = s.cybershot;
   g.fillStyle = '#000'; g.fillRect(0, 0, 320, 180);
-  if (!powered(s) || (asleep(s, 'cybershot') && !c.recording)) return;
+  if (!powered(s)) return;
   g.textBaseline = 'middle'; g.lineJoin = 'round';
   const text = (t: string, x: number, y: number, align: CanvasTextAlign = 'left', color = '#fff', size = 10) => { g.font = `600 ${size}px Inter, sans-serif`; g.textAlign = align; g.fillStyle = color; g.fillText(t, x, y); };
   const key = (x: number, y: number, w: number, h: number, label: string, lit = false) => { g.fillStyle = lit ? 'rgba(226,120,30,.9)' : 'rgba(20,24,28,.62)'; g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); g.stroke(); text(label, x + w / 2, y + h / 2 + 0.5, 'center'); };

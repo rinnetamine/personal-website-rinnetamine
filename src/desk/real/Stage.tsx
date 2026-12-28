@@ -7,7 +7,11 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { syncBeat } from '../audio';
 import { eyes, on, type Camera } from '../bus';
 import * as camcorder from '../devices/camcorder';
+import { DEVICES } from '../devices';
+import { backlight } from '../devices/control';
 import * as cybershot from '../devices/cybershot';
+import * as flipper from '../devices/flipper';
+import * as psp from '../devices/psp';
 import { keep } from '../film';
 import { get, setCyber, subscribe, type GadgetId } from '../store';
 import { aim, cam, pose, reduced, runFrame, TILT } from '../view';
@@ -28,6 +32,8 @@ const SUN = new THREE.Vector3(-0.62, 1, -0.5).normalize(), REACH = 400;
 /** How high above the desk the lamp's light is thought to start, so that its pool reaches the devices. */
 const GLOW = 340;
 const rad = THREE.MathUtils.degToRad;
+/** How long a device takes to lean towards its partner and back, in milliseconds. */
+const HINT = 1500;
 const NAMES = [...MODELS.map((m) => m.file), 'lamp'];
 /** Which printed sheets belong to a model, by the first letters of their names. */
 const SHEETS: Record<string, string> = { po33: 'po33-', camcorder: 'cam-', flipper: 'fl-', switch: 'sw-', cyber: 'cy-', psp: 'psp-', ds3: 'ds-' };
@@ -77,7 +83,7 @@ interface Body {
   now: { x: number; z: number; yaw: number; prop: number; lift: number };
   full: boolean;
 }
-interface Screen { device: string; fps: number; last: number; paint: (at: number) => void }
+interface Screen { device: string; fps: number; last: number; /** The state that it was last drawn from, for a screen that is drawn again when that changes. */ of?: unknown; paint: (at: number) => void }
 
 const FLAT = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 1., 1.); }';
 /** Spreads the desk behind a device in hand like an open lens does. Drawn once, whenever that desk changes. */
@@ -187,7 +193,7 @@ export function Stage() {
       }
       if (model?.id === 'camcorder') {
         const { g, t } = display(parts.display as THREE.Mesh, 'display', 960, 540);
-        body.screens.push({ device: 'camcorder', fps: 15, last: -1e9, paint(at) { g.setTransform(2, 0, 0, 2, 0, 0); camcorder.draw(g, get(), lenses.camcorder.picture, at); t.needsUpdate = rig.dirty = true; } });
+        body.screens.push({ device: 'camcorder', fps: 15, last: -1e9, paint(at) { g.setTransform(2, 0, 0, 2, 0, 0); camcorder.draw(g, get(), lenses.camcorder.picture, at); if (camcorder.powered()) backlight(g, get(), 480, 270); t.needsUpdate = rig.dirty = true; } });
         // The fisheye's coating swallows most of what is behind it.
         const dome = parts.dome as THREE.Mesh, coat = dome.clone();
         coat.material = new THREE.MeshBasicMaterial({ color: '#060a17', transparent: true, opacity: 0.86, depthWrite: false });
@@ -197,16 +203,15 @@ export function Stage() {
       if (model?.id === 'cybershot') {
         // The cover is drawn nearer than it is, which must stop where it lies behind the body.
         const front = new THREE.Vector3();
-        parts.slide.traverse((o) => { if (o instanceof THREE.Mesh) o.onBeforeRender = (_gl, _scene, camera, _geometry, material) => { material.polygonOffset = o.parent!.worldToLocal(front.setFromMatrixPosition(camera.matrixWorld)).y > 10; }; });
+        parts.slide.traverse((o) => { if (o instanceof THREE.Mesh) o.onBeforeRender = (_gl, _scene, camera, _geometry, material) => { if (material.polygonOffsetFactor !== 1) material.polygonOffset = o.parent!.worldToLocal(front.setFromMatrixPosition(camera.matrixWorld)).y > 10; }; });
         const { g, t } = display(parts['screen-cyber'] as THREE.Mesh, 'screen-cyber', 960, 540);
-        body.screens.push({ device: 'cybershot', fps: 15, last: -1e9, paint(at) { g.setTransform(3, 0, 0, 3, 0, 0); cybershot.draw(g, get(), lenses.cybershot.picture, at); t.needsUpdate = rig.dirty = true; } });
+        body.screens.push({ device: 'cybershot', fps: 15, last: -1e9, paint(at) { g.setTransform(3, 0, 0, 3, 0, 0); cybershot.draw(g, get(), lenses.cybershot.picture, at); if (cybershot.powered()) backlight(g, get(), 320, 180); t.needsUpdate = rig.dirty = true; } });
       }
       for (const [part, screen] of Object.entries(SCREENS)) if (screen.device === model?.id) {
         const { g, t } = display(parts[part] as THREE.Mesh, part, screen.w, screen.h);
-        body.screens.push({ ...screen, last: -1e9, paint(at) { g.setTransform(screen.k, 0, 0, screen.k, 0, 0); screen.draw(g, at / 1000); t.needsUpdate = rig.dirty = true; } });
+        body.screens.push({ ...screen, of: screen.device === 'flipper' || screen.device === 'psp' ? null : undefined, last: -1e9, paint(at) { g.setTransform(screen.k, 0, 0, screen.k, 0, 0); screen.draw(g, at / 1000); t.needsUpdate = rig.dirty = true; } });
       }
-      const ports = model?.id === 'camcorder' ? camcorder.PORTS : model?.id === 'cybershot' ? cybershot.PORTS : [];
-      ports.forEach((port, i) => { const p = plug(port, body.layer); body.root.add(p); parts[`plug-${i}`] = p; });
+      (model ? DEVICES[model.id]?.PORTS : undefined)?.forEach((port, i) => { const p = plug(port, body.layer); body.root.add(p); parts[`plug-${i}`] = p; });
       // Rest positions of the pivots, so that a control can be given in the device's own millimetres.
       body.root.position.set(0, 0, 0); body.root.quaternion.identity(); body.root.updateMatrixWorld(true);
       Object.values(parts).forEach((p) => { p.userData.base ??= p.getWorldPosition(new THREE.Vector3()); });
@@ -375,7 +380,7 @@ export function Stage() {
         point.set(now.x + (point.x - now.x) * 0.6, height * 0.6, now.z + 60);
         turn.setFromRotationMatrix(new THREE.Matrix4().lookAt(point, new THREE.Vector3(now.x, 0, now.z), new THREE.Vector3(0, 1, 0)));
       }
-      return { at: point, turn, half, fisheye, hide: body.layer, zoom: id === 'camcorder' ? 1 + s.camcorder.zoom * 16 : 1 + s.cybershot.zoom * 2, bright: id === 'cybershot' ? 2 ** s.cybershot.ev : 1 };
+      return { at: point, turn, half, fisheye, hide: body.layer, zoom: id === 'camcorder' ? 1 + s.camcorder.zoom * 16 : 1 + s.cybershot.zoom * 2, bright: id === 'cybershot' ? 2 ** s.cybershot.ev : 1, night: 1 - settings.light };
     };
     const see = (lens: Lens, eye: Eye, burst: number) => {
       if (deskSun.shadow.needsUpdate) shadeDesk();
@@ -383,7 +388,8 @@ export function Stage() {
       lights(burst);
       deskSun.visible = true; handSun.visible = false;
       behind.mesh.visible = true; behind.mesh.position.set(0, -40, 0); behind.material.uniforms.light.value = settings.light + burst * 0.5;
-      const done = lens.look(gl, scene, eye);
+      const lit = Math.max(burst, get().camcorder.light && camcorder.powered() ? 0.6 : 0);
+      const done = lens.look(gl, scene, { ...eye, night: eye.night * Math.max(0, 1 - lit) });
       behind.mesh.visible = false;
       [deskSun.visible, handSun.visible] = sun;
       scene.environmentIntensity = room;
@@ -433,6 +439,7 @@ export function Stage() {
     };
     /** The blurred desk behind a device in hand is the most work to draw again. */
     const behindEvery = () => (rig.quality > 1 ? 400 : 3000);
+    const behindAt: Record<string, number> = {};
     const seenAt = { camcorder: { at: 0, back: 0, every: 66 }, cybershot: { at: 0, back: 0, every: 66 } };
 
     // ---- full detail ----
@@ -563,12 +570,13 @@ export function Stage() {
       const poseOf = (part: THREE.Object3D, key: string, to: number, apply: (n: number) => void, speed?: number) => { const from = part.userData[key]; ease(part, key, to, apply, speed); if (from !== part.userData[key] && key !== 'press' && key !== 'push') shifted = true; };
       for (const b of bodies) if (b.model) {
         b.model.pose(b.parts, s, poseOf, b.made);
-        (b.model.id === 'camcorder' ? camcorder.PORTS : b.model.id === 'cybershot' ? cybershot.PORTS : []).forEach((port, i) => { const seen = port.on(s); if (b.parts[`plug-${i}`].visible !== seen) { b.parts[`plug-${i}`].visible = seen; shifted = moving = true; } });
+        DEVICES[b.model.id]?.PORTS.forEach((port, i) => { const seen = port.on(s); if (b.parts[`plug-${i}`].visible !== seen) { b.parts[`plug-${i}`].visible = seen; shifted = moving = true; } });
         // to its place on the desk
-        const n = b.now, rest = b.model.rest?.(s) ?? { prop: 0, lift: 0 }, [tx, tz] = deskAt(...s.at[b.model.id]), mine = s.dragging === b.model.id;
+        const n = b.now, rest = b.model.rest?.(s) ?? { prop: 0, lift: 0 }, hint = rig.hint?.id === b.model.id ? rig.hint : null, sway = hint ? Math.sin(Math.PI * Math.min(1, Math.max(0, now - hint.from) / HINT)) ** 2 : 0, [ax, az] = deskAt(...s.at[b.model.id]), tx = ax + sway * (hint?.x ?? 0), tz = az + sway * (hint?.z ?? 0), mine = s.dragging === b.model.id;
+        if (hint && now - hint.from > HINT) rig.hint = null;
         const before = `${n.x}${n.z}${n.yaw}${n.prop}${n.lift}`;
         n.x = mine ? tx : step(n.x, tx, 80, 0.05); n.z = mine ? tz : step(n.z, tz, 80, 0.05);
-        n.yaw = step(n.yaw, s.yaw[b.model.id] ?? 0, 150, 0.05); n.prop = step(n.prop, rest.prop, 130, 0.002); n.lift = step(n.lift, rest.lift + (mine ? 14 : 0), 70, 0.05);
+        n.yaw = step(n.yaw, s.yaw[b.model.id] ?? 0, 150, 0.05); n.prop = step(n.prop, rest.prop, 130, 0.002); n.lift = step(n.lift, rest.lift + (mine ? 14 : sway * 7), 70, 0.05);
         if (before !== `${n.x}${n.z}${n.yaw}${n.prop}${n.lift}`) { shifted = moving = true; if (b !== inHand) settle(b); }
       }
       if (shifted) { rig.desk = true; stale = true; }
@@ -652,9 +660,13 @@ export function Stage() {
       // Only screens that are on and seen are drawn. The two cameras' screens also run on the desk.
       for (const b of bodies) for (const p of b.screens) {
         const camera = p.device === 'camcorder' ? camcorder.powered(s) : p.device === 'cybershot' ? cybershot.powered(s) && (s.held === p.device || b.now.prop > 0) : false;
-        if (now - p.last < 1000 / p.fps || !(camera || (p.device === s.held && !reduced.matches && !(p.device === 'cybershot')))) continue;
+        // Flipper and the PSP also go on while a pair uses them, and what someone started moves even where movement is not wanted.
+        const works = p.device === 'flipper' ? (s.held === 'flipper' || s.pairs.length > 0) && flipper.lively(s, now) && (!reduced.matches || s.flipper.page !== 'home') : p.device === 'psp' ? (s.held === 'psp' || s.pairs.length > 0) && (psp.lively(s) || (s.held === 'psp' && !reduced.matches)) : p.device === s.held && !reduced.matches && p.device !== 'cybershot';
+        const changed = p.of !== undefined && p.of !== s[p.device as 'flipper' | 'psp'];
+        if (now - p.last < 1000 / p.fps || !(camera || works || changed)) continue;
+        if (changed) p.of = s[p.device as 'flipper' | 'psp'];
         p.last = now; p.paint(now);
-        if (inHand && p.device !== s.held && now - seenAt[p.device as Camera].back > behindEvery()) { seenAt[p.device as Camera].back = now; rig.desk = true; }
+        if (inHand && p.device !== s.held && now - (behindAt[p.device] ?? 0) > behindEvery()) { behindAt[p.device] = now; rig.desk = true; }
       }
       const off = `${s.lamp}${s.held}${camcorder.powered(s)}${cybershot.powered(s)}${s.cybershot.play}${s.cybershot.at}${s.cybershot.home}${s.cybershot.usb}`;
       if (off !== wasOff) { wasOff = off; for (const id of ['camcorder', 'cybershot'] as const) bodyOf(id).screens.forEach((p) => p.paint(now)); }

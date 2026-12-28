@@ -11,6 +11,10 @@ export interface Events {
   photo: { from: GadgetId; id: number };
   /** A clip was finished and lies on the memory card. */
   video: { from: GadgetId; id: number };
+  /** Flipper's buzzer played a tune to its end. */
+  tune: { from: 'flipper'; name: string; notes: (number | null)[] };
+  /** Someone pressed "stop all". */
+  hush: object;
 }
 type Listeners = { [K in keyof Events]?: Set<(event: Events[K]) => void> };
 const listeners: Listeners = {};

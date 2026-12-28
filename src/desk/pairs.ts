@@ -3,10 +3,13 @@ import { play, stop } from './audio';
 import { emit, on } from './bus';
 import * as camcorder from './devices/camcorder';
 import * as cybershot from './devices/cybershot';
+import * as flipper from './devices/flipper';
+import * as psp from './devices/psp';
 import { photos } from './film';
+import { melody, type Pattern } from './pattern';
 import { APART, fit, gap, NEAR } from './place';
 import { photoSound } from './sounds';
-import { get, set, setCam, setCyber, show, subscribe, type GadgetId } from './store';
+import { get, set, setCam, setCyber, setFlipper, setPsp, show, subscribe, type GadgetId } from './store';
 
 export interface Pair {
   name: string;
@@ -41,6 +44,29 @@ const wakeCyber = () => hold('cybershot', () => {
   return () => { if (!wide) cybershot.slide(false); setCyber({ on: was, play: played, home, usb, scan: null }); };
 });
 const wakeSampler = () => hold('po33', () => { const { power } = get(); set({ power: true }); return () => set({ power }); });
+const wakeFlipper = () => hold('flipper', () => {
+  const { on: was, page, row } = get().flipper;
+  flipper.hush();
+  return () => { flipper.hush(); setFlipper({ on: was, page, row }); };
+});
+const wakePsp = () => hold('psp', () => {
+  const { psp: { on: was, app, section, row, disc, battery, playing, info }, open } = get();
+  if (playing) psp.press('start');
+  if (open.psp && get().held !== 'psp') psp.door(false);
+  return () => {
+    if (get().psp.playing) psp.press('home');
+    setPsp({ on: was, app: app === 'race' || app === 'video' ? null : app, section, row, disc, battery, info, drive: false, paused: false, radio: false, writing: null });
+    if (open.psp && !get().open.psp) psp.door(true);
+  };
+});
+/** What Flipper and the PSP show depends on which of their pairs are running, whichever started last. */
+const flipperShows = () => { const { pairs } = get(), page = pairs.includes('buzzer beat') ? 'beat' : pairs.includes('tune garage') ? 'tunes' : null; if (page) setFlipper({ on: true, page, row: 0 }); };
+const pspShows = () => {
+  const { pairs, psp: { app } } = get(), next = pairs.includes('tune garage') ? 'race' : pairs.includes('song to disc') ? 'music' : null;
+  if (!next) return;
+  setPsp({ on: true, battery: true, ...(app !== next && { app: next, row: 0, drive: false }) });
+  if (next === 'race') void psp.loadRace();
+};
 /** Turns a device so that its lens looks at another one. */
 const face = (id: 'camcorder' | 'cybershot', other: GadgetId, degrees: number) => hold(`turn ${id}`, () => {
   const { at, yaw: { [id]: was = 0 } } = get();
@@ -101,6 +127,71 @@ export const PAIRS: Pair[] = [
       ];
       const first = setTimeout(() => void cybershot.shoot(), 900);
       return all(() => clearTimeout(first), ...deaf, camcorder.stopRecording, () => setCyber({ flash }), sleep);
+    },
+  },
+  {
+    name: 'buzzer beat', of: ['po33', 'flipper'], does: 'Flipper catches the pattern as a signal, saves it, and sings it back on its buzzer.',
+    start() {
+      const sleep = all(wakeSampler(), wakeFlipper(), music());
+      flipperShows();
+      let before = 99, notes: (number | null)[] = [], known: { name: string; notes: (number | null)[] } | null = null;
+      const listen = () => { notes = melody(get().patterns[get().pattern]); flipper.hear(notes); setFlipper({ playing: null }); known = null; };
+      const deaf = on('beat', ({ step }) => {
+        if (step < before) {
+          const now = melody(get().patterns[get().pattern]), same = now.join() === notes.join();
+          if (before === 99) listen();
+          else if (known && same) emit('tune', { from: 'flipper', ...known });
+          else {
+            // A whole bar was heard. Without its card Flipper still remembers it for as long as they are together.
+            const { saved } = get().flipper, old = saved.find((s) => s.kind === 'beat' && s.notes.join() === notes.join());
+            known = old ?? flipper.keepSignal({ kind: 'beat', name: `beat ${saved.filter((s) => s.kind === 'beat').length + 1}`, bpm: get().bpm, notes }) ?? { name: 'beat', notes };
+            if (!same) listen();
+          }
+        }
+        before = step;
+        if (known) { setFlipper({ playing: { ...known, step } }); if (known.notes[step] !== null) flipper.beep(known.notes[step]!); }
+      });
+      return all(deaf, () => setFlipper({ playing: null }), flipperShows, sleep);
+    },
+  },
+  {
+    name: 'song to disc', of: ['po33', 'psp'], does: 'The sampler writes its chain of patterns to the disc of the PSP as a song.',
+    start() {
+      const sleep = all(wakeSampler(), wakePsp(), music());
+      setPsp({ disc: true, writing: 0 });
+      pspShows();
+      let before = 99, bars = 0, chain = get().chain, song: { patterns: Pattern[]; bpm: number } | null = null;
+      const deaf = on('beat', ({ step }) => {
+        const s = get();
+        // Another chain, pattern or tempo is another song, so the disc is written again.
+        if (song && (s.chain !== chain || s.patterns !== song.patterns || s.bpm !== song.bpm)) { song = null; bars = 0; }
+        chain = s.chain;
+        if (step < before && before !== 99 && !song) bars++;
+        before = step;
+        if (song) return;
+        const whole = s.chain.length, done = Math.min(1, (bars + step / 16) / whole);
+        if (done < 1) { setPsp({ writing: done }); return; }
+        song = { patterns: s.patterns, bpm: s.bpm };
+        setPsp({ writing: null, written: { bars: s.chain.map((i) => s.patterns[i]), bpm: s.bpm } });
+      });
+      return all(deaf, () => setPsp({ writing: null }), pspShows, sleep);
+    },
+  },
+  {
+    name: 'tune garage', of: ['flipper', 'psp'], does: 'The PSP hears the buzzer, and each tune opens a track, a weather or a car in its racing game.',
+    start() {
+      const sleep = all(wakeFlipper(), wakePsp());
+      flipperShows(); pspShows();
+      // Flipper starts with its own four tunes, until someone else chooses.
+      let next = 0, waiting = setTimeout(sing, 900);
+      function sing() {
+        const { flipper: { page, playing, row } } = get();
+        if (page !== 'tunes' || playing || row !== Math.max(0, next - 1) || next >= flipper.TUNES.length) return;
+        setFlipper({ row: next });
+        flipper.playTune(flipper.TUNES[next++]);
+      }
+      const deaf = on('tune', ({ name, notes }) => { if (!get().flipper.quiet) psp.hearTune(name, notes); waiting = setTimeout(sing, 1600); });
+      return all(deaf, () => clearTimeout(waiting), () => { if (!get().pairs.includes('buzzer beat')) flipper.hush(); }, flipperShows, pspShows, sleep);
     },
   },
 ];

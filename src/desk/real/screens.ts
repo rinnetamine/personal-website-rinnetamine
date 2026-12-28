@@ -1,60 +1,9 @@
-/** What the idle screens show. Everything on them is drawn here; `t` is the time in seconds. */
+import * as flipper from '../devices/flipper';
+import * as psp from '../devices/psp';
+import { get } from '../store';
+
+/** What the screens show, apart from the two cameras'. Everything on them is drawn here; `t` is the time in seconds. */
 type Draw = (g: CanvasRenderingContext2D, t: number) => void;
-
-// ---- Flipper Zero ----
-
-const FONT: Record<string, string[]> = {
-  A: ['.#.', '#.#', '###', '#.#', '#.#'], B: ['##.', '#.#', '##.', '#.#', '##.'], C: ['.##', '#..', '#..', '#..', '.##'], D: ['##.', '#.#', '#.#', '#.#', '##.'], E: ['###', '#..', '##.', '#..', '###'],
-  F: ['###', '#..', '##.', '#..', '#..'], G: ['.##', '#..', '#.#', '#.#', '.##'], H: ['#.#', '#.#', '###', '#.#', '#.#'], I: ['#', '#', '#', '#', '#'], K: ['#.#', '#.#', '##.', '#.#', '#.#'],
-  L: ['#..', '#..', '#..', '#..', '###'], M: ['#...#', '##.##', '#.#.#', '#...#', '#...#'], N: ['#..#', '##.#', '#.##', '#..#', '#..#'], O: ['.#.', '#.#', '#.#', '#.#', '.#.'], P: ['##.', '#.#', '##.', '#..', '#..'],
-  R: ['##.', '#.#', '##.', '#.#', '#.#'], S: ['.##', '#..', '.#.', '..#', '##.'], T: ['###', '.#.', '.#.', '.#.', '.#.'], U: ['#.#', '#.#', '#.#', '#.#', '###'], V: ['#.#', '#.#', '#.#', '#.#', '.#.'], Z: ['###', '..#', '.#.', '#..', '###'],
-  1: ['.#', '##', '.#', '.#', '.#'], 2: ['##.', '..#', '.#.', '#..', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 0: ['###', '#.#', '#.#', '#.#', '###'], ' ': ['.', '.', '.', '.', '.'], ':': ['.', '#', '.', '#', '.'],
-};
-function pixelText(g: CanvasRenderingContext2D, text: string, x: number, y: number) {
-  for (const c of text) {
-    const rows = FONT[c] ?? FONT[' '];
-    rows.forEach((row, j) => [...row].forEach((p, i) => { if (p === '#') g.fillRect(x + i, y + j, 1, 1); }));
-    x += rows[0].length + 1;
-  }
-}
-
-/** My own dolphin, 34 by 20 pixels, resting on the water. */
-const DOLPHIN = [
-  '..............####................', '............##....#...............', '..........###......#..............', '.......###...........###..........',
-  '.....##.................##........', '....#.....................##......', '...#...##...................#.....', '..#....##....................#....',
-  '.#............................#...', '#...#..........................#..', '.####.....#####.................#.', '.....#...#.....#............#...#.',
-  '......###.......#..........#.#...#', '................#.........#...#..#', '...............#.........#.....##.', '..............#.........#.........',
-  '..............#........#..........', '...............#......#...........', '................######............',
-];
-
-function dolphin(g: CanvasRenderingContext2D, t: number) {
-  g.fillStyle = '#ff9a2e';
-  g.fillRect(0, 0, 128, 64);
-  g.fillStyle = '#1d1108';
-  // status bar
-  g.fillRect(0, 9, 128, 1);
-  pixelText(g, 'LVL 1', 3, 2);
-  g.strokeStyle = '#1d1108';
-  g.strokeRect(107.5, 1.5, 15, 6);
-  g.fillRect(123, 3, 2, 3);
-  g.fillRect(109, 3, 9, 3);
-  g.fillRect(99, 2, 5, 5); g.clearRect(101, 3, 1, 1);
-  // dolphin, bobbing with the swell
-  const bob = Math.round(Math.sin(t * 1.6) * 1.5);
-  const blink = t % 4 > 3.8;
-  DOLPHIN.forEach((row, j) => [...row].forEach((p, i) => { if (p === '#' && !(blink && j === 6 && i < 9 && i > 6)) g.fillRect(28 + i, 22 + j + bob, 1, 1); }));
-  // sea
-  for (let x = 0; x < 128; x++) {
-    const y = 47 + Math.round(Math.sin(x / 7 + t * 1.8) * 1.6);
-    g.fillRect(x, y, 1, 1);
-    if ((x + Math.floor(t * 6)) % 9 < 4) g.fillRect(x, y + 5, 1, 1);
-    if ((x + Math.floor(t * 4)) % 14 < 5) g.fillRect(x, y + 10, 1, 1);
-  }
-  // moon and a far island
-  g.beginPath(); g.arc(104, 23, 6, 0, 7); g.fill(); g.fillStyle = '#ff9a2e'; g.beginPath(); g.arc(101, 21, 5, 0, 7); g.fill();
-  g.fillStyle = '#1d1108';
-  g.fillRect(84, 43, 18, 1); g.fillRect(87, 42, 12, 1); g.fillRect(92, 34, 1, 8); g.fillRect(89, 34, 7, 1); g.fillRect(88, 35, 2, 1); g.fillRect(95, 35, 2, 1);
-}
 
 // ---- Switch Lite ----
 
@@ -88,43 +37,6 @@ function home(g: CanvasRenderingContext2D, t: number) {
   g.fillStyle = '#34363a'; g.font = '600 13px Inter, sans-serif'; g.textAlign = 'right'; g.fillText('start', 612, 343); g.beginPath(); g.arc(566, 343, 8, 0, 7); g.fill(); g.fillStyle = '#ececee'; g.textAlign = 'center'; g.font = '600 10px Inter, sans-serif'; g.fillText('A', 566, 343.5);
 }
 
-// ---- PSP ----
-
-const ICONS: [string, (g: CanvasRenderingContext2D) => void][] = [
-  ['Settings', (g) => { g.beginPath(); g.arc(0, 0, 7, 0, 7); g.stroke(); for (let i = 0; i < 8; i++) { g.save(); g.rotate((i * Math.PI) / 4); g.strokeRect(-1.5, -12, 3, 4); g.restore(); } }],
-  ['Photo', (g) => { g.strokeRect(-11, -7, 22, 15); g.beginPath(); g.arc(0, 1, 4.5, 0, 7); g.stroke(); g.strokeRect(-4, -11, 8, 4); }],
-  ['Music', (g) => { g.beginPath(); g.moveTo(-4, 8); g.lineTo(-4, -9); g.lineTo(8, -11); g.lineTo(8, 5); g.stroke(); g.beginPath(); g.arc(-7, 8, 3.2, 0, 7); g.arc(5, 5, 3.2, 0, 7); g.fill(); }],
-  ['Video', (g) => { g.strokeRect(-11, -8, 22, 16); for (const y of [-8, 5]) for (let i = 0; i < 4; i++) g.fillRect(-9 + i * 5.4, y + 0.8, 2.6, 1.8); }],
-  ['Game', (g) => { g.beginPath(); g.roundRect(-12, -6, 24, 13, 6); g.stroke(); g.fillRect(-8, -0.5, 6, 1.6); g.fillRect(-5.800, -2.700, 1.6, 6); g.beginPath(); g.arc(5, -1, 1.300, 0, 7); g.arc(8, 2, 1.300, 0, 7); g.fill(); }],
-  ['Network', (g) => { g.beginPath(); g.arc(0, 0, 10, 0, 7); g.moveTo(-10, 0); g.lineTo(10, 0); g.ellipse(0, 0, 4.500, 10, 0, 0, 7); g.stroke(); }],
-];
-
-/** The icon bar, drawn in the console's 480 by 272. */
-function menu(g: CanvasRenderingContext2D, t: number) {
-  const sky = g.createLinearGradient(0, 0, 480, 272);
-  sky.addColorStop(0, '#16324f'); sky.addColorStop(0.55, '#2f6f8f'); sky.addColorStop(1, '#0d2136');
-  g.fillStyle = sky; g.fillRect(0, 0, 480, 272);
-  for (let k = 0; k < 3; k++) {
-    g.beginPath(); g.moveTo(0, 272);
-    for (let x = 0; x <= 480; x += 8) g.lineTo(x, 168 + k * 13 + Math.sin(x / (92 + k * 21) + t * (0.35 + k * 0.1) + k * 1.7) * (20 - k * 4));
-    g.lineTo(480, 272); g.fillStyle = `rgba(190,226,240,${0.09 + k * 0.03})`; g.fill();
-  }
-  g.fillStyle = g.strokeStyle = '#fff'; g.lineWidth = 1.7; g.lineJoin = 'round';
-  ICONS.forEach(([name, icon], i) => {
-    const chosen = i === 2;
-    g.save(); g.translate(64 + i * 66, 88); g.scale(chosen ? 1.6 : 1.15, chosen ? 1.6 : 1.15); g.globalAlpha = chosen ? 1 : 0.55; icon(g); g.restore();
-    if (chosen) { g.font = '600 13px Inter, sans-serif'; g.textAlign = 'center'; g.fillText(name, 64 + i * 66, 124); }
-  });
-  g.textAlign = 'left'; g.font = '600 14px Inter, sans-serif';
-  g.strokeRect(180, 144, 26, 26); g.beginPath(); g.arc(193, 157, 8, 0, 7); g.arc(193, 157, 2.500, 0, 7); g.stroke();
-  g.fillText('desk song', 218, 156); g.globalAlpha = 0.65; g.font = '600 11px Inter, sans-serif'; g.fillText('disc / 1 track', 218, 171);
-  g.globalAlpha = 0.5; g.strokeRect(182, 186, 22, 13); g.font = '600 14px Inter, sans-serif'; g.fillText('memory stick', 218, 197); g.globalAlpha = 1;
-  const now = new Date();
-  g.font = '600 12px Inter, sans-serif'; g.textAlign = 'right';
-  g.fillText(`${now.getDate()}/${now.getMonth() + 1}  ${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`, 436, 22);
-  g.strokeRect(444, 12, 22, 10); g.fillRect(446, 14, 14, 6); g.fillRect(467, 15, 2, 4);
-}
-
 // ---- 3DS ----
 
 /** Upper screen: a paper boat on a slow sea, with depth layers. */
@@ -154,9 +66,9 @@ function grid(g: CanvasRenderingContext2D, t: number) {
 
 /** The screens by the name of their part in the model: whose they are, their size in dots, how many of those make one drawing unit, and how often they move. */
 export const SCREENS: Record<string, { device: string; w: number; h: number; k: number; fps: number; draw: Draw }> = {
-  'screen-flipper': { device: 'flipper', w: 512, h: 256, k: 4, fps: 10, draw: dolphin },
+  'screen-flipper': { device: 'flipper', w: 512, h: 256, k: 4, fps: 15, draw: (g, t) => flipper.draw(g, get(), t * 1000) },
   'screen-switch': { device: 'switch', w: 1280, h: 720, k: 2, fps: 20, draw: home },
-  'screen-psp': { device: 'psp', w: 960, h: 544, k: 2, fps: 20, draw: menu },
+  'screen-psp': { device: 'psp', w: 960, h: 544, k: 2, fps: 30, draw: (g, t) => psp.draw(g, get(), t * 1000) },
   'screen-3ds-top': { device: '3ds', w: 800, h: 480, k: 2, fps: 20, draw: sea },
   'screen-3ds-low': { device: '3ds', w: 640, h: 480, k: 2, fps: 20, draw: grid },
 };

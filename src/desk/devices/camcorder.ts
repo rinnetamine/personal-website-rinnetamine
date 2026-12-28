@@ -4,12 +4,12 @@ import { emit, eyes, on } from '../bus';
 import { addClip, addPhoto, cover, frameAt, keep, LONGEST, photos, Recording, reels } from '../film';
 import { CAMCORDER, get, set, setCam, type DeskState } from '../store';
 import { beep, clunk, deny, flick, pin, plugClick, ratchet, servo, shutterFold, tick, tray } from '../sounds';
-import { asleep, type Control, type Port } from './control';
+import { type Control, type Port } from './control';
 
 const cam = () => get().camcorder;
 export const powered = (s = get()) => s.camcorder.on && s.camcorder.battery && s.lid > 0;
 /** The lens only looks while its picture is wanted. */
-export const looking = (s = get()) => powered(s) && (s.camcorder.recording || (!asleep(s, 'camcorder') && !s.camcorder.usb && !s.camcorder.lead && !s.camcorder.play));
+export const looking = (s = get()) => powered(s) && (s.camcorder.recording || (!s.camcorder.usb && !s.camcorder.lead && !s.camcorder.play));
 
 const sound = (make: () => Float32Array, level = 1, rate = 1) => deviceSound(make, level * (cam().phones ? 0.3 : 1), rate);
 /** Touch keys need power. Without it a press only clicks. */
@@ -154,7 +154,7 @@ on('beat', ({ hits }) => { if (hits.length) loud = Math.min(1, 0.4 + hits.length
 export function draw(g: CanvasRenderingContext2D, s: DeskState, look: HTMLCanvasElement, now: number) {
   const c = s.camcorder;
   g.fillStyle = '#000'; g.fillRect(0, 0, 480, 270);
-  if (!powered(s) || (asleep(s, 'camcorder') && !c.recording)) return;
+  if (!powered(s)) return;
   g.font = '600 15px Inter, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.lineJoin = 'round';
   const ink = '#fff', text = (t: string, x: number, y: number, align: CanvasTextAlign = 'left', color = ink) => { g.textAlign = align; g.fillStyle = color; g.fillText(t, x, y); };
   const tag = (x: number, y: number, w: number, h: number, lit = false) => { g.fillStyle = lit ? 'rgba(240,130,30,.85)' : 'rgba(20,24,34,.75)'; g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1; g.beginPath(); g.roundRect(x, y, w, h, 4); g.fill(); g.stroke(); };

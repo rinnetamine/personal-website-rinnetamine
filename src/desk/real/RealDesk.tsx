@@ -8,10 +8,13 @@ import { deviceSound, knock, lampClick, plug, plugHeadphones, plugLineIn, unlock
 import * as camcorder from '../devices/camcorder';
 import type { Control } from '../devices/control';
 import * as cybershot from '../devices/cybershot';
+import { DEVICES } from '../devices';
+import { jolt } from '../devices/flipper';
+import { door } from '../devices/psp';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
 import { PAIRS, watchPairs, type Pair } from '../pairs';
-import { drop, move, nudge } from '../place';
+import { covers, drop, gap, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
 import { ratchet } from '../sounds';
 import { get, set, type GadgetId, type View } from '../store';
@@ -110,6 +113,8 @@ const HELP: Partial<Record<GadgetId, string[]>> = {
   po33: ['Click a function key to hold it, click again to let go.', 'Pattern + keys: chain patterns.', 'FX + keys: 16 effects.', 'Write, play, turn a knob: lock it to the steps.'],
   camcorder: ['Swing the screen out to switch it on.', 'START/STOP records up to 6 seconds, the play key shows the clips.', 'Its other keys and jacks are behind the screen.', 'Beside the sampler, the beat cuts your clips. Beside the Cyber-shot, they film each other.'],
   cybershot: ['Slide the cover down, then turn it over to see its screen.', 'Point it by turning it.', 'Swipe through the album.', 'Beside the sampler, a photo becomes a sound.'],
+  flipper: ['Your arrow keys, Enter and Backspace press its buttons too. Hold Shift to turn it instead.', 'Feed and pet the dolphin, or it gets bored.', 'Everything that it catches is pretend, and plays on the buzzer.', 'Beside the sampler, it learns your beat. Beside the PSP, its tunes open parts of the racing game.'],
+  psp: ['Your arrow keys, Enter (cross) and Backspace (circle) press its buttons too. Hold Shift to turn it instead.', 'Night road is under game: hold left and right to steer, cross for speed, R for nitro.', 'The disc, battery and memory stick come out.', 'Beside the sampler, your chain of patterns becomes a song on the disc.'],
 };
 function Card({ id }: { id: GadgetId }) {
   const [open] = useState(cam.w > 900 && id === 'po33');
@@ -121,41 +126,41 @@ function Card({ id }: { id: GadgetId }) {
   );
 }
 
-// ---- the two cameras ----
+// ---- the cameras, Flipper and the PSP ----
 
-/** Every key, slide, cover, jack and touch key of a camera, from the list in its own file. A drag that starts on one still turns the camera. */
-function CameraControls({ device, controls }: { device: GadgetId; controls: Control[] }) {
+/** Every key, slide, cover, jack and touch key of a device, from the list in its own file. A drag that starts on one still turns the device. */
+function DeviceControls({ device, controls }: { device: GadgetId; controls: Control[] }) {
   const s = useDesk((state) => state);
-  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <CameraKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
+  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <DeviceKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
 }
-function CameraKey({ device, control: { id, box, faces, part, press: act, swipe }, name, on }: { device: GadgetId; control: Control; name: string; on?: boolean }) {
+function DeviceKey({ device, control: { id, box, faces, part, press: act, swipe, held }, name, on }: { device: GadgetId; control: Control; name: string; on?: boolean }) {
   const key = `${device}.${id}`, from = useRef<number | null>(null);
-  const push = (down: boolean) => { if (down) pressed.add(key); else pressed.delete(key); rig.dirty = true; };
-  useEffect(() => () => void pressed.delete(key), [key]);
+  const push = (down: boolean) => { if (down === pressed.has(key)) return; if (down) pressed.add(key); else pressed.delete(key); held?.(down); rig.dirty = true; };
+  useEffect(() => () => { pressed.delete(key); held?.(false); }, [key]);
   return <Hit device={device} part={part} box={box} faces={faces} className="hit" data-control={id} aria-label={name} aria-pressed={on}
-    onPointerDown={(e) => { if (e.button) return; push(true); if (swipe) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; } }}
+    onPointerDown={(e) => { if (e.button) return; push(true); if (held) e.stopPropagation(); if (swipe) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; } }}
     onPointerUp={(e) => {
       push(false);
       const by = from.current === null ? 0 : e.clientX - from.current;
       from.current = Math.abs(by) > 24 ? NaN : null;
       if (swipe && Math.abs(by) > 24) swipe(by < 0 ? 1 : -1);
     }}
-    onPointerLeave={() => push(false)} onPointerCancel={() => push(false)}
-    onKeyDown={(e) => { if (swipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); swipe(e.key === 'ArrowLeft' ? -1 : 1); } }}
+    onPointerLeave={() => push(false)} onPointerCancel={() => push(false)} onBlur={() => push(false)}
+    onKeyUp={() => push(false)}
+    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') push(true); if (swipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); swipe(e.key === 'ArrowLeft' ? -1 : 1); } }}
     onClick={() => { const swiped = Number.isNaN(from.current); from.current = null; if (!swiped) act!(); }} />;
 }
-function Slide({ device, control: { id, name, box, faces, slide }, value }: { device: GadgetId; control: Control; value: number }) {
+function Slide({ device, control: { id, name, box, faces, slide, spring }, value }: { device: GadgetId; control: Control; value: number }) {
   const from = useRef<{ x: number; y: number; value: number } | null>(null);
   const to = (v: number) => { const next = Math.round(Math.min(1, Math.max(0, v)) * 20) / 20; if (next !== value) slide!(next); };
+  const back = () => { from.current = null; if (spring !== undefined && value !== spring) slide!(spring); };
   return <div ref={useHit(device, box, faces) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} data-control={id} aria-label={name as string} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}
     onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, value }; }}
     onPointerMove={(e) => { if (from.current) to(from.current.value + (e.clientX - from.current.x + from.current.y - e.clientY) / 110); }}
-    onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }}
-    onWheel={(e) => to(value - Math.sign(e.deltaY) * 0.1)}
-    onKeyDown={(e) => { const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, Home: -1, End: 1 }[e.key]; if (by) { e.preventDefault(); to(value + by); } }} />;
+    onPointerUp={back} onPointerCancel={back} onKeyUp={back} onBlur={back}
+    onWheel={(e) => spring === undefined && to(value - Math.sign(e.deltaY) * 0.1)}
+    onKeyDown={(e) => { const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, Home: -1, End: 1 }[e.key]; if (by) { e.preventDefault(); to(value + (spring === undefined ? by : by * 4)); } }} />;
 }
-const CamcorderControls = () => <CameraControls device="camcorder" controls={camcorder.CONTROLS} />;
-const CyberControls = () => <CameraControls device="cybershot" controls={cybershot.CONTROLS} />;
 function CamcorderBar() {
   const lid = useDesk((s) => s.lid), turned = useDesk((s) => s.lidTurn);
   return (
@@ -174,14 +179,13 @@ function OpenBar({ id }: { id: GadgetId }) {
   const open = useDesk((s) => !!s.open[id]), [what, view] = OPENS[id]!;
   return (
     <div className="viewbar extra" role="group" aria-label={what} onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" aria-pressed={open} onClick={() => { if (id === 'cybershot') cybershot.slide(!open); else set({ open: { ...get().open, [id]: !open } }); if (!open) set({ view, look: null }); }}>{open ? 'close' : 'open'} {what}</button>
+      <button type="button" aria-pressed={open} onClick={() => { if (id === 'cybershot') cybershot.slide(!open); else if (id === 'psp') door(!open); else set({ open: { ...get().open, [id]: !open } }); if (!open) set({ view, look: null }); }}>{open ? 'close' : 'open'} {what}</button>
     </div>
   );
 }
 
 // ---- the desk ----
 
-const CONTROLS: Partial<Record<GadgetId, () => JSX.Element>> = { po33: Po33Controls, camcorder: CamcorderControls, cybershot: CyberControls };
 const flick = () => { const lamp = !get().lamp; set({ lamp }); lampClick(lamp); };
 const centreOn = (x: number, y: number) => panTo(-x * cam.k, -y * cam.k);
 
@@ -189,7 +193,17 @@ const centreOn = (x: number, y: number) => panTo(-x * cam.k, -y * cam.k);
 function InHand({ id }: { id: GadgetId }) {
   const model = MODELS.find((m) => m.id === id)!;
   const box = useRef<HTMLDivElement>(null);
-  const Controls = CONTROLS[id];
+  const device = DEVICES[id], holding = useRef(new Set<string>());
+  /** The computer's keys press the device's own, for as long as they are down. */
+  const stand = (e: React.KeyboardEvent, down: boolean) => {
+    const name = !e.shiftKey && device?.KEYS?.[e.key], control = name && device?.CONTROLS.find((c) => c.id === name);
+    if (!control || (down && e.target !== box.current)) return false;
+    e.preventDefault();
+    if (down === holding.current.has(name)) return true;
+    if (down) { holding.current.add(name); pressed.add(`${id}.${name}`); control.held?.(true); control.press!(); } else { holding.current.delete(name); pressed.delete(`${id}.${name}`); control.held?.(false); }
+    rig.dirty = true;
+    return true;
+  };
   useEffect(() => {
     box.current!.focus({ preventScroll: true });
     // Focus goes back to its place on the desk, as soon as that can be pressed again.
@@ -204,13 +218,14 @@ function InHand({ id }: { id: GadgetId }) {
   }, [id]);
   return (
     <div ref={box} role="group" aria-label={model.name} tabIndex={-1} data-device={id} className="in-hand"
+      onKeyUp={(e) => void stand(e, false)}
       onKeyDown={(e) => {
-        if (e.target !== box.current) return;
+        if (e.target !== box.current || stand(e, true)) return;
         const by = { ArrowLeft: [0, -12], ArrowRight: [0, 12], ArrowUp: [12, 0], ArrowDown: [-12, 0] }[e.key];
         if (!by) return;
         e.preventDefault();
         tilt(by[1], by[0]);
-      }}>{Controls && <Controls />}</div>
+      }}>{id === 'po33' ? <Po33Controls /> : device && <DeviceControls device={id} controls={device.CONTROLS} />}</div>
   );
 }
 const tilt = (yaw: number, pitch: number) => { pose.pitch = Math.max(-90, Math.min(90, pose.pitch + pitch)); pose.yaw += yaw; rig.dirty = true; };
@@ -222,6 +237,33 @@ function Loading() {
   const [ready, done] = useReducer(() => true, false);
   useEffect(() => { addEventListener('desk-ready', done); return () => removeEventListener('desk-ready', done); }, []);
   return <p className={`loading ${ready ? 'gone' : ''}`} role="status">{ready ? '' : `loading ${Math.round(progress)}%`}</p>;
+}
+
+/** Once in a visit, when the desk has been left alone for a while, one device leans towards one that it can work with. */
+let hinted = false;
+const QUIET = 6000;
+function useHint() {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const seen = (id: GadgetId) => { const [l, t, r, b] = covers(id), at = (v: number, size: number, off: number) => size / 2 + off + v * cam.k; return at(l, cam.w, cam.x) > 0 && at(r, cam.w, cam.x) < cam.w && at(t, cam.h, cam.y) > 0 && at(b, cam.h, cam.y) < cam.h; };
+    const lean = () => {
+      const s = get();
+      if (hinted || reduced.matches) return;
+      if (!rig.ready || s.held || s.dragging || s.pairs.length || document.hidden) { wait(); return; }
+      // The nearest two, of which at least the one that moves is in view.
+      const way = PAIRS.flatMap(({ of: [a, b] }) => [[a, b], [b, a]] as [GadgetId, GadgetId][]).filter(([a]) => seen(a))
+        .map(([a, b]) => { const p = s.at[a], q = s.at[b]; return { a, b, far: Math.hypot(q[0] - p[0], q[1] - p[1]) + (seen(b) ? 0 : 2000), dx: q[0] - p[0], dy: q[1] - p[1] }; }).sort((m, n) => m.far - n.far)[0];
+      if (!way) { wait(); return; }
+      hinted = true;
+      const length = Math.hypot(way.dx, way.dy), mm = Math.min(14, Math.max(4, gap(way.a, way.b) - 4));
+      rig.hint = { id: way.a, x: (way.dx / length) * mm, z: (way.dy / length) * mm, from: performance.now() };
+    };
+    const wait = () => { clearTimeout(timer); if (!hinted) timer = setTimeout(lean, QUIET); };
+    wait();
+    const signs = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'desk-ready'];
+    signs.forEach((sign) => addEventListener(sign, wait));
+    return () => { clearTimeout(timer); signs.forEach((sign) => removeEventListener(sign, wait)); };
+  }, []);
 }
 
 /** The name of a pair, for a moment, between the two devices that just started it. */
@@ -248,6 +290,7 @@ export default function RealDesk() {
   const glide = useRef({ x: 0, y: 0 });
   const [works] = useState(webgl);
   const model = MODELS.find((m) => m.id === held);
+  useHint();
 
   useEffect(() => {
     const fit = () => {
@@ -302,7 +345,7 @@ export default function RealDesk() {
   const onPointerUp = (e: PointerEvent) => {
     const d = drag.current;
     drag.current = null;
-    if (d?.id && d.moved) { drop(d.id); knock(0.4); return; }
+    if (d?.id && d.moved) { drop(d.id); knock(0.4); if (d.id === 'flipper') jolt(); return; }
     if (d?.moved && !get().held && e.timeStamp - d.t < 60 && !reduced.matches) glide.current = { x: d.vx, y: d.vy };
     if (d && !d.moved && get().held && !(e.target as HTMLElement).closest('button') && !rig.onDevice(e.clientX, e.clientY)) putBack();
   };
@@ -341,7 +384,7 @@ export default function RealDesk() {
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
       </div>
-      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler and the two cameras work together.</p>
+      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler, Flipper and the PSP work together, and so do the sampler and the two cameras.</p>
       <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
       {PAIRS.filter((p) => pairs.includes(p.name)).map((p) => <PairName key={p.name} {...p} />)}
       <Panel />

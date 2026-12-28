@@ -1,7 +1,10 @@
-import type { DeskState, GadgetId } from '../store';
+import type { DeskState } from '../store';
 
-/** With the lamp off, a screen that nobody uses goes dark. */
-export const asleep = (s: DeskState, id: GadgetId) => !s.lamp && s.held !== id && !s.pairs.length;
+/** An LCD is lit from behind, so in a dark room even its black glows a little. */
+export function backlight(g: CanvasRenderingContext2D, s: DeskState, w: number, h: number) {
+  if (s.lamp) return;
+  g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = '#1b1e26'; g.fillRect(0, 0, w, h); g.restore();
+}
 
 /** One thing that a visitor can press, slide or open. Boxes are in the device's own millimetres, as in rig.ts. */
 export interface Control {
@@ -18,8 +21,15 @@ export interface Control {
   slide?: (value: number) => void;
   /** A picture that is swiped sideways. */
   swipe?: (by: -1 | 1) => void;
+  /** Called when it goes down and when it is let go, for keys that a game wants held. */
+  held?: (down: boolean) => void;
+  /** Where a slide springs back to when it is let go. */
+  spring?: number;
   when?: (s: DeskState) => boolean;
 }
 
+/** The controls that the computer's own arrow keys, Enter and Backspace stand for. */
+export type Keys = Record<string, string>;
+
 /** A plug that is seen while something is plugged in. */
-export interface Port { on: (s: DeskState) => boolean; shape: 'round' | 'flat' | 'legs'; part?: string; at: [number, number, number]; out: [number, number, number]; wide?: number }
+export interface Port { on: (s: DeskState) => boolean; shape: 'round' | 'flat' | 'legs' | 'cord' | 'board'; part?: string; at: [number, number, number]; out: [number, number, number]; wide?: number }

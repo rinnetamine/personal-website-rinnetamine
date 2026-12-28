@@ -58,7 +58,7 @@ strip(10, X(222))
 near = on('back', (0, Y(160), 0))
 cut(body, plate('slot', rrect(X(281), 13.6, X(335), 16.9, 1.3), -0.7, 2, 'shell-white', bevel=0.01, matrix=near))
 cut(body, plate('slot', rrect(X(284), 14.3, X(332), 16.2, 0.3), -5, 2, 'dark', bevel=0.01, matrix=near))
-extra.append(plate('card', rrect(X(284.6), 14.45, X(331.4), 15.55, 0.15), -5, -0.75, 'black', bevel=0.12, matrix=near))
+card = plate('card', rrect(X(284.6), 14.45, X(331.4), 15.55, 0.15), -5, -0.75, 'black', bevel=0.12, matrix=near)
 
 # tail: USB-C, and the hole for a lanyard through the corner
 tail = on('right', (X(399.6), 0, 0))
@@ -91,5 +91,9 @@ decal('print-dish', 'bottom', (-X(92), Y(90), -X(54), Y(74.5)), sheet(108, -6, 4
 decal('print-pins', 'front', (-X(330), 6.8, -X(76), 19.4), sheet(-132, -80, 260, 56), [body], step=1, material='print-fl-pins')
 decal('print-card', 'back', (X(262), 12, X(278), 17.8), sheet(60, -72, 20, 26), [body], step=1, material='print-fl-card')
 
-solid = join('flipper', [body, *extra, pad, ok, back, *marks, arrow, tip])
-build('flipper', [solid], 1024, 64, 12)
+# the ring rocks on its middle, so it hangs on a pivot
+rock = empty('k-pad', (X(298), Y(56), TOP))
+pad = join('pad', [pad, *marks], rock)
+ok.name, back = 'k-ok', join('k-back', [back, arrow, tip])
+solid = join('flipper', [body, *extra])
+build('flipper', [solid, pad, ok, back, card], 1024, 64, 12)

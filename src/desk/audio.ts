@@ -3,7 +3,7 @@ import { KIT, RATE, knock as renderKnock, lampOff, lampOn, plugClick, springSnap
 import { emit, on } from './bus';
 import type { Tape } from './film';
 import { get, lockStep, nextBar, plainTone, punch, set, show, toneAt } from './store';
-import { isDrum, keyToSemitones, STEPS } from './pattern';
+import { isDrum, keyToSemitones, STEPS, type Pattern } from './pattern';
 
 const LOOKAHEAD = 0.12;
 const LIVE_SNAP = 0.045;
@@ -21,6 +21,10 @@ interface Rig {
   /** The sampler's small speaker. Open wide while headphones are plugged in. */
   speaker: BiquadFilterNode;
   mic: GainNode;
+  /** The songs that the PSP plays. */
+  song: GainNode;
+  /** Listens to the PSP's own song, and to the whole desk. */
+  ears: [AnalyserNode, AnalyserNode];
   line: GainNode;
 }
 
@@ -46,6 +50,9 @@ function start(): Rig {
   const speaker = new BiquadFilterNode(ctx, { type: 'highpass', frequency: SPEAKER, Q: 0.5 });
   sampler.connect(speaker).connect(master);
   gadgets.connect(master);
+  const song = new GainNode(ctx, { gain: 0.7 }), ears: Rig['ears'] = [new AnalyserNode(ctx, { fftSize: 1024 }), new AnalyserNode(ctx, { fftSize: 1024 })];
+  song.connect(gadgets);
+  song.connect(ears[0]); speaker.connect(ears[1]); gadgets.connect(ears[1]);
 
   // The microphone hears the desk. A cable in the line input records the sampler itself instead.
   const mic = new GainNode(ctx, { gain: 1 });
@@ -60,7 +67,7 @@ function start(): Rig {
     node.port.onmessage = ({ data }) => (data.started ? set({ recording: true }) : store(data.sound));
     return node;
   });
-  return { ctx, master, sampler, gadgets, recorder, speaker, mic, line };
+  return { ctx, master, sampler, gadgets, recorder, speaker, mic, song, ears, line };
 }
 
 const audio = () => (rig ??= start());
@@ -234,6 +241,66 @@ export function deviceSound(render: () => Float32Array, level = 1, rate = 1) {
   source.connect(new GainNode(ctx, { gain: level * loudness })).connect(gadgets);
   source.start();
 }
+
+// ---- songs ----
+
+let song: { source: AudioBufferSourceNode; from: number } | null = null, wanted = 0;
+/** Plays bars of patterns as one song, round and round, from a moment in it. */
+export async function playSong(bars: Pattern[], bpm: number, from = 0) {
+  unlock();
+  stopSong();
+  const mine = wanted, { ctx, song: out } = audio(), step = 60 / bpm / 4, seconds = bars.length * STEPS * step;
+  // The song is a loop, so what rings past its end is heard at its start.
+  const off = new OfflineAudioContext(1, Math.ceil(seconds * 2 * RATE), RATE);
+  for (const round of [0, 1]) bars.forEach((bar, b) => bar.forEach((row, slot) => row.forEach((key, i) => {
+    if (key === null) return;
+    const source = new AudioBufferSourceNode(off, { buffer: slotBuffer(slot), playbackRate: isDrum(slot) ? 1 : 2 ** (keyToSemitones(key) / 12) });
+    source.connect(new GainNode(off, { gain: 0.35 })).connect(off.destination);
+    source.start((round * bars.length * STEPS + b * STEPS + i) * step);
+  })));
+  const mixed = await off.startRendering();
+  if (mine !== wanted) return;
+  const buffer = toBuffer(mixed.getChannelData(0).slice(Math.floor(seconds * RATE), Math.floor(seconds * 2 * RATE)));
+  const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+  source.connect(out);
+  source.start(0, from % seconds);
+  song = { source, from: ctx.currentTime - from };
+}
+/** Stops it, and says how far it was. */
+export function stopSong() {
+  wanted++;
+  if (!song) return 0;
+  const at = audio().ctx.currentTime - song.from;
+  song.source.stop();
+  song = null;
+  return at;
+}
+export const songSeconds = () => (song ? audio().ctx.currentTime - song.from : 0);
+export const songLevel = (level: number) => { if (rig || level) audio().song.gain.setTargetAtTime(level, audio().ctx.currentTime, 0.02); };
+const heights = new Uint8Array(512);
+/** How loud each pitch is right now, 0 to 255: in the PSP's song, or in everything on the desk. */
+export function spectrum(desk: boolean) {
+  if (rig) rig.ears[desk ? 1 : 0].getByteFrequencyData(heights); else heights.fill(0);
+  return heights;
+}
+
+/** A motor. It dies away by itself when nobody keeps it running. */
+let motor: { tone: OscillatorNode; gain: GainNode } | null = null;
+export function hum(hz: number, level: number) {
+  if (!rig) return;
+  const { ctx, gadgets } = rig, now = ctx.currentTime;
+  if (!motor) {
+    const tone = new OscillatorNode(ctx, { type: 'sawtooth' }), gain = new GainNode(ctx, { gain: 0 });
+    tone.connect(new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 420 })).connect(gain).connect(gadgets);
+    tone.start();
+    motor = { tone, gain };
+  }
+  motor.tone.frequency.setTargetAtTime(hz, now, 0.05);
+  motor.gain.gain.cancelScheduledValues(now);
+  motor.gain.gain.setTargetAtTime(level, now, 0.05);
+  motor.gain.gain.setTargetAtTime(0, now + 0.5, 0.08);
+}
+
 export const lampClick = (on: boolean) => deviceSound(on ? lampOn : lampOff);
 export const knock = (force: number) => deviceSound(renderKnock, 0.15 + 0.85 * force, 0.92 + Math.random() * 0.16);
 
@@ -348,6 +415,7 @@ export function stopEverything() {
   if (rig) stop();
   if (get().armed !== null) void arm(null);
   set({ fx: null, hold: null });
+  emit('hush', {});
 }
 
 export function toggleMute() {

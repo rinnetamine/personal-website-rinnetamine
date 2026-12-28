@@ -42,6 +42,39 @@ export interface Cybershot {
   scan: number | null;
 }
 
+/** Something that Flipper caught: up to 16 steps, each a key on the scale or a rest. */
+export interface Signal { id: number; name: string; kind: 'sub' | 'nfc' | 'ir' | 'key' | 'beat'; bpm: number; notes: (number | null)[] }
+export type FlipperPage = 'home' | 'menu' | 'sub' | 'nfc' | 'ir' | 'gpio' | 'key' | 'tunes' | 'saved' | 'settings' | 'passport' | 'beat';
+export interface Flipper {
+  on: boolean; page: FlipperPage; row: number; light: boolean; quiet: boolean;
+  card: boolean; usb: boolean; cord: boolean;
+  /** What stands in the pins: a board with a lamp in 1 to 8, a louder horn in 9 to 18. */
+  board: boolean; horn: boolean;
+  pin: number; high: number[]; band: number;
+  saved: Signal[];
+  /** How far a catch has come, 0 to 1. */
+  catching: number | null;
+  /** The tune on the buzzer and the step it is at. */
+  playing: { name: string; notes: (number | null)[]; step: number } | null;
+  /** The dolphin: how happy it was at that moment, how much it has eaten since, what it has learned. */
+  mood: number; since: number; meals: number; xp: number;
+}
+export type PspApp = 'music' | 'video' | 'photo' | 'race' | 'near' | null;
+export interface Psp {
+  on: boolean; section: number; row: number; app: PspApp;
+  playing: boolean; song: string | null; look: number; info: boolean;
+  disc: boolean; stickDoor: boolean; stick: boolean; cover: boolean; battery: boolean;
+  wlan: boolean; usb: boolean; phones: boolean; dc: boolean; cord: boolean; mic: boolean;
+  volume: number; bright: number; mute: boolean; theme: number; keys: boolean;
+  /** The analog nub, 0 (left) to 1 (right). */
+  nub: number;
+  /** The song that the sampler wrote onto the disc, and how much of it is written while it does. */
+  written: { bars: Pattern[]; bpm: number } | null; writing: number | null;
+  /** The racing game: which track, weather and car, and which of them Flipper has unlocked. */
+  drive: boolean; paused: boolean; view: number; radio: boolean;
+  track: number; weather: number; car: number; paint: number | null; unlocked: string[];
+}
+
 export interface DeskState {
   held: GadgetId | null;
   /** Where the middle of each device lies on the desk, in desk units, and how far a pair has turned it, in degrees. */
@@ -53,6 +86,8 @@ export interface DeskState {
   pairs: string[];
   camcorder: Camcorder;
   cybershot: Cybershot;
+  flipper: Flipper;
+  psp: Psp;
   view: View;
   /** Magnification of the device in hand, and the point that is looked at. */
   zoom: number;
@@ -116,10 +151,19 @@ export const CYBERSHOT: Cybershot = {
   on: true, home: false, movie: false, play: true, slides: false, zoom: 0, flash: 'auto', timer: 0, burst: false, smile: false, ev: 0, focus: null, count: 0,
   battery: true, card: true, door: false, usb: false, tripod: false, recording: false, clips: [], photos: [], at: 0, scan: null,
 };
+export const FLIPPER: Flipper = {
+  on: true, page: 'home', row: 0, light: true, quiet: false, card: true, usb: false, cord: false, board: false, horn: false, pin: 0, high: [], band: 1,
+  saved: [], catching: null, playing: null, mood: 60, since: 0, meals: 0, xp: 0,
+};
+export const PSP: Psp = {
+  on: true, section: 2, row: 0, app: null, playing: false, song: null, look: 0, info: false, disc: true, stickDoor: false, stick: true, cover: true, battery: true,
+  wlan: false, usb: false, phones: false, dc: false, cord: false, mic: false, volume: 4, bright: 2, mute: false, theme: 0, keys: true, nub: 0.5, written: null, writing: null,
+  drive: false, paused: false, view: 0, radio: false, track: 0, weather: 0, car: 0, paint: null, unlocked: [],
+};
 
 let state: DeskState = {
   at: { po33: [1160, 300], camcorder: [1730, 600], flipper: [245, 630], switch: [420, 950], cybershot: [1240, 1000], psp: [1090, 690], '3ds': [690, 300] },
-  yaw: { camcorder: 24 }, dragging: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT,
+  yaw: { camcorder: 24 }, dragging: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT, flipper: FLIPPER, psp: PSP,
   held: null, view: 'front', zoom: 1, look: null, lamp: true, muted: false,
   playing: false, bpm: 120, swing: 0, volume: 1, hold: null, used: false, write: false, page: 0, fx: null,
   slot: 1, pattern: 0, chain: [0], chainAt: 0, chainWaiting: false, armed: null, recording: false, recorded: [],
@@ -139,6 +183,8 @@ export const set = (patch: Partial<DeskState>) => {
 };
 export const setCam = (patch: Partial<Camcorder>) => set({ camcorder: { ...state.camcorder, ...patch } });
 export const setCyber = (patch: Partial<Cybershot>) => set({ cybershot: { ...state.cybershot, ...patch } });
+export const setFlipper = (patch: Partial<Flipper>) => set({ flipper: { ...state.flipper, ...patch } });
+export const setPsp = (patch: Partial<Psp>) => set({ psp: { ...state.psp, ...patch } });
 export const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);

@@ -9,6 +9,12 @@ export const TEMPO_PRESETS = [80, 120, 140];
 /** One row per sound slot, one cell per step: the key that was played (0-15), or null. */
 export type Pattern = (number | null)[][];
 
+/** The voice of a pattern that a one-note buzzer can sing: its highest melodic slot, and the kick where that rests. */
+export const melody = (pattern: Pattern): (number | null)[] => Array.from({ length: STEPS }, (_, step) => {
+  for (let slot = 7; slot >= 0; slot--) if (pattern[slot][step] !== null) return pattern[slot][step];
+  return pattern[8][step] === null ? null : 0;
+});
+
 export const isDrum = (slot: number) => slot >= 8;
 
 export const emptyPattern = (): Pattern =>
@@ -28,7 +34,7 @@ export const keyToSemitones = (key: number) => {
   return 12 * Math.floor(degree / 5) + SCALE[((degree % 5) + 5) % 5];
 };
 
-const rows = (parts: Record<number, string>): Pattern => {
+export const rows = (parts: Record<number, string>): Pattern => {
   const pattern = emptyPattern();
   // Each character is a key in hex, "." is a rest.
   for (const [slot, line] of Object.entries(parts))

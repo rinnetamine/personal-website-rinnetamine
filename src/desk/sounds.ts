@@ -134,6 +134,14 @@ export const clunk = () => { const hit = highpassed(109); return render(0.13, (t
 export const flick = () => { const hit = highpassed(113); return render(0.08, (t) => hit() * 0.5 * Math.exp(-t * 700) + modes(t, [[1180, 0.8, 95], [2560, 0.4, 150]]), 0.55); };
 export const ratchet = () => { const teeth = highpassed(127); return render(0.24, (t) => teeth() * 0.5 * Math.exp(-(t % 0.034) * 260) + modes(t % 0.034, [[1700, 0.4, 240], [620, 0.5, 170]]) * (t < 0.2 ? 0.8 : 0.3), 0.5); };
 export const tray = () => { const scrape = highpassed(131, 0.85); return render(0.26, (t) => scrape() * 0.3 * Math.sin(Math.PI * Math.min(1, t / 0.17)) + (t < 0.17 ? 0 : modes(t - 0.17, [[520, 1, 60], [1340, 0.5, 110]])), 0.65); };
+/** Flipper's buzzer: a small plate that only knows on and off. */
+export const buzz = () => render(0.13, (t) => Math.tanh(6 * Math.sin(TAU * 880 * t)) * attack(t, 0.002) * Math.min(1, (0.13 - t) / 0.02), 0.3);
+/** Fins in water. */
+export const splash = () => { const water = highpassed(151, 0.4); return render(0.5, (t) => water() * 0.4 * Math.exp(-t * 9) * attack(t, 0.02) + Math.sin(TAU * (620 * t + 60 * Math.sin(TAU * 9 * t) * t)) * 0.3 * Math.exp(-t * 11), 0.45); };
+export const chirp = () => render(0.24, (t) => Math.sin(TAU * (1500 * t + 2600 * t * t)) * Math.sin(Math.PI * Math.min(1, t / 0.24)) * (Math.sin(TAU * 34 * t) > -0.2 ? 1 : 0.2), 0.32);
+/** A disc running up in its drive. */
+export const spinUp = () => { const air = noise(157); return render(0.9, (t) => (Math.sin(TAU * (90 * t + 160 * t * t)) * 0.5 + air() * 0.12) * Math.sin(Math.PI * Math.min(1, t / 0.9)), 0.3); };
+export const horn = () => render(0.45, (t) => Math.tanh(2 * (Math.sin(TAU * 392 * t) + Math.sin(TAU * 494 * t))) * attack(t, 0.01) * Math.min(1, (0.45 - t) / 0.06), 0.4);
 /** Two shutters: small blades folding, and a mirror's clack. */
 export const shutterFold = () => { const blades = highpassed(137); return render(0.12, (t) => blades() * 0.6 * (Math.exp(-t * 330) + 0.8 * Math.exp(-(((t - 0.055) / 0.007) ** 2))), 0.55); };
 export const mirror = () => { const hit = highpassed(139); return render(0.17, (t) => hit() * 0.45 * (Math.exp(-t * 300) + Math.exp(-(((t - 0.08) / 0.005) ** 2))) + modes(t, [[980, 0.6, 85], [2210, 0.4, 130]]) + (t < 0.08 ? 0 : modes(t - 0.08, [[720, 0.7, 90]])), 0.65); };

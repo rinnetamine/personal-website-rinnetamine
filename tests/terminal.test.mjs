@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { createServer } from 'vite';
 import { createElement } from 'react';
@@ -101,12 +101,29 @@ test('every job and project opens a window with its own text and things to open'
   cv.projects.forEach((p, row) => {
     const html = drawWindow({ panel: 'projects', row, level: 2 });
     for (const s of strings(texts.details[p.id])) assert.ok(html.includes(s), s);
-    for (const { image } of texts.details[p.id].screens) assert.ok(existsSync(`public${image}`), image);
+    assert.ok(!html.includes('<img'));
   });
 });
 
-test('window texts stay out of the plain CV and find', () => {
-  for (const s of Object.values(texts.words).flat()) assert.ok(!paper.includes(s) && !search.find(s).count, s);
+test('a skill window shows every place, only real proof, and the marked skills of its group', () => {
+  for (const { to, name } of cv.jobs.flatMap((_, row) => windows.itemsOf({ panel: 'jobs', row })).filter((i) => i.to.level === 3)) {
+    const html = drawWindow(to).split('level-3')[1];
+    const proof = panels.marks[name].filter((m) => m[2] !== undefined).map(([panel, id, mark]) => cv[panel].find((e) => e.id === id).points[mark]);
+    for (const line of proof) assert.ok(html.includes(line), `${name}: ${line}`);
+    assert.equal(html.includes('In my CV'), proof.length > 0, name);
+    assert.equal(html.match(/<dd>.*?<\/dd>/g)[1].match(/<button/g).length, panels.marks[name].length, name);
+    const group = cv.hardSkills.find((g) => g.skills.includes(name)).skills;
+    assert.deepEqual(windows.itemsOf(to).map((i) => i.name), group.filter((s) => s !== name && panels.marks[s]));
+  }
+});
+
+test('the About panel shows its whole text', () => {
+  const html = decode(draw({ panel: 'about', row: 0 }).replace(/<[^>]+>/g, ''));
+  for (const s of texts.aboutMe.flat(2)) assert.ok(html.includes(s), s);
+});
+
+test('window and About texts stay out of the plain CV and find', () => {
+  for (const s of [...Object.values(texts.words).flat(), ...texts.aboutMe.slice(0, -1).flatMap((a) => a[1])]) assert.ok(!paper.includes(s) && !search.find(s).count, s);
 });
 
 test('the PDF has two pages and no phone number', () => {

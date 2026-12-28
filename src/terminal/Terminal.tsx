@@ -109,12 +109,13 @@ export default function Terminal() {
   const choose = (item: number) => change({ mark: view.mark, item });
 
   function moveItem(key: string) {
-    const all = [...document.querySelectorAll<HTMLElement>('.items button')];
+    const all = [...document.querySelectorAll<HTMLElement>('.window:not(.under) .items button')];
+    if (!all.length) return;
     const columns = all.filter((b) => b.offsetTop === all[0].offsetTop).length;
     const item = (view.item ?? 0) + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns }[key]!;
     if (!all[item]) return;
     flushSync(() => choose(item));
-    if (view.level === 2) all[item].focus();
+    all[item].focus();
   }
 
   function move(step: number) {
@@ -169,12 +170,12 @@ export default function Terminal() {
         return back();
       }
       if (view.level) {
-        if (/^Arrow(Left|Right)$/.test(e.key) || (view.level === 2 && /^Arrow(Up|Down)$/.test(e.key))) {
+        if (/^Arrow(Left|Right|Up|Down)$/.test(e.key)) {
           e.preventDefault();
           return moveItem(e.key);
         }
         const item = itemsOf(view)[view.item ?? 0];
-        if (e.key === 'Enter' && view.level === 2 && item && target.matches('.window')) return open(item.to);
+        if (e.key === 'Enter' && item && target.matches('.window')) return open(item.to);
       } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rowsOf(view.panel).length) {
         e.preventDefault();
         return move(e.key === 'ArrowDown' ? 1 : -1);
@@ -255,7 +256,7 @@ export default function Terminal() {
                 </span>
               </label>
             </form>
-            <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} /></main>
+            <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
           </div>
           <Windows view={view} choose={choose} open={open} close={back} />
         </div>

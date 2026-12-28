@@ -1,6 +1,6 @@
-import type { JobId, ProjectId } from './cv';
+import { about, type JobId, type ProjectId } from './cv';
 
-/** Texts of the windows. They are not part of the CV, so find, print and the plain text leave them out. */
+/** Texts of the windows and the About panel. They are not part of the CV, so find, print and the plain text leave them out. */
 export const words: Record<JobId, string[]> = {
   swedbank: [
     "A colleague calls, I log the ticket, and we work out whether it's the hardware, the software or the network.",
@@ -22,30 +22,34 @@ interface Details {
   teamLink?: string;
   builtWith?: string;
   highlights?: string[];
-  screens: { name: string; image: string }[];
 }
 
 export const details: Record<ProjectId, Details> = {
-  'martina-ctf': { team: 'SolanaFlip', teamLink: 'solanaflippers.org', screens: [] },
+  'martina-ctf': { team: 'SolanaFlip', teamLink: 'solanaflippers.org' },
   'octa-coach': {
     does: 'Turns trips into an explainable driver score for fairer OCTA pricing',
     role: 'Team captain, team of 4',
     builtWith: 'React, TypeScript, PWA',
-    screens: [
-      { name: 'Driver score', image: '/projects/octa-coach-score.jpg' },
-      { name: 'Trip history', image: '/projects/octa-coach-trips.jpg' },
-      { name: 'Phone simulator', image: '/projects/octa-coach-drive.jpg' },
-    ],
+    highlights: ['Driver-scoring idea for OCTA pricing', 'Kanban board for people + AI agents', 'Merged work from every area into one product'],
   },
   'my-vsaa': {
     does: 'Puts the VSAA benefits parents need after a birth on one page',
     team: 'BornDigital, 3 people',
     builtWith: 'Python, JavaScript, Docker, Open Data',
     highlights: ['Six child benefits in one journey', 'Built on data.gov.lv open data', 'Latvian and English interface'],
-    screens: [
-      { name: 'Home page', image: '/projects/my-vsaa-home.jpg' },
-      { name: 'Parent overview', image: '/projects/my-vsaa-overview.jpg' },
-      { name: 'My VSAA benefits', image: '/projects/my-vsaa-benefits.jpg' },
-    ],
   },
 };
+
+/** The About panel: a heading and its paragraphs. "first CTF" and "recommendation letter" become links. */
+export const aboutMe: [string, string[]][] = [
+  ['How I started', ['Videogames, of course. Then I studied programming at RVT and found out that writing code and learning syntax is not my thing. Finding out why something broke is.']],
+  ['At work', ['I like big incidents where the whole team is on it, piloting new programs, and long investigations when something is properly broken.']],
+  ["Where I'm heading", ['Cybersecurity. It feels just right. Going through labs as both attacker and defender itches my brain in an unusual way. In my first CTF, the best part was poking around until it turned into a flag.']],
+  ['Good to know', ["When I'm stuck, I ask specific questions. It says so in my recommendation letter."]],
+  ['Outside work', [
+    "I film my travels, my friends and our hangouts, and make little edits, some of them in TouchDesigner. I don't post them.",
+    "In D&D I'd rather play than run the game. My favourite class is warlock: a street sweeper with uzi-like blasts, or a cultist burning towns in honor of his god.",
+    'I like music gadgets and handhelds. Newest: a Teenage Engineering PO-33 K.O! Favourite so far: the Switch Lite. Also board games and perfume.',
+  ]],
+  ['Languages', [about.languages]],
+];

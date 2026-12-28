@@ -1,15 +1,16 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { about, hardSkills, jobs, projects, recommendation, schools } from './cv';
+import { hardSkills, jobs, projects, recommendation, schools } from './cv';
+import { aboutMe } from './details';
 import { find, lines, matches } from './search';
 
 export type PanelId = 'jobs' | 'skills' | 'projects' | 'education' | 'letter' | 'about' | 'plain' | 'find';
 
-/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in them. */
-export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number }
+/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in the top one, `skill` the skill at level 3. */
+export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number; skill?: number }
 
 export const Out = ({ to }: { to: string }) => <a href={`https://${to}`}>{to}</a>;
 
-const number = (n: number) => <span className="no" aria-hidden="true">{String(n).padStart(6, '0')}</span>;
+export const number = (n: number) => <span className="no" aria-hidden="true">{String(n).padStart(6, '0')}</span>;
 
 /** "08/2026 – present" as [from, to]; a single month has no end. */
 const period = (dates: string) => dates.split(' – ');
@@ -122,7 +123,7 @@ export function targetOf(row: number, place = 0): View {
   return { panel, mark, row: (panel === 'jobs' ? jobs : projects).findIndex((e) => e.id === id) };
 }
 
-export interface PanelProps { view: View; pick: (row: number, place?: number) => void; invalid: () => void; expand: (first: number) => void }
+export interface PanelProps { view: View; pick: (row: number, place?: number) => void; invalid: () => void; expand: (first: number) => void; go: (to: View) => void }
 
 function Records({ view, pick, invalid }: PanelProps) {
   const { one, heads, entries } = lists[view.panel as keyof typeof lists];
@@ -197,15 +198,27 @@ function Letter() {
   );
 }
 
-function About() {
+const aboutLinks: Record<string, View> = {
+  'first CTF': { panel: 'projects', row: projects.findIndex((p) => p.id === 'martina-ctf') },
+  'recommendation letter': { panel: 'letter', row: 0 },
+};
+
+function About({ go }: PanelProps) {
   return (
-    <>
-      <p className="prose">{about.text}</p>
-      <dl className="form">
-        <Field name="Languages">{about.languages}</Field>
-        <Field name="Outside work">{about.outside}</Field>
-      </dl>
-    </>
+    <div className="about">
+      {aboutMe.map(([title, texts]) => (
+        <section key={title}>
+          <h3>{title}</h3>
+          <div>
+            {texts.map((t) => (
+              <p key={t}>
+                {t.split(/(first CTF|recommendation letter)/).map((part) => (aboutLinks[part] ? <button key={part} onClick={() => go(aboutLinks[part])}>{part}</button> : part))}
+              </p>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 

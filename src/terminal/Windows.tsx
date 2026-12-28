@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { hardSkills, jobs, projects } from './cv';
 import { details, words } from './details';
 import { Field, marks, number, Out, skills, targetOf, type View } from './Panels';
@@ -34,7 +34,7 @@ function Frame({ path, level, under, children, keys }: { path: string[]; level: 
 }
 
 const Items = ({ items, item, choose, open }: Pick<Props, 'choose' | 'open'> & { items: Item[]; item: number }) => (
-  <ul className="items" style={{ '--col': `${Math.max(...items.map((i) => i.name.length)) + 2}ch` } as CSSProperties}>
+  <ul className="items">
     {items.map((it, i) => (
       <li key={it.name}>
         <button aria-current={i === item} onFocus={() => i !== item && choose(i)} onClick={() => open(it.to)}>

@@ -106,7 +106,7 @@ mark { background: var(--white); color: var(--bg); }
 .window h3 { color: var(--blue); }
 .window .form { margin: 0 0 var(--line); }
 .words { margin-bottom: var(--line); color: var(--white); }
-.items { display: grid; grid-template-columns: repeat(auto-fill, var(--col)); column-gap: 2ch; }
+.items { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 3ch; }
 .items button { display: block; width: 100%; color: var(--blue); text-align: left; }
 .items button { white-space: nowrap; }
 .items button > span { color: var(--dark); }

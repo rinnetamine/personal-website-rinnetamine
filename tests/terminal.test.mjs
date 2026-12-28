@@ -67,9 +67,9 @@ test('all five jobs use the same form', () => {
 
 test('the cross-reference has exactly these 22 marks', () => {
   const expected = {
-    Swedbank: ['Microsoft 365', 'Entra ID', 'Active Directory', 'Intune', 'Azure', 'Helpdesk support', 'ticketing systems', 'troubleshooting'],
-    AVBaltic: ['technical documentation', 'Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'Laravel / PHP', 'SQL / MariaDB', 'HTML / CSS', 'Git / GitHub'],
-    OffSeq: ['technical documentation', 'C#', 'HTML / CSS', 'Git / GitHub'],
+    Swedbank: ['Microsoft 365', 'Entra ID', 'Active Directory', 'Intune', 'Azure', 'Helpdesk support', 'ticketing systems', 'MFA, access & device issues'],
+    AVBaltic: ['project & user docs', 'Docker', 'Proxmox', 'Linux (basic)', 'Tailscale', 'Laravel / PHP', 'SQL / MariaDB', 'HTML / CSS', 'Git / GitHub'],
+    OffSeq: ['project & user docs', 'C#', 'HTML / CSS', 'Git / GitHub'],
     'CTF 2026': ['CTF competitions'],
   };
   const rows = draw({ panel: 'skills', row: 0 }).match(/<tr.*?<\/tr>/g).slice(1);
@@ -92,7 +92,7 @@ const drawWindow = (view) => decode(renderToStaticMarkup(createElement(windows.d
 test('every job and project opens a window with its own text and things to open', () => {
   const names = (view) => windows.itemsOf(view).map((i) => i.name);
   assert.deepEqual(cv.jobs.map((_, row) => names({ panel: 'jobs', row }).length), [8, 1, 9, 0, 4]);
-  assert.deepEqual(names({ panel: 'jobs', row: 4 }), ['technical documentation', 'C#', 'HTML / CSS', 'Git / GitHub']);
+  assert.deepEqual(names({ panel: 'jobs', row: 4 }), ['project & user docs', 'C#', 'HTML / CSS', 'Git / GitHub']);
   assert.deepEqual(names({ panel: 'projects', row: 0 }), ['CTF competitions']);
   cv.jobs.forEach((j, row) => {
     const html = drawWindow({ panel: 'jobs', row, level: 2 });

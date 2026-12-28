@@ -1,4 +1,7 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { powered as camOn } from '../devices/camcorder';
+import { powered as cyberOn } from '../devices/cybershot';
+import { LEGS } from './plugs';
 import { ROWS, COLS, dials, FUNCTIONS, meaning } from '../po33';
 import { WORLD } from '../view';
 import type { DeskState, GadgetId, View } from '../store';
@@ -6,8 +9,8 @@ import type { DeskState, GadgetId, View } from '../store';
 export type Parts = Record<string, THREE.Object3D>;
 export interface Model {
   id: GadgetId; file: string; name: string;
-  /** Middle of the device on the desk, in desk units, and the middle in its own millimetres. */
-  x: number; y: number; middle: [number, number, number];
+  /** The middle in its own millimetres. */
+  middle: [number, number, number];
   /** Width, height and thickness in millimetres. */
   size: (s: DeskState) => [number, number, number];
   views: Partial<Record<View, string>>;
@@ -21,7 +24,11 @@ export interface Model {
   /** How much of the contact picture is left, from its lower edge up. */
   squash?: (s: DeskState) => number;
   /** Sends every moving part to where the state wants it. `ease` moves a value and reports whether it still moves. */
-  pose: (parts: Parts, s: DeskState, ease: (part: THREE.Object3D, key: string, to: number, apply: (v: number) => void, speed?: number) => void) => void;
+  pose: (parts: Parts, s: DeskState, ease: (part: THREE.Object3D, key: string, to: number, apply: (v: number) => void, speed?: number) => void, made: Record<string, THREE.Material>) => void;
+  /** Where its lens sits and which way it looks, and what it takes in: half the picture's height in degrees. */
+  lens?: { at: [number, number, number]; way: [number, number, number]; up: [number, number, number]; half: number; fisheye: boolean; height: number };
+  /** How it rests on the desk: how far it leans back to show its screen, 0 to 1, and how high it stands. */
+  rest?: (s: DeskState) => { prop: number; lift: number };
   /** Turns what turns by itself, and reports whether anything did. */
   spin?: (parts: Parts, s: DeskState, ms: number) => boolean;
 }
@@ -34,10 +41,17 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 export const deskAt = (x: number, y: number): [number, number] => [(x - WORLD.w / 2) / 3, (y - WORLD.h / 2) / 3];
 
 /** Pads that are pressed by a finger or by the computer's keyboard right now. */
-export const pressed = new Set<number>();
+export const pressed = new Set<number | string>();
+type Ease = Parameters<Model['pose']>[2];
+/** Keys of the cameras give way under a finger. `way` is where they go, in the scene's millimetres. */
+const push = (parts: Parts, ease: Ease, device: string, key: string, way: 'x' | 'y' | 'z', by: number) => {
+  const part = parts[`k-${key}`];
+  ease(part, 'push', pressed.has(`${device}.${key}`) ? by : 0, (v) => { part.position[way] = part.userData[way] + v; }, 30);
+};
+const glow = (material: THREE.Material | undefined, color: string, power: number) => { if (material instanceof THREE.MeshStandardMaterial) { material.emissive.set(color); material.emissiveIntensity = power; } };
 
 const po33: Model = {
-  id: 'po33', file: 'po33', name: 'pocket operator', x: 1160, y: 300, middle: [0, 0, 12], size: () => [60, 123, 26], contact: [-60.7, 60.1, -91.5, 91.5],
+  id: 'po33', file: 'po33', name: 'pocket operator', middle: [0, 0, 12], size: () => [60, 123, 26], contact: [-60.7, 60.1, -91.5, 91.5],
   views: { front: 'front', back: 'back', top: 'top', bottom: 'bottom', left: 'left', right: 'right' },
   pose(parts, s, ease) {
     const inHand = s.held === 'po33';
@@ -63,41 +77,71 @@ const po33: Model = {
 };
 
 const camcorder: Model = {
-  id: 'camcorder', file: 'camcorder', name: 'camcorder', x: 1620, y: 620, middle: [3, 63, 36],
+  id: 'camcorder', file: 'camcorder', name: 'camcorder', middle: [3, 63, 36],
   size: (s) => [72 + 170 * s.lid, 150, 72], contact: [-67.5, 72.2, -41.4, 171.7], bar: true, shift: (s) => [s.lid * -60, 0],
   views: { front: 'top', back: 'bottom', top: 'lens', bottom: 'battery', left: 'screen side', right: 'strap side' },
   rolls: { back: -90, top: 180, left: -90, right: 90 },
-  pose(parts, s, ease) {
-    const { arm, turn, display } = parts;
+  lens: { at: [-2.5, 141, 37], way: [0, 1, 0], up: [0, 0, 1], half: 61, fisheye: true, height: 250 },
+  rest: (s) => ({ prop: 0, lift: s.camcorder.tripod ? LEGS : 0 }),
+  pose(parts, s, ease, made) {
+    const { arm, turn, display } = parts, c = s.camcorder, inHand = s.held === 'camcorder';
     // The screen can only turn on its pin while it stands clear of the body.
     const clear = (arm.userData.swing ?? 0) > 0.98;
     const twisted = Math.abs(turn.userData.twist ?? 0) > 0.5;
     ease(arm, 'swing', twisted ? 1 : s.lid, (v) => { arm.rotation.y = -rad(v * 90); }, 170);
-    ease(turn, 'twist', clear && s.lid === 1 ? s.lidTurn : 0, (v) => { turn.rotation.z = -rad(v); }, 170);
+    ease(turn, 'twist', clear && s.lid === 1 ? (inHand ? s.lidTurn : -90) : 0, (v) => { turn.rotation.z = -rad(v); }, 170);
     display.visible = (arm.userData.swing ?? 0) > 0.04;
+    for (const key of ['photo', 'mode']) push(parts, ease, 'camcorder', key, 'y', -0.7);
+    for (const key of ['power', 'light', 'play']) push(parts, ease, 'camcorder', key, 'x', 0.5);
+    push(parts, ease, 'camcorder', 'start', 'x', -0.9);
+    const slide = (part: string, key: string, to: number, apply: (part: THREE.Object3D, v: number) => void, speed = 110) => ease(parts[part], key, to, (v) => apply(parts[part], v), speed);
+    slide('k-zoom', 'zoom', c.zoom, (p, v) => { p.position.x = p.userData.x + (v - 0.5) * 5; }, 40);
+    slide('door', 'open', c.door ? 1 : 0, (p, v) => { p.rotation.y = rad(v * 104); });
+    slide('hatch', 'open', c.hatch && inHand ? 1 : 0, (p, v) => { p.rotation.x = rad(v * 104); });
+    slide('shoe', 'open', c.shoe ? 1 : 0, (p, v) => { p.position.set(p.userData.x, p.userData.y + Math.min(1, v * 5) * 1.6, p.userData.z + v * 25); });
+    slide('usb', 'out', c.lead ? 1 : 0, (p, v) => { p.position.set(p.userData.x + v * 15, p.userData.y, p.userData.z + v * 8); });
+    slide('cell', 'out', c.battery ? 0 : 1, (p, v) => { p.position.z = p.userData.z + v * 40; p.visible = v < 0.98; });
+    parts.card.visible = c.card;
+    glow(made.charge, '#ff8a1e', c.dc && c.battery ? 1.6 : 0);
   },
 };
 
 const flipper: Model = {
-  id: 'flipper', file: 'flipper', name: 'Flipper Zero', x: 245, y: 630, middle: [0, 0, 13], size: () => [100, 40, 26], contact: [-80, 80.1, -50, 50],
+  id: 'flipper', file: 'flipper', name: 'Flipper Zero', middle: [0, 0, 13], size: () => [100, 40, 26], contact: [-80, 80.1, -50, 50],
   views: { front: 'front', back: 'back', top: 'pins', bottom: 'card slot', left: 'nose', right: 'tail' }, rolls: { top: 180, left: -90, right: 90 },
   pose() {},
 };
 
 const switchLite: Model = {
-  id: 'switch', file: 'switch', name: 'Switch Lite', x: 420, y: 950, middle: [0, 0, 7], size: () => [208, 91, 14], contact: [-134, 134, -76, 76],
+  id: 'switch', file: 'switch', name: 'Switch Lite', middle: [0, 0, 7], size: () => [208, 91, 14], contact: [-134, 134, -76, 76],
   views: { front: 'front', back: 'back', top: 'top', bottom: 'bottom', left: 'left', right: 'right' },
   pose() {},
 };
 
 const cybershot: Model = {
-  id: 'cybershot', file: 'cyber', name: 'Cyber-shot', x: 1240, y: 1000, middle: [0, 0, 10], size: () => [90, 57, 21], contact: [-75, 76, -59, 59], bar: true,
+  id: 'cybershot', file: 'cyber', name: 'Cyber-shot', middle: [0, 0, 10], size: () => [90, 57, 21], contact: [-75, 76, -59, 59], bar: true,
   views: { front: 'front', back: 'screen', top: 'top', bottom: 'bottom', left: 'left', right: 'right' }, rolls: { top: 180, left: -90, right: 90 },
-  pose({ slide, lens }, s, ease) { ease(slide, 'open', s.open.cybershot ? 1 : 0, (v) => { slide.position.z = slide.userData.z + v * 13.6; lens.visible = v > 0; }); },
+  lens: { at: [28.6, 20.6, 19], way: [0, 0, 1], up: [0, 1, 0], half: 17, fisheye: false, height: 470 },
+  // Switched on, it leans back on the desk, so that its screen faces you and its lens faces the other devices.
+  rest: (s) => ({ prop: (cyberOn(s) && s.open.cybershot) || s.cybershot.tripod ? 1 : 0, lift: s.cybershot.tripod ? LEGS * 0.8 : 0 }),
+  pose(parts, s, ease, made) {
+    const { slide, lens, door, fill, stick } = parts, c = s.cybershot, inHand = s.held === 'cybershot', zoom = parts['k-zoom'];
+    ease(slide, 'open', s.open.cybershot ? 1 : 0, (v) => { slide.position.z = slide.userData.z + v * 13.6; lens.visible = v > 0; });
+    for (const key of ['power', 'play', 'shutter']) push(parts, ease, 'cybershot', key, 'z', key === 'shutter' ? 0.5 : 0.3);
+    ease(zoom, 'zoom', c.zoom, (v) => { zoom.position.x = zoom.userData.x + (v - 0.5) * 1.6; }, 40);
+    ease(door, 'open', c.door && inHand ? 1 : 0, (v) => { door.rotation.x = rad(v * 112); }, 110);
+    ease(fill, 'out', c.battery ? 0 : 1, (v) => { fill.position.z = fill.userData.z + v * 24; }, 110);
+    ease(stick, 'out', c.card ? 0 : 1, (v) => { stick.position.z = stick.userData.z + v * 20; }, 110);
+    // Behind the shut door they are not drawn: walls seen edge-on would shine through the case as thin lines.
+    const ajar = (door.userData.open ?? 0) > 0;
+    fill.visible = ajar && fill.userData.out < 0.98; stick.visible = ajar && stick.userData.out < 0.98;
+    glow(made['jack-green'], '#35ff7a', cyberOn(s) ? 1.4 : 0);
+    glow(made.amber, '#ff9a2e', c.count % 2 ? 3 : 0);
+  },
 };
 
 const psp: Model = {
-  id: 'psp', file: 'psp', name: 'PSP', x: 1090, y: 690, middle: [0, 0, 9], size: () => [170, 72, 19], contact: [-115, 115, -66, 66], bar: true,
+  id: 'psp', file: 'psp', name: 'PSP', middle: [0, 0, 9], size: () => [170, 72, 19], contact: [-115, 115, -66, 66], bar: true,
   views: { front: 'front', back: 'disc', top: 'top', bottom: 'bottom', left: 'left', right: 'right' }, rolls: { top: 180, left: -90, right: 90 },
   // On the desk it lies on its disc door, so the door only stays open in hand.
   pose(parts, s, ease) { ease(parts['door-pivot'], 'open', s.open.psp && s.held === 'psp' ? 1 : 0, (v) => { parts['door-pivot'].rotation.x = -rad(v * 74); }, 130); },
@@ -105,7 +149,7 @@ const psp: Model = {
 };
 
 const ds3: Model = {
-  id: '3ds', file: 'ds3', name: 'Nintendo 3DS', x: 690, y: 300, middle: [0, 32, 10], contact: [-97, 97, -67, 136], bar: true,
+  id: '3ds', file: 'ds3', name: 'Nintendo 3DS', middle: [0, 32, 10], contact: [-97, 97, -67, 136], bar: true,
   size: (s) => [134, s.open['3ds'] ? 140 : 76, 21], shift: (s) => [0, s.open['3ds'] ? 0 : -31], squash: (s) => (s.open['3ds'] ? 1 : 0.68),
   views: { front: 'front', back: 'back', top: 'hinge', bottom: 'headphones', left: 'left', right: 'right' }, rolls: { top: 180, left: -90, right: 90 },
   // Open, it stops a little short of flat, as the real hinge does.
@@ -113,4 +157,6 @@ const ds3: Model = {
 };
 
 export const MODELS = [po33, camcorder, flipper, switchLite, cybershot, psp, ds3];
+/** Leaning, the lens looks this far down, in degrees. */
+export const LEAN = 33;
 export const LAMP = { x: 128, y: 196 };

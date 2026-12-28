@@ -1,8 +1,10 @@
+import { WORLD } from './place';
 import type { View } from './store';
+
+export { WORLD };
 
 /** Camera state that changes every frame, kept out of React. */
 export const TILT = 13;
-export const WORLD = { w: 1920, h: 1200 };
 
 export const cam = { k: 1, x: 0, y: 0, w: 0, h: 0 };
 

@@ -115,3 +115,43 @@ export const plugClick = () => {
   return render(0.14, (t) => scrape() * 0.16 * Math.exp(-(((t - 0.02) / 0.012) ** 2)) + (t < 0.045 ? 0 : modes(t - 0.045, [[640, 0.9, 85], [1900, 0.5, 150], [3300, 0.3, 230]])), 0.75);
 };
 export const springSnap = () => render(0.3, (t) => modes(t, [[1250, 0.6, 24], [2130, 0.5, 30], [3790, 0.4, 46], [260, 0.8, 70]]), 0.6);
+
+// ---- the two cameras ----
+
+const tone = (seconds: number, hz: number[], decay: number, peak = 0.35) => render(seconds, (t) => {
+  const n = Math.min(hz.length - 1, Math.floor((t / seconds) * hz.length)), at = t - (n * seconds) / hz.length;
+  return (Math.sin(TAU * hz[n] * t) + 0.2 * Math.sin(TAU * hz[n] * 3 * t)) * attack(at, 0.002) * Math.exp(-at * decay);
+}, peak);
+export const beep = () => tone(0.13, [1760], 14);
+export const chime = () => tone(0.34, [880, 1320, 1760], 12, 0.32);
+export const deny = () => tone(0.26, [330, 330], 22, 0.4);
+export const pin = () => tone(0.05, [2640], 70, 0.3);
+/** A key under a film: hardly a sound at all. */
+export const tick = () => { const hiss = highpassed(101); return render(0.03, (t) => hiss() * 0.4 * Math.exp(-t * 900) + modes(t, [[3100, 0.5, 260], [1450, 0.5, 190]]), 0.35); };
+export const servo = () => { const grind = noise(103); return render(0.12, (t) => (Math.sin(TAU * 412 * t + 0.8 * Math.sin(TAU * 61 * t)) * 0.5 + Math.sign(Math.sin(TAU * 206 * t)) * 0.12 + grind() * 0.1) * Math.sin(Math.PI * Math.min(1, t / 0.12)), 0.3); };
+export const whirr = () => { const slide = highpassed(107, 0.7); return render(0.22, (t) => slide() * 0.5 * Math.sin(Math.PI * Math.min(1, t / 0.16)) ** 2 + (t < 0.16 ? 0 : modes(t - 0.16, [[1320, 0.8, 90], [2900, 0.5, 150], [410, 0.6, 70]])), 0.6); };
+export const clunk = () => { const hit = highpassed(109); return render(0.13, (t) => hit() * 0.4 * Math.exp(-t * 420) + modes(t, [[290, 0.9, 48], [760, 0.6, 75], [1810, 0.35, 130]]), 0.7); };
+export const flick = () => { const hit = highpassed(113); return render(0.08, (t) => hit() * 0.5 * Math.exp(-t * 700) + modes(t, [[1180, 0.8, 95], [2560, 0.4, 150]]), 0.55); };
+export const ratchet = () => { const teeth = highpassed(127); return render(0.24, (t) => teeth() * 0.5 * Math.exp(-(t % 0.034) * 260) + modes(t % 0.034, [[1700, 0.4, 240], [620, 0.5, 170]]) * (t < 0.2 ? 0.8 : 0.3), 0.5); };
+export const tray = () => { const scrape = highpassed(131, 0.85); return render(0.26, (t) => scrape() * 0.3 * Math.sin(Math.PI * Math.min(1, t / 0.17)) + (t < 0.17 ? 0 : modes(t - 0.17, [[520, 1, 60], [1340, 0.5, 110]])), 0.65); };
+/** Two shutters: small blades folding, and a mirror's clack. */
+export const shutterFold = () => { const blades = highpassed(137); return render(0.12, (t) => blades() * 0.6 * (Math.exp(-t * 330) + 0.8 * Math.exp(-(((t - 0.055) / 0.007) ** 2))), 0.55); };
+export const mirror = () => { const hit = highpassed(139); return render(0.17, (t) => hit() * 0.45 * (Math.exp(-t * 300) + Math.exp(-(((t - 0.08) / 0.005) ** 2))) + modes(t, [[980, 0.6, 85], [2210, 0.4, 130]]) + (t < 0.08 ? 0 : modes(t - 0.08, [[720, 0.7, 90]])), 0.65); };
+export const leaf = () => { const paper = highpassed(149, 0.5); return render(0.13, (t) => paper() * Math.sin(Math.PI * Math.min(1, t / 0.12)) ** 3, 0.28); };
+
+const photoScale = (key: number) => 220 * 2 ** ((12 * Math.floor(key / 5) + [0, 3, 5, 7, 10][key % 5]) / 12);
+export const PHOTO_SOUND = 1.2;
+/** Reads a photo from left to right. `light` holds the brightness of each column, 0 to 1: brighter is higher, always in A minor. */
+export function photoSound(light: number[], rate = RATE) {
+  const low = Math.min(...light), range = Math.max(0.05, Math.max(...light) - low);
+  const out = new Float32Array(Math.floor(PHOTO_SOUND * rate)), fade = rate * 0.01;
+  let phase = 0, hz = 0;
+  for (let i = 0; i < out.length; i++) {
+    const column = Math.min(light.length - 1, Math.floor((i / out.length) * light.length));
+    const want = photoScale(Math.round(((light[column] - low) / range) * 14));
+    hz = hz ? hz + (want - hz) * (60 / rate) : want;
+    phase += (TAU * hz) / rate;
+    out[i] = (Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.12 * Math.sin(5 * phase)) * 0.55 * Math.min(1, i / fade, (out.length - i) / fade);
+  }
+  return out;
+}

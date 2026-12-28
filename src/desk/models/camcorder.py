@@ -44,6 +44,7 @@ cut(shell, side('back', (0, 0, 0), -11.8, 55.4, 6.8, 80, -1.2, 5, r=2, m='dark',
 cut(shell, left(-5, 3.6, 87.4, 57.4, -1.4, 5, m='dark', b=0.01))                     # inner plate lies in here
 cut(shell, left(85.6, 23.6, 102.6, 50.4, -5, 5, m='dark', r=1, b=0.01))              # room for the hinge arm to turn
 cut(shell, right(-5, 28.6, 11.8, 42.8, -1.6, 5, m='dark', r=1.6, b=0.01))            # start/stop
+cut(shell, right(19.4, 34.0, 31.4, 51.2, -7, 5, m='dark', r=0.8, b=0.01))
 cut(shell, right(17.8, 32.2, 33, 53.0, -1.4, 5, m='dark', r=0.8, b=0.01))            # DC IN door
 cut(shell, right(90.6, 33.4, 120, 53.6, -2.2, 5, m='dark', r=1.4, b=0.01))           # 17x plate
 cut(shell, box(-20.4, -5, -5, 8.2, 92.4, 1.6, m='dark', b=0.01))                     # bottom plate
@@ -111,9 +112,9 @@ for k in range(6):
     x = -2.95 + k * 1.1
     prof += [(x, 67.45), (x + 0.08, 66.95), (x + 0.32, 66.95), (x + 0.4, 67.45)]
 prof += [(half - 0.35, 67.2), (half, 66.7), (half, 62.4)]
-lever = plate('lever', prof[::-1], 20.9, 30.5, 'satin', bevel=0.4, seg=3, matrix=cross)
-photo = plate('photo', rrect(C - 4.9, 11.9, C + 4.9, 15.7, 1.9), 62.8, 66.9, 'gunmetal-shine', bevel=0.75, seg=5)
-mode = plate('mode', rrect(C - 4.75, 4.65, C + 4.75, 7.55, 0.8), 62.8, 65.95, 'gunmetal-shine', bevel=0.4, seg=4)
+lever = plate('k-zoom', prof[::-1], 20.9, 30.5, 'satin', bevel=0.4, seg=3, matrix=cross)
+photo = plate('k-photo', rrect(C - 4.9, 11.9, C + 4.9, 15.7, 1.9), 62.8, 66.9, 'gunmetal-shine', bevel=0.75, seg=5)
+mode = plate('k-mode', rrect(C - 4.75, 4.65, C + 4.75, 7.55, 0.8), 62.8, 65.95, 'gunmetal-shine', bevel=0.4, seg=4)
 
 # ---- front ring, rubber grip and lens ----
 bezel = plate('bezel', section(0.25), 103.7, FRONT, 'chrome-dark', bevel=0.9, seg=4, matrix=along())
@@ -150,11 +151,12 @@ for r in (20.8, 19.2):
 cut(wall, left(42.4, 34.2, 63.2, 53.2, -0.55, 1, m='black', b=0.01, r=0.3))           # power panel lies a step lower
 cut(wall, left(12.6, 9.2, 40.8, 50.6, -1.05, 1, m='black', b=0.01, r=0.8))           # port bay
 well = []
-for y, z, r, h in ((57.2, 46, 1.9, 0.6), (49.2, 37.2, 1.9, 0.6)):
+keys = []
+for name, y, z, r in (('k-power', 57.2, 46, 1.9), ('k-light', 49.2, 37.2, 1.9)):
     cut(wall, disc(y, z, r + 0.25, -1.2, 1))
-    well.append(plate('key', circle(-y, z, r), -1.4, -0.3, 'black', bevel=0.25, seg=3, matrix=on('left', (-21.5, 0, 0))))
+    keys.append(plate(name, circle(-y, z, r), -1.4, -0.3, 'black', bevel=0.25, seg=3, matrix=on('left', (-21.5, 0, 0))))
 cut(wall, left(45.0, 44.2, 50.8, 47.2, -1.2, 1, m='dark', r=1.4, b=0.01))
-well.append(left(45.25, 44.45, 50.55, 46.95, -1.4, -0.3, r=1.2, b=0.25))
+keys.append(left(45.25, 44.45, 50.55, 46.95, -1.4, -0.3, r=1.2, b=0.25, name='k-play'))
 ports = []
 for z, m in ((44, 'jack-green'), (34, 'jack-red')):
     cut(wall, disc(30.6, z, 3.0, -9, 5))
@@ -222,12 +224,12 @@ quad('display', 'right', (-22.8 + 0.66, 0, 0), DISPLAY, 'display', turn)
 quad('display-glass', 'right', (-22.8 + 0.72, 0, 0), (gl[0] + 0.3, gl[1] + 0.3, gl[2] - 0.3, gl[3] - 0.3), 'glass-screen', turn)
 
 # ---- strap side ----
-stop_b = plate('start', rrect(0.6, 29.6, 10.4, 41.8, 1.6), -2.0, 1.1, 'bronze', bevel=0.7, seg=4, matrix=on('right', (20.6, 0, 0)))
+stop_b = plate('k-start', rrect(0.6, 29.6, 10.4, 41.8, 1.6), -2.0, 1.1, 'bronze', bevel=0.7, seg=4, matrix=on('right', (20.6, 0, 0)))
 stop_w = plate('start-well', rrect(0.2, 28.9, 11.5, 42.5, 1.6), -3, -0.9, 'black', bevel=0.05, matrix=on('right', (21.0, 0, 0)))
 def side_piece(outline, name, material, sink):
     piece = plate(name, section(-sink), -1, FRONT, material, bevel=0.01, matrix=along())
     return cut(piece, plate('keep', outline, -6, 10, material, bevel=0.01, matrix=on('right', (18, 0, 0))), how='INTERSECT')
-door = side_piece(rrect(18.2, 32.6, 32.6, 52.6, 0.7), 'door', 'plum-dark', 0.15)
+door = side_piece(rrect(18.2, 32.6, 32.6, 52.6, 0.7), 'port-door', 'plum-dark', 0.15)
 cut(door, plate('grip', rrect(30.0, 34, 32.0, 51.4, 0.4), -1, 10, 'black', bevel=0.01, matrix=on('right', (20.2, 0, 0))))
 soften(door, 0.25, 3)
 zoomplate = side_piece(rrect(91.0, 33.8, 103.0, 53.2, 1.2), 'zoom', 'gloss', 0.0)
@@ -324,19 +326,31 @@ for x, y in ((-17, 89.8), (-14.6, 35), (1.6, 37.4), (-3.4, 26), (10.6, 35), (15,
 soften(plate_b, 0.12)
 tongue = under(-13.6, 92.8, -3.0, 100.6, -1.2, 0.25, m='rubber', r=1.4, b=0.4)
 
+# ---- behind the covers ----
+on_side = lambda y, z: on('right', (19.0, y, z))
+jacks = [lathe('dc', [(-6, 1.3), (-0.4, 1.3), (-0.1, 1.6), (-0.1, 2.6), (-0.4, 2.9), (-6, 2.9)], 'jack-amber', on_side(25.4, 46.4), 40, close=False), lathe('dc-pin', [(-6, 0), (-6, 0.45), (-1, 0.45), (-0.8, 0)], 'nickel', on_side(25.4, 46.4), 16),
+         plate('av', rrect(-4.4, -2.1, 4.4, 2.1, 0.8), -5, -0.3, 'nickel', holes=[rrect(-3.9, -1.6, 3.9, 1.6, 0.5)], bevel=0.1, matrix=on_side(25.4, 38.4)), plate('av-tongue', rrect(-2.8, -0.4, 2.8, 0.4, 0.1), -5, -1.2, 'black', bevel=0.05, matrix=on_side(25.4, 38.4))]
+shoe = [box(-11.6, 77.0, 62.4, 6.6, 100.0, 63.4, r=0.6, m='nickel', b=0.1), box(-11.6, 77.0, 63.3, -9.0, 100, 64.4, r=0.4, m='nickel', b=0.1), box(4.0, 77.0, 63.3, 6.6, 100, 64.4, r=0.4, m='nickel', b=0.1), *[box(x, 90, 63.3, x + 1, 97, 63.7, r=0.2, m='solder-gold', b=0.05) for x in (-6, -3.5, -1)]]
+poles = [plate('poles', rrect(-14, 16, -8, 36, 0.6), 0.7, 1.4, 'black', bevel=0.1, matrix=on('back', (0, 0, 0))), *[plate('pole', rrect(-13, 18 + i * 5.6, -9, 20.4 + i * 5.6, 0.2), 1.2, 1.7, 'solder-gold', bevel=0.05, matrix=on('back', (0, 0, 0))) for i in range(3)]]
+cut(plate_b, under(-11, 8.4, 6.6, 21.6, -5, 3, m='dark', r=0.6, b=0.01))
+cut(shell, under(-11, 8.4, 6.6, 21.6, -6, 3, m='dark', r=0.6, b=0.01))
+card = under(-9.4, 11.6, 5.0, 18.0, -4.4, -2.4, m='stick-duo', r=0.3, b=0.15, name='card')
+pivots = {'door': (20.6, 33.0, 42.6), 'hatch': (-2.2, 23.1, 0.4), 'shoe': (0, 0, 0), 'cell': (0, 0, 0), 'usb': (0, 0, 0)}
+pivots = {k: empty(k, at) for k, at in pivots.items()}
+
 # ---- printing ----
 body = [shell, cover, panel, wall]
 decal('print-top', 'top', (-21.3, 49, 14, 102), (-24, 0, 24, 108), [shell, cover, chrome_seam], step=0.5, lift=0.07)
 decal('print-top2', 'top', (-11.3, 0.9, 6.3, 19.4), (-24, 0, 24, 108), [panel, photo, mode], material='print-top', step=0.4)
 decal('print-left', 'left', (-104.8, 40.6, -98.9, 45.8), (-108, 0, 0, 60), [gtile], material='print-left', step=1)
 decal('print-wall', 'left', (-84.6, 4.4, -0.8, 56.6), (-108, 0, 0, 60), [wall], material='print-left', step=0.6)
-decal('print-door', 'right', (18.6, 33, 29.6, 52), (0, 0, 108, 60), [door], material='print-right', step=1)
+decal('print-door', 'right', (18.6, 33, 29.6, 52), (0, 0, 108, 60), [door], material='print-right', step=1, parent=pivots['door'])
 decal('print-side', 'right', (0.6, 36, 17, 54), (0, 0, 108, 60), [shell], material='print-right', step=1)
 decal('print-side2', 'right', (60, 34, 90, 50), (0, 0, 108, 60), [shell], material='print-right', step=1)
 decal('print-zoom', 'right', (91.6, 34.4, 102.6, 52.6), (0, 0, 108, 60), [zoomplate], material='print-right', step=1)
 decal('print-window', 'back', (-11.2, 55.9, 6.3, 60.2), (-24, 0, 24, 66), [window], material='print-back', step=2)
 decal('print-charge', 'back', (5.5, 51.8, 17.2, 56.8), (-24, 0, 24, 66), [shell], material='print-back', step=2)
-decal('print-battery', 'back', (-18.5, 6, 3, 46), (-24, 0, 24, 66), [bat], material='print-back', step=0.3)
+decal('print-battery', 'back', (-18.5, 6, 3, 46), (-24, 0, 24, 66), [bat], material='print-back', step=0.3, parent=pivots['cell'])
 decal('print-bottom', 'bottom', (-7.8, 0.8, 20, 92), (-24, 0, 24, 108), [plate_b, door_b, latch], material='print-bottom', step=0.6)
 decal('print-lid', 'left', (-(y1 - 2), z0 + 5.5, -(y0 + 2), z1 - 3.2), (-87, 4, 0, 57.5), [skin], parent=turn, step=1)
 # lettering that runs round the filter
@@ -359,7 +373,10 @@ band('print-ring', 10.2, 13.8, 20.64, 120, 300, 'print-ring')
 print('LID back end', min((skin.matrix_world @ v.co).y for v in skin.data.vertices), 'BODY back end', min(v.co.y for v in shell.data.vertices), 'lid length', max(v.co.y for v in skin.data.vertices) - min(v.co.y for v in skin.data.vertices))
 
 # ---- gather ----
-fixed = join('body', [shell, cover, notch, chrome_seam, panel, panel_floor, *gates, slot_rim, dish, crest, lip, lever, photo, mode, fold, fold_edge, bezel, gap, face, rubber, gtile, neck, filt, bell, trim, iris, wall, *well, *ports, *screws, *hinge, stop_b, stop_w, door, zoomplate, web, pad, binding, *anchor, plug, tipn, *boot, lead, lead_root, window, charge, bat, bat_gap, plate_b, bush, door_b, latch, tongue])
+door, door_b = join('door-lid', [door], pivots['door']), join('hatch-lid', [door_b], pivots['hatch'])
+cover, bat, wire = join('shoe-lid', [cover, notch], pivots['shoe']), join('battery', [bat], pivots['cell']), join('usb-lead', [plug, tipn, *boot], pivots['usb'])
+loose = [lever, photo, mode, stop_b, *keys, door, door_b, cover, bat, wire, card, charge]
+fixed = join('body', [shell, chrome_seam, panel, panel_floor, *gates, slot_rim, dish, crest, lip, fold, fold_edge, bezel, gap, face, rubber, gtile, neck, filt, bell, trim, iris, wall, *well, *ports, *screws, *hinge, stop_w, zoomplate, web, pad, binding, *anchor, lead, lead_root, window, bat_gap, plate_b, bush, latch, tongue, *jacks, *shoe, *poles])
 hand = join('arm-part', [bracket, pinhole])
 lid = join('lid', [skin, tray, border])
 for o in list(bpy.data.objects):
@@ -368,7 +385,12 @@ if '--fast' not in sys.argv:
     # The screen sits apart meanwhile, or the ports behind it would stay black when it opens.
     root = hand.parent
     root.location.x -= 300
-    bake([fixed, hand, lid], 'camcorder-ao.webp', 2048, 64, 22, hide=[o for o in bpy.data.objects if o.name.startswith(('dome', 'inner', 'print', 'display'))])
+    for name in ('door', 'hatch', 'shoe', 'cell'):   # and so do the covers
+        pivots[name].location.y -= 400
+    bake([fixed, hand, lid, *loose], 'camcorder-ao.webp', 2048, 64, 22, hide=[o for o in bpy.data.objects if o.name.startswith(('dome', 'inner', 'print', 'display'))])
     root.location.x += 300
+    for name in ('door', 'hatch', 'shoe', 'cell'):
+        pivots[name].location.y += 400
+    bpy.context.view_layer.update()
     contact('camcorder')
 export('camcorder')

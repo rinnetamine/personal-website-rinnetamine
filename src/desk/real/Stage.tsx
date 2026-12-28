@@ -2,15 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import { Environment, SoftShadows, useGLTF, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { syncBeat } from '../audio';
-import { get, subscribe } from '../store';
+import { eyes, on, type Camera } from '../bus';
+import * as camcorder from '../devices/camcorder';
+import * as cybershot from '../devices/cybershot';
+import { keep } from '../film';
+import { get, setCyber, subscribe, type GadgetId } from '../store';
 import { aim, cam, pose, reduced, runFrame, TILT } from '../view';
-import { deskAt, LAMP, MODELS, type Model, type Parts } from './models';
+import { deskAt, LAMP, LEAN, MODELS, type Model, type Parts } from './models';
 import { paintLcd } from './lcd';
+import { Lens, room as makeRoom, type Eye } from './lens';
+import { plug } from './plugs';
 import { rig, toScene, type Hit } from './rig';
-import { drawStandby } from './standby';
 import { SCREENS } from './screens';
-import { deskMaterial, fuzz, makeMaterial, PRINTED, type Prints } from './surfaces';
+import { deskMaterial, fuzz, makeMaterial, PRINTED, SHADE, SHADED, type Prints } from './surfaces';
 
 /** The camera hangs far away, as a long lens does, so that shapes keep their proportions. */
 const FAR = 1900;
@@ -21,8 +28,27 @@ const SUN = new THREE.Vector3(-0.62, 1, -0.5).normalize(), REACH = 400;
 /** How high above the desk the lamp's light is thought to start, so that its pool reaches the devices. */
 const GLOW = 340;
 const rad = THREE.MathUtils.degToRad;
-const files = (name: string) => `/desk/${name}.glb`;
-const PICTURES = ['cam-view', ...PRINTED, ...[...MODELS.map((m) => m.file), 'lamp'].flatMap((n) => [`${n}-ao`, `${n}-contact`])];
+const NAMES = [...MODELS.map((m) => m.file), 'lamp'];
+/** Which printed sheets belong to a model, by the first letters of their names. */
+const SHEETS: Record<string, string> = { po33: 'po33-', camcorder: 'cam-', flipper: 'fl-', switch: 'sw-', cyber: 'cy-', psp: 'psp-', ds3: 'ds-' };
+const sheetsOf = (name: string) => [`${name}-ao`, ...PRINTED.filter((p) => p.startsWith(SHEETS[name] ?? '-'))];
+/** The desk opens with light copies, which look the same from up here. The full ones come when a device is wanted. */
+const FAR_PICTURES = [...new Set(NAMES.flatMap(sheetsOf))];
+
+function prepare(name: string, t: THREE.Texture) {
+  t.flipY = false;
+  t.anisotropy = 8;
+  t.colorSpace = /orm|height|ao|contact/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  if (name.startsWith('po33-cell')) { t.wrapT = THREE.RepeatWrapping; t.offset.y = 0.25; }
+  if (name.endsWith('-ao')) t.channel = 1;
+  t.needsUpdate = true;
+  return t;
+}
+async function loadFull(name: string) {
+  const pictures = new THREE.TextureLoader(), models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), sheets = sheetsOf(name);
+  const [{ scene }, ...made] = await Promise.all([models.loadAsync(`/desk/${name}.glb`), ...sheets.map((n) => pictures.loadAsync(`/desk/${n}.webp`))]);
+  return { file: scene, prints: Object.fromEntries(sheets.map((n, i) => [n, prepare(n, made[i])])) as Prints };
+}
 
 function mount(name: string, file: THREE.Object3D, prints: Prints, layer: number) {
   const root = file.clone(true);
@@ -45,7 +71,13 @@ function mount(name: string, file: THREE.Object3D, prints: Prints, layer: number
   return { root, parts, made };
 }
 
-interface Body { model: Model | null; layer: number; root: THREE.Object3D; parts: Parts; contact: THREE.Mesh }
+interface Body {
+  model: Model | null; name: string; layer: number; root: THREE.Object3D; parts: Parts; made: Record<string, THREE.Material>; contact: THREE.Mesh; screens: Screen[];
+  /** How it lies on the desk right now: its middle in millimetres, how far it is turned, leans back and is lifted. */
+  now: { x: number; z: number; yaw: number; prop: number; lift: number };
+  full: boolean;
+}
+interface Screen { device: string; fps: number; last: number; paint: (at: number) => void }
 
 const FLAT = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 1., 1.); }';
 /** Spreads the desk behind a device in hand like an open lens does. Drawn once, whenever that desk changes. */
@@ -88,58 +120,21 @@ const STUDIO = {
     }`,
 };
 
+/** Slow computers do without thin clear coats. */
+const level = (b: Body, quality: number) => b.root.traverse((o) => {
+  if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshPhysicalMaterial)) return;
+  const coat: number = (o.material.userData.coat ??= o.material.clearcoat), now = quality < 2 && coat < 1 ? 0 : coat;
+  if (o.material.clearcoat !== now) { o.material.clearcoat = now; o.material.needsUpdate = true; }
+});
+
 export function Stage() {
   const { gl, scene } = useThree();
   const [quality, setQuality] = useState(rig.quality);
-  const prints = useTexture(Object.fromEntries(PICTURES.map((n) => [n, `/desk/${n}.webp`]))) as Prints;
-  const gltf = useGLTF([...MODELS.map((m) => files(m.file)), files('lamp')]);
+  const far = useTexture(Object.fromEntries([...FAR_PICTURES.map((n) => [n, `/desk/far/${n}.webp`]), ...NAMES.map((n) => [`${n}-contact`, `/desk/${n}-contact.webp`])])) as Prints;
+  const gltf = useGLTF(NAMES.map((n) => `/desk/far/${n}.glb`));
 
   const [world] = useState(() => {
-    for (const [name, t] of Object.entries(prints)) {
-      t.flipY = false;
-      t.anisotropy = 8;
-      t.colorSpace = /orm|height|ao|contact/.test(name) ? THREE.NoColorSpace : THREE.SRGBColorSpace;
-      if (name.startsWith('po33-cell')) { t.wrapT = THREE.RepeatWrapping; t.offset.y = 0.25; }
-      if (name.endsWith('-ao')) t.channel = 1;
-      t.needsUpdate = true;
-    }
-    const make = (model: Model | null, name: string, x: number, y: number, i: number): Body => {
-      const layer = model ? i + 1 : 0;
-      const { root, parts } = mount(name, gltf[i].scene, prints, layer);
-      const [l, r, b, t] = model?.contact ?? [-60, 133.8, -66.4, 60.5];
-      const contact = new THREE.Mesh(new THREE.PlaneGeometry(r - l, t - b).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c1826', alphaMap: prints[`${name}-contact`], transparent: true, depthWrite: false }));
-      // The picture is light where the desk is open, so what it shows is turned round into cover. It fades out before its own edge.
-      (contact.material as THREE.Material).onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', `vec2 rim = min(vAlphaMapUv, 1. - vAlphaMapUv) * vec2(${(r - l).toFixed(1)}, ${(t - b).toFixed(1)}); diffuseColor.a *= pow(1. - texture2D(alphaMap, vec2(vAlphaMapUv.x, 1. - vAlphaMapUv.y)).g, 1.15) * smoothstep(1., 26., rim.x) * smoothstep(1., 26., rim.y);`); };
-      (contact.material as THREE.Material).customProgramCacheKey = () => name;
-      const [dx, dz] = deskAt(x, y), [mx, my] = model?.middle ?? [0, 0];
-      contact.position.set(dx - mx + (l + r) / 2, 0.05, dz + my - (b + t) / 2);
-      root.position.set(dx - mx, 0, dz + my);
-      return { model, layer, root, parts, contact };
-    };
-    const bodies = [...MODELS.map((m, i) => make(m, m.file, m.x, m.y, i)), make(null, 'lamp', LAMP.x, LAMP.y, MODELS.length)];
-
-    // PO-33: lights that shine, and a display with a depth of its own
-    const po = bodies[0].parts;
-    const red = new THREE.MeshStandardMaterial({ color: '#5a0a08', emissive: '#ff2a16', emissiveIntensity: 1.9 });
-    const pale = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.25, clearcoat: 0.6 });
-    const clear = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
-    const halo = document.createElement('canvas');
-    halo.width = halo.height = 64;
-    const h = halo.getContext('2d')!, spread = h.createRadialGradient(32, 32, 2, 32, 32, 32);
-    spread.addColorStop(0, 'rgba(255,60,30,.75)'); spread.addColorStop(0.25, 'rgba(255,40,20,.28)'); spread.addColorStop(1, 'rgba(255,30,10,0)');
-    h.fillStyle = spread; h.fillRect(0, 0, 64, 64);
-    const glow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    for (let i = 0; i < 23; i++) {
-      const led = po[`led-${i}`] as THREE.Mesh;
-      led.material = i === 20 || i === 22 ? clear : pale;
-      const lit = led.clone();
-      lit.material = red;
-      const shine = new THREE.Mesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), glow);
-      shine.position.copy(led.position).add({ x: 0, y: 0.9, z: 0 } as THREE.Vector3);
-      shine.layers.set(1); shine.renderOrder = 2;
-      led.parent!.add(lit, shine);
-      po[`lit-${i}`] = lit; po[`glow-${i}`] = shine;
-    }
+    Object.entries(far).forEach(([name, t]) => prepare(name, t));
     const picture = (w: number, hgt: number) => {
       const c = document.createElement('canvas');
       c.width = w; c.height = hgt;
@@ -147,34 +142,91 @@ export function Stage() {
       t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
       return { g: c.getContext('2d')!, t };
     };
-    const lcd = picture(1224, 498), view = picture(960, 540);
-    const paper = new THREE.MeshPhysicalMaterial({ color: '#454549', roughness: 0.85, specularIntensity: 0.25, emissive: '#454549', emissiveIntensity: 0.1 });
-    // The ink floats above the paper, so it throws a faint second picture on it.
-    paper.map = null;
-    const shadow = new THREE.MeshBasicMaterial({ map: lcd.t, transparent: true, opacity: 0.28, depthWrite: false });
-    (po.lcd as THREE.Mesh).material = paper;
-    const under = (po['lcd-ink'] as THREE.Mesh).clone();
-    under.material = shadow; under.position.y -= 0.36; under.renderOrder = 1; under.castShadow = false;
-    po['lcd-ink'].parent!.add(under);
-    Object.assign(po['lcd-ink'], { material: new THREE.MeshStandardMaterial({ map: lcd.t, transparent: true, depthWrite: false, roughness: 0.6 }), renderOrder: 2, castShadow: false });
-    const show = bodies[1].parts.display as THREE.Mesh;
-    show.material = new THREE.MeshBasicMaterial({ map: view.t, toneMapped: false });
-    show.castShadow = false;
+    const lcd = picture(1224, 498);
+    const lenses: Record<Camera, Lens> = { camcorder: new Lens(640, 360), cybershot: new Lens(640, 360) };
+    const pictures: Record<string, ReturnType<typeof picture>> = {};
+    const display = (part: THREE.Mesh, name: string, w: number, h: number) => {
+      const p = (pictures[name] ??= picture(w, h));
+      part.material = new THREE.MeshBasicMaterial({ map: p.t, toneMapped: false });
+      part.castShadow = false;
+      return p;
+    };
+    const halo = document.createElement('canvas');
+    halo.width = halo.height = 64;
+    const h = halo.getContext('2d')!, spread = h.createRadialGradient(32, 32, 2, 32, 32, 32);
+    spread.addColorStop(0, 'rgba(255,60,30,.75)'); spread.addColorStop(0.25, 'rgba(255,40,20,.28)'); spread.addColorStop(1, 'rgba(255,30,10,0)');
+    h.fillStyle = spread; h.fillRect(0, 0, 64, 64);
 
-    // The fisheye's coating swallows most of what is behind it.
-    const dome = bodies[1].parts.dome as THREE.Mesh, coat = dome.clone();
-    coat.material = new THREE.MeshBasicMaterial({ color: '#060a17', transparent: true, opacity: 0.86, depthWrite: false });
-    coat.renderOrder = 2; coat.castShadow = false;
-    dome.parent!.add(coat);
-
-    const screens = Object.entries(SCREENS).flatMap(([part, screen]) => {
-      const own = bodies.find((b) => b.model?.id === screen.device)?.parts[part] as THREE.Mesh | undefined;
-      if (!own) return [];
-      const { g, t } = picture(screen.w, screen.h);
-      own.material = new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
-      own.castShadow = false;
-      return { ...screen, last: -1e9, paint(at: number) { g.setTransform(screen.k, 0, 0, screen.k, 0, 0); screen.draw(g, at); t.needsUpdate = rig.dirty = true; } };
-    });
+    /** Gives a freshly loaded model its lights, displays and plugs. */
+    const dress = (body: Body) => {
+      const { parts, model } = body;
+      if (model?.id === 'po33') {
+        // lights that shine, and a display with a depth of its own
+        const red = new THREE.MeshStandardMaterial({ color: '#5a0a08', emissive: '#ff2a16', emissiveIntensity: 1.9 });
+        const pale = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.25, clearcoat: 0.6 });
+        const clear = new THREE.MeshPhysicalMaterial({ color: '#d8cfc4', roughness: 0.2, transparent: true, opacity: 0.22, depthWrite: false });
+        const glow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(halo), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+        for (let i = 0; i < 23; i++) {
+          const led = parts[`led-${i}`] as THREE.Mesh;
+          led.material = i === 20 || i === 22 ? clear : pale;
+          const lit = led.clone();
+          lit.material = red;
+          const shine = new THREE.Mesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), glow);
+          shine.position.copy(led.position).add({ x: 0, y: 0.9, z: 0 } as THREE.Vector3);
+          shine.layers.set(1); shine.renderOrder = 2;
+          led.parent!.add(lit, shine);
+          parts[`lit-${i}`] = lit; parts[`glow-${i}`] = shine;
+        }
+        // The ink floats above the paper, so it throws a faint second picture on it.
+        const ink = parts['lcd-ink'] as THREE.Mesh, under = ink.clone();
+        (parts.lcd as THREE.Mesh).material = new THREE.MeshPhysicalMaterial({ color: '#454549', roughness: 0.85, specularIntensity: 0.25, emissive: '#454549', emissiveIntensity: 0.1 });
+        under.material = new THREE.MeshBasicMaterial({ map: lcd.t, transparent: true, opacity: 0.28, depthWrite: false });
+        under.position.y -= 0.36; under.renderOrder = 1; under.castShadow = false;
+        ink.parent!.add(under);
+        Object.assign(ink, { material: new THREE.MeshStandardMaterial({ map: lcd.t, transparent: true, depthWrite: false, roughness: 0.6 }), renderOrder: 2, castShadow: false });
+      }
+      if (model?.id === 'camcorder') {
+        const { g, t } = display(parts.display as THREE.Mesh, 'display', 960, 540);
+        body.screens.push({ device: 'camcorder', fps: 15, last: -1e9, paint(at) { g.setTransform(2, 0, 0, 2, 0, 0); camcorder.draw(g, get(), lenses.camcorder.picture, at); t.needsUpdate = rig.dirty = true; } });
+        // The fisheye's coating swallows most of what is behind it.
+        const dome = parts.dome as THREE.Mesh, coat = dome.clone();
+        coat.material = new THREE.MeshBasicMaterial({ color: '#060a17', transparent: true, opacity: 0.86, depthWrite: false });
+        coat.renderOrder = 2; coat.castShadow = false;
+        dome.parent!.add(coat);
+      }
+      if (model?.id === 'cybershot') {
+        // The cover is drawn nearer than it is, which must stop where it lies behind the body.
+        const front = new THREE.Vector3();
+        parts.slide.traverse((o) => { if (o instanceof THREE.Mesh) o.onBeforeRender = (_gl, _scene, camera, _geometry, material) => { material.polygonOffset = o.parent!.worldToLocal(front.setFromMatrixPosition(camera.matrixWorld)).y > 10; }; });
+        const { g, t } = display(parts['screen-cyber'] as THREE.Mesh, 'screen-cyber', 960, 540);
+        body.screens.push({ device: 'cybershot', fps: 15, last: -1e9, paint(at) { g.setTransform(3, 0, 0, 3, 0, 0); cybershot.draw(g, get(), lenses.cybershot.picture, at); t.needsUpdate = rig.dirty = true; } });
+      }
+      for (const [part, screen] of Object.entries(SCREENS)) if (screen.device === model?.id) {
+        const { g, t } = display(parts[part] as THREE.Mesh, part, screen.w, screen.h);
+        body.screens.push({ ...screen, last: -1e9, paint(at) { g.setTransform(screen.k, 0, 0, screen.k, 0, 0); screen.draw(g, at / 1000); t.needsUpdate = rig.dirty = true; } });
+      }
+      const ports = model?.id === 'camcorder' ? camcorder.PORTS : model?.id === 'cybershot' ? cybershot.PORTS : [];
+      ports.forEach((port, i) => { const p = plug(port, body.layer); body.root.add(p); parts[`plug-${i}`] = p; });
+      // Rest positions of the pivots, so that a control can be given in the device's own millimetres.
+      body.root.position.set(0, 0, 0); body.root.quaternion.identity(); body.root.updateMatrixWorld(true);
+      Object.values(parts).forEach((p) => { p.userData.base ??= p.getWorldPosition(new THREE.Vector3()); });
+      body.root.traverse((o) => { if (o instanceof THREE.Light) o.layers.enableAll(); });
+    };
+    const make = (model: Model | null, name: string, i: number): Body => {
+      const layer = model ? i + 1 : 0;
+      const { root, parts, made } = mount(name, gltf[i].scene, far, layer);
+      const [l, r, b, t] = model?.contact ?? [-60, 133.8, -66.4, 60.5];
+      const contact = new THREE.Mesh(new THREE.PlaneGeometry(r - l, t - b).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c1826', alphaMap: far[`${name}-contact`], transparent: true, depthWrite: false }));
+      // The picture is light where the desk is open, so what it shows is turned round into cover. It fades out before its own edge.
+      (contact.material as THREE.Material).onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', `vec2 rim = min(vAlphaMapUv, 1. - vAlphaMapUv) * vec2(${(r - l).toFixed(1)}, ${(t - b).toFixed(1)}); diffuseColor.a *= pow(1. - texture2D(alphaMap, vec2(vAlphaMapUv.x, 1. - vAlphaMapUv.y)).g, 1.15) * smoothstep(1., 26., rim.x) * smoothstep(1., 26., rim.y);`); };
+      (contact.material as THREE.Material).customProgramCacheKey = () => name;
+      const [x, z] = model ? deskAt(...get().at[model.id]) : deskAt(LAMP.x, LAMP.y);
+      const body: Body = { model, name, layer, root, parts, made, contact, screens: [], now: { x, z, yaw: 0, prop: 0, lift: 0 }, full: false };
+      dress(body);
+      if (!model) { root.position.set(x, 0, z); contact.position.set(x + (l + r) / 2, 0.05, z - (b + t) / 2); }
+      return body;
+    };
+    const bodies = [...MODELS.map((m, i) => make(m, m.file, i)), make(null, 'lamp', MODELS.length)];
 
     // lamp
     const lamp = bodies[MODELS.length].parts;
@@ -184,10 +236,10 @@ export function Stage() {
     lamp.pilot && ((lamp.pilot as THREE.Mesh).material = pilot);
     [lamp.bulb].forEach((o) => { if (o) o.castShadow = false; });
 
-    const surface = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), deskMaterial());
+    const shade = new THREE.WebGLRenderTarget(2048, Math.round((2048 * SHADED[1]) / SHADED[0]), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const surface = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), deskMaterial(shade.texture));
     const uv = surface.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2400, uv.getY(i) * 2400);
-    surface.receiveShadow = true;
 
     const shaded = (l: THREE.SpotLight, size: number, near: number, far: number) => {
       l.castShadow = true;
@@ -208,32 +260,44 @@ export function Stage() {
     const fill = new THREE.DirectionalLight('#e4e0ff', 1);
     fill.position.set(1, 0.9, 0.9); fill.layers.enableAll();
 
-    const sheet = (shader: typeof BLUR | typeof BACKDROP) => {
+    const sheet = (shader: typeof BLUR | typeof BACKDROP | typeof SHADE) => {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms), depthTest: false, depthWrite: false }));
       mesh.frustumCulled = false;
       return mesh;
     };
-    const quad = sheet(BACKDROP), smear = sheet(BLUR);
+    const quad = sheet(BACKDROP), smear = sheet(BLUR), shadows = sheet(SHADE);
     const back = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const soft = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     const wide = new THREE.PerspectiveCamera(20, 1, 800, 3200), hand = new THREE.PerspectiveCamera(20, 1, 300, 2600);
     hand.layers.disableAll();
-    return { bodies, screens, lcd, view, surface, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
+    const behind = makeRoom();
+    return { bodies, dress, lenses, behind, lcd, surface, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
   });
 
   const lcdSource = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    const { bodies, screens, lcd, view, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
+    const { bodies, dress, lenses, behind, lcd, shade, shadows, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
     lcdSource.current = document.querySelector('#lcd-source');
-    const paintAll = () => screens.forEach((p) => p.paint(0));
+    const paintAll = () => bodies.forEach((b) => b.screens.forEach((p) => p.paint(performance.now())));
     paintAll();
     void document.fonts.ready.then(() => { paintAll(); rig.desk = true; });
-    const stopWatching = subscribe(() => { rig.dirty = true; if (get().held !== 'po33' && get().playing) rig.desk = true; });
+    let was = get();
+    const stopWatching = subscribe(() => {
+      const s = get();
+      rig.dirty = true;
+      if ((s.held !== 'po33' && s.playing) || s.at !== was.at || s.lid !== was.lid || s.open !== was.open || (s.camcorder.light !== was.camcorder.light)) rig.desk = true;
+      was = s;
+    });
+    // What happened to the light: a flash is one soft pulse, and a dim one where movement is not wanted.
+    let flashed = -1e9;
+    const stopFlashes = on('flash', () => { flashed = performance.now(); rig.dirty = rig.desk = true; });
+    const pulse = (now: number) => { const t = now - flashed; return t > 700 ? 0 : (reduced.matches ? 0.18 : 1) * Math.min(1, t / 60) * Math.exp(-Math.max(0, t - 60) / 130); };
     const settings = { hand: 0, zoom: 1, lookX: 0, lookY: 0, size: [60, 123, 26] as number[], pitch: 0, yaw: 0, roll: 0, swayX: 0, swayY: 0, light: 1 };
-    let inHand: Body | null = null, wasView = '', wasLid = '', lastLcd: unknown[] = [], last = performance.now(), live = 0, clock = 0, slow = 0, fast = 0, patience = 90, calm = performance.now() + 2500, sceneOf = '';
-    const spot = new THREE.Vector3(), eye = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion(), v = new THREE.Vector3(), way = new THREE.Vector3(), middle = new THREE.Vector3(), moved = new THREE.Vector3();
-    const X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1), ray = new THREE.Raycaster();
+    const speck = new THREE.WebGLRenderTarget(1, 1);
+    let inHand: Body | null = null, wasView = '', wasOff = '', lastLcd: unknown[] = [], last = performance.now(), stale = false, shadedAt = 0, slow = 0, fast = 0, patience = 90, calm = performance.now() + 2500, sceneOf = '';
+    const rest = new THREE.Quaternion(), spot = new THREE.Vector3(), eye = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion(), v = new THREE.Vector3(), way = new THREE.Vector3(), middle = new THREE.Vector3(), moved = new THREE.Vector3();
+    const X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1), ray = new THREE.Raycaster(), lean = new THREE.Matrix4();
     const uprighted = new THREE.Quaternion().setFromAxisAngle(X1, Math.PI / 2);
 
     rig.onDevice = (x, y) => {
@@ -271,15 +335,128 @@ export function Stage() {
       if (el.style.display !== off) el.style.display = off;
     };
 
+    /** Everything that lights the desk. A camera's flash and its video light come from the front. */
+    const lights = (burst: number) => {
+      const { light } = settings, video = get().camcorder.light && camcorder.powered() ? 0.35 : 0;
+      deskSun.intensity = 2.7e5 * light;
+      fill.intensity = (inHand ? 0.3 : 0.5) * light + video + burst * 3.2;
+      scene.environmentIntensity = 0.03 + 0.5 * light + video * 0.3 + burst * 0.9;
+    };
+    const shadeDesk = () => {
+        // The depth picture is made by drawing anything at all with the lamp on.
+        deskSun.visible = true; handSun.visible = false;
+        wide.layers.enableAll();
+        if (inHand) wide.layers.disable(inHand.layer);
+        gl.setRenderTarget(speck); gl.render(scene, wide);
+        const u = shadows.material.uniforms, { near, far, fov } = deskSun.shadow.camera as THREE.PerspectiveCamera;
+        u.map.value = deskSun.shadow.map!.texture; u.matrix.value.copy(deskSun.shadow.matrix); u.near.value = near; u.far.value = far; u.reach.value = Math.tan(rad(fov / 2));
+        gl.setRenderTarget(shade); gl.render(shadows, wide);
+        gl.setRenderTarget(null);
+    };
+
+    // ---- the two lenses ----
+    const eyeOf = (body: Body): Eye => {
+      const { lens, id } = body.model!, s = get(), { at, way: ahead, up, half, fisheye, height } = lens!;
+      const y = toScene(...up), z = toScene(...ahead).negate(), turnIn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+      body.root.updateMatrixWorld(true);
+      const point = body.root.localToWorld(toScene(...at));
+      // In hand it hovers above its place on the desk, at arm's length.
+      if (body === inHand) point.set(body.now.x, height, body.now.z + (id === 'camcorder' ? 60 : 0));
+      const turn = body.root.getWorldQuaternion(new THREE.Quaternion()).multiply(turnIn);
+      // The sampler lies flat, below what a lens on the desk can see. Beside it the Cyber-shot looks as if it were held up over it.
+      if (id === 'cybershot' && body !== inHand && s.pairs.includes('photo sound')) {
+        const { now } = bodyOf('po33');
+        point.set(now.x + (point.x - now.x) * 0.6, height * 0.6, now.z + 60);
+        turn.setFromRotationMatrix(new THREE.Matrix4().lookAt(point, new THREE.Vector3(now.x, 0, now.z), new THREE.Vector3(0, 1, 0)));
+      }
+      return { at: point, turn, half, fisheye, hide: body.layer, zoom: id === 'camcorder' ? 1 + s.camcorder.zoom * 16 : 1 + s.cybershot.zoom * 2, bright: id === 'cybershot' ? 2 ** s.cybershot.ev : 1 };
+    };
+    const see = (lens: Lens, eye: Eye, burst: number) => {
+      if (deskSun.shadow.needsUpdate) shadeDesk();
+      const room = scene.environmentIntensity, sun = [deskSun.visible, handSun.visible];
+      lights(burst);
+      deskSun.visible = true; handSun.visible = false;
+      behind.mesh.visible = true; behind.mesh.position.set(0, -40, 0); behind.material.uniforms.light.value = settings.light + burst * 0.5;
+      const done = lens.look(gl, scene, eye);
+      behind.mesh.visible = false;
+      [deskSun.visible, handSun.visible] = sun;
+      scene.environmentIntensity = room;
+      return done;
+    };
+    const still = new Lens(960, 540);
+    let queue: Promise<unknown> = Promise.resolve();
+    const photograph = async (eye: Eye, flash: boolean) => {
+      await see(still, eye, flash ? 1 : 0);
+      const copy = Object.assign(document.createElement('canvas'), { width: 960, height: 540 });
+      copy.getContext('2d')!.drawImage(still.picture, 0, 0);
+      return copy;
+    };
+    const bodyOf = (id: GadgetId) => bodies.find((b) => b.model?.id === id)!;
+    // One photo after the other, since they share one darkroom.
+    eyes.shoot = (camera, flash) => { const next = queue.then(() => photograph(eyeOf(bodyOf(camera)), flash)); queue = next.catch(() => null); return next; };
+    /** The Cyber-shot has one photo on it from the start: this desk, taken from above. */
+    const firstPhoto = async () => {
+      const eye = eyeOf(bodyOf('cybershot'));
+      const from = new THREE.Vector3(90, 620, 430), to = new THREE.Vector3(12, 0, 6);
+      eye.at = from; eye.turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(from, to, new THREE.Vector3(0, 1, 0))); eye.zoom = 1; eye.half = 15.5; eye.hide = 31; eye.bright = 1;
+      const id = keep(await photograph(eye, false));
+      setCyber({ photos: [id, ...get().cybershot.photos] });
+      paintAll();
+      rig.desk = rig.dirty = true;
+    };
+    const dolphin = new THREE.Vector3();
+    /** Lets each lens look as often as its screen needs. */
+    const lookAround = (now: number, s: ReturnType<typeof get>) => {
+      for (const [camera, device] of [['camcorder', camcorder], ['cybershot', cybershot]] as const) {
+        const lens = lenses[camera], own = seenAt[camera];
+        if (lens.busy || !device.looking(s) || now - own.at < own.every) continue;
+        own.at = now;
+        lens.sharp = rig.quality > 1 ? 1 : 0.5;
+        void see(lens, eyeOf(bodyOf(camera)), pulse(now)).then(() => {
+          // Fifteen pictures a second, or as many as leave the computer time for the rest.
+          own.every = Math.max(66, 2.5 * (performance.now() - now));
+          device.seen(lens.picture);
+          bodyOf(camera).screens.forEach((p) => p.paint(performance.now()));
+          if (inHand && s.held !== camera && now - own.back > behindEvery()) { own.back = now; rig.desk = true; }
+        });
+        if (camera === 'cybershot') {
+          const spot = lens.find(bodyOf('flipper').root.localToWorld(dolphin.set(-14, 26, 0)));
+          cybershot.face.at = spot && { x: spot.x, y: spot.y, size: Math.min(0.5, 42 / spot.far * (1 + s.cybershot.zoom * 2)) };
+        }
+      }
+    };
+    /** The blurred desk behind a device in hand is the most work to draw again. */
+    const behindEvery = () => (rig.quality > 1 ? 400 : 3000);
+    const seenAt = { camcorder: { at: 0, back: 0, every: 66 }, cybershot: { at: 0, back: 0, every: 66 } };
+
+    // ---- full detail ----
+    const wanted = new Set<string>();
+    /** Fetches a device's full model and pictures once, and swaps them in when they are here. */
+    rig.detail = (id) => {
+      const body = bodyOf(id);
+      if (!body || wanted.has(id)) return;
+      wanted.add(id);
+      loadFull(body.name).then(({ file, prints }) => {
+        const old = body.root, { root, parts, made } = mount(body.name, file, prints, body.layer);
+        Object.assign(body, { root, parts, made, screens: [], full: true });
+        dress(body);
+        if (old.parent) { old.parent.add(root); old.parent.remove(old); }
+        level(body, rig.quality);
+        body.screens.forEach((p) => p.paint(performance.now()));
+        if (body !== inHand) settle(body);
+        deskSun.shadow.needsUpdate = rig.dirty = rig.desk = true;
+        rig.details.add(id);
+      }).catch(() => wanted.delete(id));   // without the network it stays as it is, and the next touch tries again
+    };
+
     const draw = (ms: number) => {
       const s = get();
-      const { light } = settings;
-      deskSun.intensity = 2.7e5 * light;
+      const { light } = settings, burst = pulse(performance.now());
+      lights(burst);
       handSun.intensity = 2.1 * REACH ** 2 * light;
-      fill.intensity = (inHand ? 0.3 : 0.5) * light;
-      scene.environmentIntensity = 0.03 + 0.5 * light;
       bulb.emissiveIntensity = 3 * light;
       pilot.emissiveIntensity = s.lamp ? 0.35 : 2.2;
+      if (deskSun.shadow.needsUpdate) shadeDesk();
       const all = !inHand;
       wide.layers.enableAll();
       if (inHand) wide.layers.disable(inHand.layer);
@@ -317,7 +494,7 @@ export function Stage() {
       }
       rig.frames++;
       rig.dirty = false;
-      if (!rig.ready) { rig.ready = true; calm = performance.now() + 1500; dispatchEvent(new Event('desk-ready')); }
+      if (!rig.ready) { rig.ready = true; void firstPhoto(); calm = performance.now() + 1500; dispatchEvent(new Event('desk-ready')); }
       rig.hits.forEach(place);
 
       // Slow computers lose soft shadows first, then glass, and sharpness last.
@@ -349,21 +526,23 @@ export function Stage() {
       };
 
       // who is in hand
-      const wanted = bodies.find((b) => b.model && b.model.id === s.held) ?? null;
-      if (wanted && inHand !== wanted) {
+      const held = bodies.find((b) => b.model && b.model.id === s.held) ?? null;
+      if (held && inHand !== held) {
         if (inHand) settle(inHand);
-        inHand = wanted;
-        const [x, y] = [wanted.model!.x, wanted.model!.y], [dx, dz] = deskAt(x, y);
-        spot.set(dx, wanted.model!.middle[2], dz);
+        inHand = held;
+        rig.detail(held.model!.id);
         Object.assign(settings, { hand: 0, zoom: 1, lookX: 0, lookY: 0, pitch: 0, yaw: 0, roll: 0 });
         deskSun.shadow.needsUpdate = rig.desk = true;
       }
-      if (wanted && `${s.held}${s.view}` !== wasView) aim(s.view, wanted.model!.rolls?.[s.view] ?? 0);
-      if (wanted?.model!.id === 'camcorder' && s.lid && `${s.held}${s.lid}` !== wasLid) aim('front', 0), pose.pitch = 55, pose.yaw = 4;
-      wasLid = `${s.held}${s.lid}`;
-      wasView = `${s.held}${s.view}`;
-      settings.hand = step(settings.hand, wanted ? 1 : 0, 110);
-      if (inHand && !wanted && settings.hand === 0) { settle(inHand); inHand = null; deskSun.shadow.needsUpdate = true; moving = true; }
+      const lidOut = held?.model!.id === 'camcorder' && s.lid > 0;
+      if (held && `${s.held}${s.view}${lidOut}` !== wasView) {
+        aim(s.view, held.model!.rolls?.[s.view] ?? 0);
+        // With its screen out, the camcorder is seen from where you would film.
+        if (lidOut && s.view === 'front') { pose.pitch = 55; pose.yaw = 4; }
+      }
+      wasView = `${s.held}${s.view}${lidOut}`;
+      settings.hand = step(settings.hand, held ? 1 : 0, 110);
+      if (inHand && !held && settings.hand === 0) { settle(inHand); inHand = null; deskSun.shadow.needsUpdate = true; moving = true; }
 
       // parts of the devices
       const ease = (part: THREE.Object3D, key: string, to: number, apply: (n: number) => void, speed = 90) => {
@@ -374,7 +553,21 @@ export function Stage() {
         moving = true;
         apply(next);
       };
-      for (const b of bodies) b.model?.pose(b.parts, s, ease);
+      let shifted = false;
+      const poseOf = (part: THREE.Object3D, key: string, to: number, apply: (n: number) => void, speed?: number) => { const from = part.userData[key]; ease(part, key, to, apply, speed); if (from !== part.userData[key] && key !== 'press' && key !== 'push') shifted = true; };
+      for (const b of bodies) if (b.model) {
+        b.model.pose(b.parts, s, poseOf, b.made);
+        (b.model.id === 'camcorder' ? camcorder.PORTS : b.model.id === 'cybershot' ? cybershot.PORTS : []).forEach((port, i) => { const seen = port.on(s); if (b.parts[`plug-${i}`].visible !== seen) { b.parts[`plug-${i}`].visible = seen; shifted = moving = true; } });
+        // to its place on the desk
+        const n = b.now, rest = b.model.rest?.(s) ?? { prop: 0, lift: 0 }, [tx, tz] = deskAt(...s.at[b.model.id]), mine = s.dragging === b.model.id;
+        const before = `${n.x}${n.z}${n.yaw}${n.prop}${n.lift}`;
+        n.x = mine ? tx : step(n.x, tx, 80, 0.05); n.z = mine ? tz : step(n.z, tz, 80, 0.05);
+        n.yaw = step(n.yaw, s.yaw[b.model.id] ?? 0, 150, 0.05); n.prop = step(n.prop, rest.prop, 130, 0.002); n.lift = step(n.lift, rest.lift + (mine ? 14 : 0), 70, 0.05);
+        if (before !== `${n.x}${n.z}${n.yaw}${n.prop}${n.lift}`) { shifted = moving = true; if (b !== inHand) settle(b); }
+      }
+      if (shifted) { rig.desk = true; stale = true; }
+      // Slow computers draw the shadows of a moving device less often.
+      if (stale && (rig.quality > 1 || !moving || now - shadedAt > 250)) { stale = false; shadedAt = now; deskSun.shadow.needsUpdate = rig.dirty = true; }
       if (!reduced.matches && inHand?.model!.spin?.(inHand.parts, s, dt)) moving = true;
       const rocker = bodies[bodies.length - 1].parts.rocker;
       ease(rocker, 'tip', s.lamp ? 1 : -1, (n) => { rocker.rotation.x = n * 0.16; }, 30);
@@ -414,12 +607,13 @@ export function Stage() {
         hand.layers.set(inHand.layer);
         // from its place on the desk to a point in front of the camera
         const t = settings.hand;
+        lie(inHand, spot, rest);
         way.set(settings.lookX, -settings.lookY + ((room - 126) / 2 / fit), -NEAR).applyQuaternion(hand.quaternion).add(hand.position);
         way.lerpVectors(spot, way, t);
         // On screen, a turn is: roll around the line of sight, then pitch, then yaw.
         q.setFromAxisAngle(Z1, -rad(settings.roll)).multiply(turn.setFromAxisAngle(X1, -rad(settings.pitch + settings.swayX * 0.7))).multiply(turn.setFromAxisAngle(Y1, rad(settings.yaw + settings.swayY * 0.7)));
         q.premultiply(hand.quaternion).multiply(uprighted);
-        root.quaternion.identity().slerp(q, t);
+        root.quaternion.copy(rest).slerp(q, t);
         const [sx, sy] = model!.shift?.(s) ?? [0, 0];
         moved.copy(toScene(sx, sy, 0));
         if (moved.distanceTo(middle) > 0.1) moving = true;
@@ -432,9 +626,11 @@ export function Stage() {
       for (const b of bodies) if (b.model) {
         const there = b === inHand ? 1 - settings.hand : 1;
         (b.contact.material as THREE.Material).opacity = 0.8 * there * (0.4 + 0.6 * settings.light);
-        const { contact: [, , low, high], middle: [, my], squash } = b.model, k = squash?.(s) ?? 1;
-        b.contact.scale.z = k;
-        b.contact.position.z = deskAt(b.model.x, b.model.y)[1] + my - low - ((high - low) * k) / 2;
+        const { contact: [left, right, low, high], middle: [mx, my], squash } = b.model, k = squash?.(s) ?? 1, { now: n } = b;
+        // Standing up, it touches the desk along one edge only.
+        (b.contact.material as THREE.Material).opacity *= (1 - 0.75 * n.prop) * Math.max(0, 1 - n.lift / 30);
+        b.contact.scale.z = k; b.contact.rotation.y = rad(n.yaw);
+        b.contact.position.set((left + right) / 2 - mx, 0.05, my - low - ((high - low) * k) / 2).applyAxisAngle(Y1, rad(n.yaw)).add({ x: n.x, y: 0, z: n.z } as THREE.Vector3);
         b.contact.visible = there > 0.01 && b !== inHand;
       }
 
@@ -447,30 +643,36 @@ export function Stage() {
         // The SVG is redrawn by React first.
         requestAnimationFrame(() => { paintLcd(lcdSource.current!, lcd.g, get().power); lcd.t.needsUpdate = true; rig.dirty = true; });
       }
-      if (s.lid > 0 && (live === 0 || (s.held === 'camcorder' && !reduced.matches && now - live > 50))) {
-        live = now; clock += 0.05;
-        drawStandby(view.g, clock, prints['cam-view'].image as CanvasImageSource);
-        view.t.needsUpdate = true;
-        moving = true;
+      // Only screens that are on and seen are drawn. The two cameras' screens also run on the desk.
+      for (const b of bodies) for (const p of b.screens) {
+        const camera = p.device === 'camcorder' ? camcorder.powered(s) : p.device === 'cybershot' ? cybershot.powered(s) && (s.held === p.device || b.now.prop > 0) : false;
+        if (now - p.last < 1000 / p.fps || !(camera || (p.device === s.held && !reduced.matches && !(p.device === 'cybershot')))) continue;
+        p.last = now; p.paint(now);
+        if (inHand && p.device !== s.held && now - seenAt[p.device as Camera].back > behindEvery()) { seenAt[p.device as Camera].back = now; rig.desk = true; }
       }
-      if (!reduced.matches) for (const p of screens) if (p.device === s.held && now - p.last > 1000 / p.fps) { p.last = now; p.paint(now / 1000); }
+      const off = `${s.lamp}${s.held}${camcorder.powered(s)}${cybershot.powered(s)}${s.cybershot.play}${s.cybershot.at}${s.cybershot.home}${s.cybershot.usb}`;
+      if (off !== wasOff) { wasOff = off; for (const id of ['camcorder', 'cybershot'] as const) bodyOf(id).screens.forEach((p) => p.paint(now)); }
+      if (pulse(now) > 0 || now - flashed < 900) { moving = true; rig.desk = true; }
+      if (rig.ready) lookAround(now, s);
       if (moving || rig.dirty) draw(ms);
     });
 
+    /** Where the middle of a device is while it lies on the desk, and how it is turned there. */
+    function lie(b: Body, at: THREE.Vector3, turned: THREE.Quaternion) {
+      const { x, z, yaw, prop, lift } = b.now, [w, h, d] = b.model!.size(get()), mz = b.model!.middle[2], c = Math.cos(rad(LEAN)), n = Math.sin(rad(LEAN));
+      turned.setFromAxisAngle(Y1, rad(yaw));
+      if (prop > 0) turned.multiply(q.identity().slerp(turn.setFromRotationMatrix(lean.makeBasis(v.set(-1, 0, 0), way.set(0, -n, -c), moved.set(0, -c, n))), prop));
+      at.set(x, mz + (w * Math.sin(Math.PI * prop)) / 2 * (1 - prop) + ((h / 2) * c + (d / 2) * n - mz) * prop + lift, z);
+    }
     function settle(b: Body) {
-      const [dx, dz] = deskAt(b.model!.x, b.model!.y), [mx, my] = b.model!.middle;
-      b.root.position.set(dx - mx, 0, dz + my);
-      b.root.quaternion.identity();
+      lie(b, spot, b.root.quaternion);
+      b.root.position.copy(spot).sub(v.copy(toScene(...b.model!.middle)).applyQuaternion(b.root.quaternion));
     }
-    // Rest positions of the pivots, so that a control can be given in the device's own millimetres.
-    for (const b of bodies) {
-      b.root.updateMatrixWorld(true);
-      Object.values(b.parts).forEach((p) => { p.userData.base ??= b.root.worldToLocal(p.getWorldPosition(new THREE.Vector3())); });
-    }
+    bodies.forEach((b) => { if (b.model) settle(b); });
     scene.traverse((o) => { if (o instanceof THREE.Light) o.layers.enableAll(); });
     deskSun.shadow.needsUpdate = true;
     rig.dirty = rig.desk = true;
-    return () => { cancelAnimationFrame(id); stopWatching(); };
+    return () => { cancelAnimationFrame(id); stopWatching(); stopFlashes(); };
   }, [world, gl, scene]);
 
   useEffect(() => {
@@ -478,11 +680,8 @@ export function Stage() {
     gl.setPixelRatio(quality === 0 ? 0.75 : Math.min(devicePixelRatio, 2));
     world.deskSun.shadow.mapSize.setScalar(quality > 1 ? 4096 : 2048);
     world.deskSun.shadow.map?.dispose(); world.deskSun.shadow.map = null;
-    for (const b of world.bodies) b.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshPhysicalMaterial)) return;
-      const coat: number = (o.material.userData.coat ??= o.material.clearcoat), now = quality < 2 && coat < 1 ? 0 : coat;
-      if (o.material.clearcoat !== now) { o.material.clearcoat = now; o.material.needsUpdate = true; }
-    });
+    world.shade.setSize(quality > 1 ? 2048 : 1024, Math.round(((quality > 1 ? 2048 : 1024) * SHADED[1]) / SHADED[0]));
+    world.bodies.forEach((b) => level(b, quality));
     world.deskSun.shadow.needsUpdate = rig.dirty = rig.desk = true;
   }, [quality, gl, world]);
 
@@ -492,7 +691,7 @@ export function Stage() {
       <Environment resolution={256} frames={1}>
         <mesh scale={50}><sphereGeometry args={[1, 64, 48]} /><shaderMaterial {...STUDIO} side={THREE.BackSide} toneMapped={false} /></mesh>
       </Environment>
-      <primitive object={world.surface} />
+      <primitive object={world.surface} /><primitive object={world.behind.mesh} />
       {world.bodies.map((b) => <group key={b.layer}><primitive object={b.contact} /><primitive object={b.root} /></group>)}
       <primitive object={world.deskSun} /><primitive object={world.deskSun.target} /><primitive object={world.handSun} /><primitive object={world.handSun.target} /><primitive object={world.fill} />
     </>

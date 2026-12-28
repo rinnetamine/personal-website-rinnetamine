@@ -11,4 +11,4 @@
 .card { position: fixed; z-index: 2; left: max(16px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); max-width: 230px; border-radius: 6px; background: #f6f4ef; color: var(--ink); font-size: 14px; line-height: 1.45; box-shadow: 0 1px 2px #0003, 5px 8px 16px color-mix(in srgb, var(--ink) 30%, transparent); }
 .card summary { min-height: 44px; padding: 12px 16px; box-sizing: border-box; cursor: pointer; }
 .card p { margin: 0; padding: 0 16px 10px; }
-@media (min-width: 901px) { .card { top: 50%; left: calc(50% + min(26vh, 300px)); translate: 0 -50%; } }
+@media (min-width: 901px) { .card.beside { top: 50%; left: calc(50% + min(26vh, 300px)); translate: 0 -50%; } }

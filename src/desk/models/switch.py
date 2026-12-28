@@ -64,6 +64,54 @@ for x, y in ((66, 107), (757, 229)):
         cut(cap, plate('tick', rrect(-0.16, 6.35, 0.16, 7.6, 0.1), 5.72, 8, 'cream', bevel=0.01, matrix=at(x - 3, y - 1.5) @ Matrix.Rotation(math.radians(a), 4, 'Z')))
     extra.append(cap)
 
+def spline(pts, n):
+    """An open curve through points, cut into n equal steps."""
+    p = [Vector(q) for q in (pts[0], *pts, pts[-1])]
+    fine = [0.5 * (2 * p[i] + (p[i + 1] - p[i - 1]) * t + (2 * p[i - 1] - 5 * p[i] + 4 * p[i + 1] - p[i + 2]) * t * t + (3 * p[i] - p[i - 1] - 3 * p[i + 1] + p[i + 2]) * t ** 3) for i in range(1, len(p) - 2) for t in (k / 24 for k in range(24))] + [p[-1]]
+    run = [0]
+    for i in range(1, len(fine)):
+        run.append(run[-1] + (fine[i] - fine[i - 1]).length)
+    out, k = [], 0
+    for i in range(n + 1):
+        want = run[-1] * i / n
+        while k < len(run) - 2 and run[k + 1] < want:
+            k += 1
+        out.append(fine[k].lerp(fine[k + 1], (want - run[k]) / max(1e-6, run[k + 1] - run[k])))
+    return out
+
+def loft(name, rings, material):
+    """Closed cross-sections with equal numbers of points, skinned one to the next and capped."""
+    b = bmesh.new()
+    v = [[b.verts.new(p) for p in r] for r in rings]
+    for r, q in zip(v, v[1:]):
+        for i in range(len(r)):
+            b.faces.new((r[i], r[i - 1], q[i - 1], q[i]))
+    b.faces.new(v[0])
+    b.faces.new(v[-1][::-1])
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    m = bpy.data.meshes.new(name)
+    b.to_mesh(m)
+    return add(name, m, material)
+
+def grip(side, n=72):
+    """ZL or ZR: a crest that follows an S from the side to the upper edge, a foot under it, and the case rising to meet it."""
+    inner = spline([(2.0, 19.4), (3.9, 15.8), (6.8, 13.0), (10.5, 11.3), (14.5, 10.7), (19, 10.5), (23.5, 9.8), (26.8, 8.0), (28.6, 5.4), (29.2, 2.6)], n)
+    rim = [Vector((x + W, H - y)) for x, y in outline(0.1) if x < 22.4 - W and y > H - 18.8]
+    outer = spline([(0.4, 18.9), *rim[::-1], (28.4, 0.1)], n)
+    tall = spline([(0, 1.4), (0.1, 3.4), (0.24, 5.1), (0.45, 5.6), (0.8, 5.6), (0.93, 5.0), (1, 3.2)], n)
+    place = lambda p, z: (side * (p.x - W), H - p.y, z)
+    crest = [(0, 0), (0, .24), (.02, .38), (.06, .45), (.13, .47), (.165, .43), (.175, .22), (.2, .22), (.205, .78), (.22, .91), (.25, .98), (.29, 1), (.33, .985), (.37, .92), (.43, .78), (.52, .62), (.64, .46), (.78, .31), (.9, .18), (.97, .08), (1, 0)]
+    keys, ramps = [], []
+    for i in range(n + 1):
+        a, b, h = inner[i], outer[i], tall[i].y
+        keys.append([place(a, 5)] + [place(a.lerp(b, f), 4.3 - (h + 4.3) * z) for f, z in crest] + [place(b, 6)])
+        out = (a - b).normalized()
+        reach = 3 + 5.5 * math.sin(math.pi * min(1, i / n * 1.05)) ** 0.7
+        ramps.append([place(a - out * 0.6, 5)] + [place(a - out * 0.6 + out * (reach + 0.6) * t, 0.03 - (h * 0.5) * (1 - t) ** 2.3) for t in (j / 14 for j in range(15))] + [place(a + out * reach, 1.2)])
+    pocket = [place(p, 0)[:2] for p in [*inner, outer[-1] + Vector((0, -3)), *[p + (p - q).normalized() * 2 for p, q in zip(outer, inner)][::-1]]]
+    cut(body, plate('pocket', pocket, -3, 4.5, 'coral', bevel=0.01))
+    return [loft('zl', keys, 'cream'), loft('ramp', ramps, 'coral')]
+
 # shoulder keys. L and R wrap the corners, ZL and ZR stand up from the back.
 for side in (1, -1):
     ring = lambda grow, inner, z0, z1, g, b: cut(plate('ring', outline(0, grow), z0, z1, 'cream', bevel=b, seg=4), plate('in', outline(inner), z0 - 1, z1 + 1, 'cream', bevel=0.01), plate('out', [(-130, -60), (130, -60), (130, 60), (X(108) + g, 60), (X(108) + g, 38), (-93, 38), (-93, 30.2 - g), (-130, 30.2 - g)], z0 - 1, z1 + 1, 'cream', bevel=0.01))
@@ -71,13 +119,7 @@ for side in (1, -1):
     cut(body, gap if side == 1 else mirror(gap))
     l = ring(0.75, 2.2, 5.7, 10.9, 0, 0.8)
     extra.append(soften(l if side == 1 else mirror(l), 0.25, 3))
-    zl = fillet([(X(20), Y(80)), (X(24), Y(50)), (X(48), Y(20)), (X(86), Y(3)), (X(117), Y(2)), (X(117), Y(31)), (X(76), Y(42)), (X(50), Y(60)), (X(33), Y(84))], [1.2, 5, 9, 9, 1.4, 1.4, 9, 9, 1.2])
-    block = plate('zl', zl, -9, 4.6, 'cream', bevel=0.01)
-    # the finger side falls away from a ridge along the edge
-    slope = [(24.0, -20)] + [(20.5 + 25 * t, 0.9 - 7.6 * (3 * t * t - 2 * t ** 3) ** 1.15) for t in (i / 24 for i in range(25))] + [(47.6, -6.2), (49, -4.4), (50, -20)]
-    cut(block, plate('slope', slope, -140, 140, 'cream', bevel=0.01, matrix=Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))))
-    soften(block, 0.55, 4, 35)
-    extra.append(block if side == 1 else mirror(block))
+    extra += grip(side)
 
 # top edge
 edge = on('front', (0, H, 0))
@@ -123,7 +165,7 @@ soften(body, 0.14, 2, 45)
 
 decal('print-front', 'top', (X(20), Y(332), X(812), Y(54)), sheet(-396, -128, 792, 278), [body, *extra], step=2, material='print-sw-front')
 decal('print-back', 'bottom', (X(180), Y(316), X(640), Y(76)), sheet(-236, -106, 460, 240), [body], step=3, material='print-sw-back')
-decal('print-top', 'front', (-X(800), 0.6, -X(30), 11), sheet(-384, -46, 770, 46), [body], step=1.2, material='print-sw-top')
+decal('print-top', 'front', (-X(800), -5.4, -X(30), 11), sheet(-384, -46, 770, 70), [body, *extra], step=1.2, material='print-sw-top')
 decal('print-flap', 'bottom', (X(98), Y(360), X(116), Y(341)), sheet(-318, 159, 18, 19), [body], step=1, material='print-sw-flap')
 
 solid = join('switch', [body, *extra])

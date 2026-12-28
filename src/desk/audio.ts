@@ -1,5 +1,7 @@
 import recorderUrl from './recorder.worklet.js?url';
 import { KIT, RATE, knock as renderKnock, lampOff, lampOn, plugClick, springSnap } from './sounds';
+import { emit, on } from './bus';
+import type { Tape } from './film';
 import { get, lockStep, nextBar, plainTone, punch, set, show, toneAt } from './store';
 import { isDrum, keyToSemitones, STEPS } from './pattern';
 
@@ -88,11 +90,12 @@ export async function arm(slot: number | null) {
   (await audio().recorder).port.postMessage(slot === null ? 'idle' : 'armed');
 }
 
-function store(sound: Float32Array) {
-  const slot = get().armed;
+on('sound', ({ slot, samples }) => { store(samples, slot, RATE); playKey(slot, 5); });
+
+function store(sound: Float32Array, slot = get().armed, rate = audio().ctx.sampleRate) {
   if (slot === null) return;
   const peak = sound.reduce((max, v) => Math.max(max, Math.abs(v)), 0);
-  const rate = audio().ctx.sampleRate;
+  if (get().armed !== null && get().armed !== slot) void arm(null);
   slots[slot] = toBuffer(sound.map((v) => (v * 0.85) / peak), rate);
   slices[slot] = isDrum(slot) ? findHits(sound, rate) : [0];
   const { recorded, lastKey, tones } = get();
@@ -169,6 +172,7 @@ function voice(slot: number, key: number, time: number, { level = 1, step = null
   });
   const gain = new GainNode(ctx, { gain: tone.volume ** 2 * 1.4 * level });
   source.connect(filter).connect(gain).connect(sampler);
+  if (!layered) note(() => voice(slot, key, audio().ctx.currentTime, { level, fx }));
   source.start(time, begin, duration);
 
   // One voice per sound, and the two hats share one. Layers of the same hit ring together.
@@ -209,17 +213,29 @@ export function playKey(slot: number, key: number, write = false) {
   voice(slot, key, time, { fx: get().fx });
 }
 
+// A clip remembers which sounds the desk made while it was recorded, and makes them again.
+let tape: Tape | null = null, tapeFrom = 0, replaying: ReturnType<typeof setTimeout>[] = [], loudness = 1;
+const note = (again: () => void) => { if (tape && !replaying.length) tape.push([(performance.now() - tapeFrom) / 1000, again]); };
+export const record = (to: Tape | null) => { tape = to; tapeFrom = performance.now(); };
+export const stopTape = () => { replaying.forEach(clearTimeout); replaying = []; };
+export function playTape(sounds: Tape, level: number) {
+  stopTape();
+  replaying = sounds.map(([at, again]) => setTimeout(() => { loudness = level; again(); loudness = 1; }, at * 1000));
+}
+
 /** Sounds made by touching things. They go through the bus that the sampler can record. */
-function oneShot(render: () => Float32Array, level = 1, rate = 1) {
+
+export function deviceSound(render: () => Float32Array, level = 1, rate = 1) {
   unlock();
+  note(() => deviceSound(render, level, rate));
   const { ctx, gadgets } = audio();
   if (!oneShots.has(render)) oneShots.set(render, toBuffer(render()));
   const source = new AudioBufferSourceNode(ctx, { buffer: oneShots.get(render)!, playbackRate: rate });
-  source.connect(new GainNode(ctx, { gain: level })).connect(gadgets);
+  source.connect(new GainNode(ctx, { gain: level * loudness })).connect(gadgets);
   source.start();
 }
-export const lampClick = (on: boolean) => oneShot(on ? lampOn : lampOff);
-export const knock = (force: number) => oneShot(renderKnock, 0.15 + 0.85 * force, 0.92 + Math.random() * 0.16);
+export const lampClick = (on: boolean) => deviceSound(on ? lampOn : lampOff);
+export const knock = (force: number) => deviceSound(renderKnock, 0.15 + 0.85 * force, 0.92 + Math.random() * 0.16);
 
 // ---- clock ----
 
@@ -300,7 +316,7 @@ export function syncBeat() {
   const heard = rig.ctx.currentTime - (rig.ctx.outputLatency || 0);
   let beat;
   while (upcoming.length && upcoming[0].time <= heard) beat = upcoming.shift();
-  if (beat) set({ beat });
+  if (beat) { set({ beat }); emit('beat', beat); }
 }
 
 export function play() {
@@ -353,5 +369,5 @@ export function setVolume(volume: number) {
   set({ volume });
   audio().sampler.gain.setTargetAtTime(SAMPLER_LEVEL * volume, audio().ctx.currentTime, 0.01);
 }
-export const plug = () => oneShot(plugClick, 0.7);
-export const snap = () => oneShot(springSnap, 0.7);
+export const plug = () => deviceSound(plugClick, 0.7);
+export const snap = () => deviceSound(springSnap, 0.7);

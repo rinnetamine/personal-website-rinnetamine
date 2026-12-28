@@ -4,10 +4,16 @@ import { useProgress } from '@react-three/drei';
 import * as THREE from 'three';
 import '../desk.css';
 import './real.css';
-import { lampClick, plug, plugHeadphones, plugLineIn, unlock } from '../audio';
+import { deviceSound, knock, lampClick, plug, plugHeadphones, plugLineIn, unlock } from '../audio';
+import * as camcorder from '../devices/camcorder';
+import type { Control } from '../devices/control';
+import * as cybershot from '../devices/cybershot';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
+import { PAIRS, watchPairs } from '../pairs';
+import { drop, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
+import { ratchet } from '../sounds';
 import { get, set, type GadgetId, type View } from '../store';
 import { Panel, putBack, ViewBar } from '../ui';
 import { cam, fitScreen, onFrame, panTo, pose, reduced, WORLD } from '../view';
@@ -100,34 +106,62 @@ function Po33Controls() {
 }
 
 /** Help that is not printed on the real one, on a card of its own. */
-function Card() {
-  const [open] = useState(cam.w > 900);
+const HELP: Partial<Record<GadgetId, string[]>> = {
+  po33: ['Click a function key to hold it, click again to let go.', 'Pattern + keys: chain patterns.', 'FX + keys: 16 effects.', 'Write, play, turn a knob: lock it to the steps.'],
+  camcorder: ['Swing the screen out to switch it on.', 'START/STOP records up to 6 seconds, the play key shows the clips.', 'Its other keys and jacks are behind the screen.', 'Beside the sampler, the beat cuts your clips. Beside the Cyber-shot, they film each other.'],
+  cybershot: ['Slide the cover down, then turn it over to see its screen.', 'Point it by turning it.', 'Swipe through the album.', 'Beside the sampler, a photo becomes a sound.'],
+};
+function Card({ id }: { id: GadgetId }) {
+  const [open] = useState(cam.w > 900 && id === 'po33');
   return (
-    <details className="card" open={open} onPointerDown={(e) => e.stopPropagation()}>
+    <details className={id === 'po33' ? 'card beside' : 'card'} open={open} onPointerDown={(e) => e.stopPropagation()}>
       <summary>how to play</summary>
-      <p>Click a function key to hold it, click again to let go.</p>
-      <p>Pattern + keys: chain patterns.</p>
-      <p>FX + keys: 16 effects.</p>
-      <p>Write, play, turn a knob: lock it to the steps.</p>
+      {HELP[id]!.map((line) => <p key={line}>{line}</p>)}
     </details>
   );
 }
 
-// ---- camcorder ----
+// ---- the two cameras ----
 
-/** Opening also turns the camera so that the picture faces you. */
-const swing = () => { const lid = get().lid ? 0 : 1; set(lid ? { lid, lidTurn: 0, view: 'front', look: null } : { lid }); };
-/** A press on the lid opens or closes it, a drag that starts on it still turns the camera. */
-function CamcorderControls() {
-  const lid = useDesk((s) => s.lid);
-  return <Hit device="camcorder" part="turn" box={[-27, 43.5, 30.7, 9, 87, 53]} className="hit pass" aria-pressed={lid > 0} aria-label={lid ? 'close the screen' : 'swing the screen out'} onClick={swing} />;
+/** Every key, slide, cover, jack and touch key of a camera, from the list in its own file. A drag that starts on one still turns the camera. */
+function CameraControls({ device, controls }: { device: GadgetId; controls: Control[] }) {
+  const s = useDesk((state) => state);
+  return <>{controls.filter((c) => !c.when || c.when(s)).map((c) => (c.slide ? <Slide key={c.id} device={device} control={c} value={c.value!(s)} /> : <CameraKey key={c.id} device={device} control={c} name={typeof c.name === 'string' ? c.name : c.name(s)} on={c.on?.(s)} />))}</>;
 }
+function CameraKey({ device, control: { id, box, faces, part, press: act, swipe }, name, on }: { device: GadgetId; control: Control; name: string; on?: boolean }) {
+  const key = `${device}.${id}`, from = useRef<number | null>(null);
+  const push = (down: boolean) => { if (down) pressed.add(key); else pressed.delete(key); rig.dirty = true; };
+  useEffect(() => () => void pressed.delete(key), [key]);
+  return <Hit device={device} part={part} box={box} faces={faces} className="hit" data-control={id} aria-label={name} aria-pressed={on}
+    onPointerDown={(e) => { if (e.button) return; push(true); if (swipe) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = e.clientX; } }}
+    onPointerUp={(e) => {
+      push(false);
+      const by = from.current === null ? 0 : e.clientX - from.current;
+      from.current = Math.abs(by) > 24 ? NaN : null;
+      if (swipe && Math.abs(by) > 24) swipe(by < 0 ? 1 : -1);
+    }}
+    onPointerLeave={() => push(false)} onPointerCancel={() => push(false)}
+    onKeyDown={(e) => { if (swipe && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); swipe(e.key === 'ArrowLeft' ? -1 : 1); } }}
+    onClick={() => { const swiped = Number.isNaN(from.current); from.current = null; if (!swiped) act!(); }} />;
+}
+function Slide({ device, control: { id, name, box, faces, slide }, value }: { device: GadgetId; control: Control; value: number }) {
+  const from = useRef<{ x: number; y: number; value: number } | null>(null);
+  const to = (v: number) => { const next = Math.round(Math.min(1, Math.max(0, v)) * 20) / 20; if (next !== value) slide!(next); };
+  return <div ref={useHit(device, box, faces) as React.RefObject<HTMLDivElement>} className="hit" role="slider" tabIndex={0} data-control={id} aria-label={name as string} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}
+    onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); from.current = { x: e.clientX, y: e.clientY, value }; }}
+    onPointerMove={(e) => { if (from.current) to(from.current.value + (e.clientX - from.current.x + from.current.y - e.clientY) / 110); }}
+    onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }}
+    onWheel={(e) => to(value - Math.sign(e.deltaY) * 0.1)}
+    onKeyDown={(e) => { const by = { ArrowUp: 0.1, ArrowRight: 0.1, ArrowDown: -0.1, ArrowLeft: -0.1, Home: -1, End: 1 }[e.key]; if (by) { e.preventDefault(); to(value + by); } }} />;
+}
+const CamcorderControls = () => <CameraControls device="camcorder" controls={camcorder.CONTROLS} />;
+const CyberControls = () => <CameraControls device="cybershot" controls={cybershot.CONTROLS} />;
 function CamcorderBar() {
   const lid = useDesk((s) => s.lid), turned = useDesk((s) => s.lidTurn);
   return (
     <div className="viewbar extra" role="group" aria-label="screen" onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" aria-pressed={lid > 0} onClick={swing}>{lid ? 'close screen' : 'open screen'}</button>
-      {lid > 0 && <button type="button" onClick={() => set({ lidTurn: turned === 180 ? -90 : turned + 90 })}>turn screen</button>}
+      <button type="button" aria-pressed={lid > 0} onClick={() => camcorder.swing()}>{lid ? 'close screen' : 'open screen'}</button>
+      {lid > 0 && <button type="button" onClick={() => { set({ lidTurn: turned === 180 ? -90 : turned + 90 }); deviceSound(ratchet, 0.5, 1.2); }}>turn screen</button>}
     </div>
   );
 }
@@ -140,14 +174,14 @@ function OpenBar({ id }: { id: GadgetId }) {
   const open = useDesk((s) => !!s.open[id]), [what, view] = OPENS[id]!;
   return (
     <div className="viewbar extra" role="group" aria-label={what} onPointerDown={(e) => e.stopPropagation()}>
-      <button type="button" aria-pressed={open} onClick={() => set({ open: { ...get().open, [id]: !open }, ...(!open && { view, look: null }) })}>{open ? 'close' : 'open'} {what}</button>
+      <button type="button" aria-pressed={open} onClick={() => { if (id === 'cybershot') cybershot.slide(!open); else set({ open: { ...get().open, [id]: !open } }); if (!open) set({ view, look: null }); }}>{open ? 'close' : 'open'} {what}</button>
     </div>
   );
 }
 
 // ---- the desk ----
 
-const CONTROLS: Partial<Record<GadgetId, () => JSX.Element>> = { po33: Po33Controls, camcorder: CamcorderControls };
+const CONTROLS: Partial<Record<GadgetId, () => JSX.Element>> = { po33: Po33Controls, camcorder: CamcorderControls, cybershot: CyberControls };
 const flick = () => { const lamp = !get().lamp; set({ lamp }); lampClick(lamp); };
 const centreOn = (x: number, y: number) => panTo(-x * cam.k, -y * cam.k);
 
@@ -193,8 +227,10 @@ function Loading() {
 export default function RealDesk() {
   const held = useDesk((s) => s.held);
   const lamp = useDesk((s) => s.lamp);
+  const pairs = useDesk((s) => s.pairs);
+  useDesk((s) => s.open); useDesk((s) => s.lid);   // both change how big a device is
   const root = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; moved: boolean; vx: number; vy: number; t: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: boolean; vx: number; vy: number; t: number; id?: GadgetId } | null>(null);
   const glide = useRef({ x: 0, y: 0 });
   const [works] = useState(webgl);
   const model = MODELS.find((m) => m.id === held);
@@ -203,11 +239,18 @@ export default function RealDesk() {
     const fit = () => {
       const first = !cam.w, x = -cam.x / cam.k, y = -cam.y / cam.k;
       fitScreen();
-      if (first) centreOn(cam.w > 700 ? WORLD.w / 2 : MODELS[0].x, cam.w > 700 ? WORLD.h / 2 : MODELS[0].y); else centreOn(x, y);
+      if (first) centreOn(cam.w > 700 ? WORLD.w / 2 : get().at.po33[0], cam.w > 700 ? WORLD.h / 2 : get().at.po33[1]); else centreOn(x, y);
     };
     fit();
     addEventListener('resize', fit);
     const stop = onFrame(() => {
+      // A device that is held against the edge of the screen takes the view along.
+      const d = drag.current;
+      if (d?.id && d.moved) {
+        const edge = (at: number, size: number) => (at < 44 ? 7 : at > size - 44 ? -7 : 0), { x, y } = cam;
+        panTo(x + edge(d.x, cam.w), y + edge(d.y, cam.h));
+        if (x !== cam.x || y !== cam.y) { const [ax, ay] = get().at[d.id]; move(d.id, ax + (x - cam.x) / cam.k, ay + (y - cam.y) / cam.k); }
+      }
       if (drag.current || get().held || Math.hypot(glide.current.x, glide.current.y) < 0.2) return;
       glide.current.x *= 0.93; glide.current.y *= 0.93;
       panTo(cam.x + glide.current.x, cam.y + glide.current.y);
@@ -215,7 +258,8 @@ export default function RealDesk() {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') putBack(); };
     addEventListener('keydown', onKey);
     addEventListener('pointerup', unlock);
-    return () => { stop(); removeEventListener('resize', fit); removeEventListener('keydown', onKey); removeEventListener('pointerup', unlock); };
+    const apart = watchPairs();
+    return () => { stop(); apart(); removeEventListener('resize', fit); removeEventListener('keydown', onKey); removeEventListener('pointerup', unlock); };
   }, []);
 
   if (!works) return <main className="desk"><p className="loading">This desk needs WebGL, and this browser has it turned off or does not have it.</p></main>;
@@ -227,8 +271,9 @@ export default function RealDesk() {
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 7) return;
     if (!d.moved) root.current!.setPointerCapture(e.pointerId); // from here on it is a drag, so nothing below gets the click
-    drag.current = { x: e.clientX, y: e.clientY, moved: true, vx: dx, vy: dy, t: e.timeStamp };
+    drag.current = { x: e.clientX, y: e.clientY, moved: true, vx: dx, vy: dy, t: e.timeStamp, id: d.id };
     const s = get();
+    if (!s.held && d.id) { if (!d.moved) set({ dragging: d.id }); const [ax, ay] = s.at[d.id]; move(d.id, ax + dx / cam.k, ay + dy / cam.k); return; }
     if (!s.held) { panTo(cam.x + dx, cam.y + dy); return; }
     if (s.zoom > 1) {
       const [w, h] = model!.size(s), most = Math.max(w, h) * (s.zoom - 1) / s.zoom / 2;
@@ -243,17 +288,19 @@ export default function RealDesk() {
   const onPointerUp = (e: PointerEvent) => {
     const d = drag.current;
     drag.current = null;
+    if (d?.id && d.moved) { drop(d.id); knock(0.4); return; }
     if (d?.moved && !get().held && e.timeStamp - d.t < 60 && !reduced.matches) glide.current = { x: d.vx, y: d.vy };
     if (d && !d.moved && get().held && !(e.target as HTMLElement).closest('button') && !rig.onDevice(e.clientX, e.clientY)) putBack();
   };
 
   return (
     <main ref={root} className={`desk real ${lamp ? '' : 'dark'}`}
-      onPointerDown={(e) => { if (e.button === 0) { drag.current = { x: e.clientX, y: e.clientY, moved: false, vx: 0, vy: 0, t: 0 }; glide.current = { x: 0, y: 0 }; } }}
-      onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { drag.current = null; }}
+      onPointerDown={(e) => { if (e.button === 0) { drag.current = { x: e.clientX, y: e.clientY, moved: false, vx: 0, vy: 0, t: 0, id: get().held ? undefined : (e.target as HTMLElement).closest<HTMLElement>('.pick')?.dataset.place as GadgetId | undefined }; glide.current = { x: 0, y: 0 }; } }}
+      onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={() => { const d = drag.current; drag.current = null; if (d?.id && d.moved) drop(d.id); }}
       onFocus={(e) => {
         const place = MODELS.find((m) => m.id === (e.target as HTMLElement).dataset.place);
-        if (place && cam.w < WORLD.w * cam.k - 1 && e.target.matches(':focus-visible')) centreOn(place.x, place.y);
+        if (place && cam.w < WORLD.w * cam.k - 1 && e.target.matches(':focus-visible')) centreOn(...get().at[place.id]);
+        if (place) rig.detail(place.id);
       }}>
       <h1 className="sr">desk of gadgets that play together</h1>
       <Canvas className="stage" frameloop="never" shadows dpr={[1, 2]} gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, powerPreference: 'high-performance' }} aria-hidden="true">
@@ -263,14 +310,25 @@ export default function RealDesk() {
       <div className="hits">
         {MODELS.map(({ id, name, middle: [x, y, z], size, shift }) => {
           const [dx, dy] = shift?.(get()) ?? [0, 0];
-          return <Hit key={id} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} onClick={() => set({ held: id, view: 'front', zoom: 1, look: null })} />;
+          return <Hit key={id} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} aria-describedby="move-help" onPointerEnter={(e) => { if (e.pointerType === 'mouse') rig.detail(id); }}
+            onKeyDown={(e) => {
+              const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+              if (!by) return;
+              e.preventDefault();
+              const far = e.shiftKey ? 60 : 15;
+              nudge(id, by[0] * far, by[1] * far);
+              if (cam.w < WORLD.w * cam.k - 1) centreOn(...get().at[id]);
+            }}
+            onClick={() => set({ held: id, view: 'front', zoom: 1, look: null })} />;
         })}
         <Hit device="lamp" box={[0, -7.9, 8, 18, 24, 4]} className="hit" role="switch" aria-checked={lamp} aria-label="desk lamp" onClick={flick} />
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
       </div>
+      <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler and the two cameras work together.</p>
+      <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
       <Panel />
-      {held === 'po33' && <Card />}
+      {held && HELP[held] && <Card key={`help-${held}`} id={held} />}
       {held === 'camcorder' && <CamcorderBar />}
       {held && OPENS[held] && <OpenBar key={held} id={held} />}
       {model && <ViewBar views={model.views} />}

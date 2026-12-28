@@ -1,4 +1,4 @@
-import { clampTempo, emptyPattern, reshuffle, starterPatterns, toggleStep, ROOT_KEY, SLOTS, type Pattern } from './pattern';
+import { clampTempo, emptyPattern, starterPatterns, toggleStep, ROOT_KEY, SLOTS, type Pattern } from './pattern';
 
 export type Held = 'sound' | 'pattern' | 'bpm' | 'fx' | 'rec' | null;
 export type GadgetId = 'po33' | 'flipper' | 'switch' | '3ds' | 'psp' | 'camcorder' | 'cybershot';
@@ -14,8 +14,45 @@ export const FX = [
   'stutter 4', 'stutter 3', 'scratch', 'scratch fast', '6/8 quantize', 'retrigger', 'reverse', 'no effect',
 ];
 
+/** A recorded clip. The pictures themselves are kept apart, by the clip's id. */
+export interface Clip { id: number; seconds: number; /** Where a flash cut it, in seconds. */ cuts: number[] }
+
+export interface Camcorder {
+  on: boolean; movie: boolean; menu: boolean; grid: boolean; steady: boolean;
+  zoom: number; light: boolean; focus: { x: number; y: number } | null;
+  battery: boolean; card: boolean;
+  /** Covers that stand open: DC IN and A/V door, card door, shoe cover. */
+  door: boolean; hatch: boolean; shoe: boolean;
+  /** What is plugged in. */
+  mic: boolean; phones: boolean; hdmi: boolean; usb: boolean; dc: boolean; av: boolean; lead: boolean; tripod: boolean;
+  recording: boolean; clips: Clip[]; stills: number[];
+  /** Playback: which clip, and whether it stands still. */
+  play: boolean; at: number; paused: boolean;
+  /** The clip that the sampler triggered last, while the two stand together. */
+  cut: { clip: number; n: number } | null;
+}
+export interface Cybershot {
+  on: boolean; home: boolean; movie: boolean; play: boolean; slides: boolean;
+  zoom: number; flash: 'auto' | 'on' | 'off'; timer: 0 | 2 | 10; burst: boolean; smile: boolean; ev: number; focus: { x: number; y: number } | null;
+  /** Seconds left on the self-timer. */
+  count: number;
+  battery: boolean; card: boolean; door: boolean; usb: boolean; tripod: boolean;
+  recording: boolean; clips: Clip[]; photos: number[]; at: number;
+  /** How far the sampler has read the photo on the screen, 0 to 1. */
+  scan: number | null;
+}
+
 export interface DeskState {
   held: GadgetId | null;
+  /** Where the middle of each device lies on the desk, in desk units, and how far a pair has turned it, in degrees. */
+  at: Record<GadgetId, [x: number, y: number]>;
+  yaw: Partial<Record<GadgetId, number>>;
+  /** The device that a finger or the mouse is moving across the desk. */
+  dragging: GadgetId | null;
+  /** Pairs that are running, by name. */
+  pairs: string[];
+  camcorder: Camcorder;
+  cybershot: Cybershot;
   view: View;
   /** Magnification of the device in hand, and the point that is looked at. */
   zoom: number;
@@ -63,8 +100,6 @@ export interface DeskState {
   /** The Cyber-shot's cover, the PSP's disc door and the 3DS's lid. */
   open: Partial<Record<GadgetId, boolean>>;
 
-  roll: number | null;
-  undo: { pattern: number; before: Pattern } | null;
   /** What the audio clock is playing right now. */
   beat: { step: number; hits: number[] };
   readout: string | null;
@@ -72,7 +107,19 @@ export interface DeskState {
 
 export const plainTone = (): Tone => ({ pitch: 0, volume: 0.75, filter: 0, resonance: 0, start: 0, length: 1 });
 
+export const CAMCORDER: Camcorder = {
+  on: true, movie: true, menu: false, grid: true, steady: true, zoom: 0, light: false, focus: null, battery: true, card: true, door: false, hatch: false, shoe: false,
+  mic: false, phones: false, hdmi: false, usb: false, dc: false, av: false, lead: false, tripod: false, recording: false, clips: [], stills: [], play: false, at: 0, paused: false, cut: null,
+};
+/** Someone pressed play with the cover shut, so it shows its last photo. */
+export const CYBERSHOT: Cybershot = {
+  on: true, home: false, movie: false, play: true, slides: false, zoom: 0, flash: 'auto', timer: 0, burst: false, smile: false, ev: 0, focus: null, count: 0,
+  battery: true, card: true, door: false, usb: false, tripod: false, recording: false, clips: [], photos: [], at: 0, scan: null,
+};
+
 let state: DeskState = {
+  at: { po33: [1160, 300], camcorder: [1730, 600], flipper: [245, 630], switch: [420, 950], cybershot: [1240, 1000], psp: [1090, 690], '3ds': [690, 300] },
+  yaw: { camcorder: 24 }, dragging: null, pairs: [], camcorder: CAMCORDER, cybershot: CYBERSHOT,
   held: null, view: 'front', zoom: 1, look: null, lamp: true, muted: false,
   playing: false, bpm: 120, swing: 0, volume: 1, hold: null, used: false, write: false, page: 0, fx: null,
   slot: 1, pattern: 0, chain: [0], chainAt: 0, chainWaiting: false, armed: null, recording: false, recorded: [],
@@ -80,7 +127,6 @@ let state: DeskState = {
   tones: Array.from({ length: SLOTS }, plainTone),
   lastKey: Array(SLOTS).fill(ROOT_KEY),
   power: true, tabBroken: false, lineIn: false, headphones: false, stand: false, lid: 0, lidTurn: 0, open: { '3ds': true },
-  roll: null, undo: null,
   beat: { step: -1, hits: [] },
   readout: null,
 };
@@ -91,6 +137,8 @@ export const set = (patch: Partial<DeskState>) => {
   state = { ...state, ...patch };
   listeners.forEach((fn) => fn());
 };
+export const setCam = (patch: Partial<Camcorder>) => set({ camcorder: { ...state.camcorder, ...patch } });
+export const setCyber = (patch: Partial<Cybershot>) => set({ cybershot: { ...state.cybershot, ...patch } });
 export const subscribe = (fn: () => void) => {
   listeners.add(fn);
   return () => void listeners.delete(fn);
@@ -160,13 +208,3 @@ export const setTempo = (bpm: number) => set({ bpm: clampTempo(bpm) });
 
 export const setTone = (patch: Partial<Tone>) =>
   set({ tones: state.tones.map((tone, i) => (i === state.slot ? { ...tone, ...patch } : tone)) });
-
-export const rollPattern = (roll: number) => {
-  const before = state.patterns[state.pattern];
-  set({ roll, undo: { pattern: state.pattern, before }, patterns: replacePattern(state.pattern, reshuffle(before, roll)) });
-};
-
-export const undoRoll = () => {
-  if (!state.undo) return;
-  set({ patterns: replacePattern(state.undo.pattern, state.undo.before), undo: null, roll: null });
-};

@@ -228,7 +228,7 @@ const SwBack = () => (
 /** Read with the screen towards you, so it stands on its head on the model. */
 const SwTop = () => (
   <g transform="rotate(180) translate(-416 0)" fill={ETCH}>
-    <T x={62} y={12} s={9} a="middle" fill="#a9a49a">ZL</T><T x={770} y={12} s={9} a="middle" fill="#a9a49a">ZR</T>
+    <T x={56} y={-3} s={11} a="middle" fill="#a9a49a">ZL</T><T x={776} y={-3} s={11} a="middle" fill="#a9a49a">ZR</T>
     <T x={216} y={16.5} s={8} a="middle">VOLUME</T><T x={658} y={33} s={9} a="middle">GAME CARD</T>
     <path d="M545 33a6 6 0 1 1 12 0M545 32v5M557 32v5" fill="none" stroke={ETCH} strokeWidth="1.600" />
   </g>
@@ -352,7 +352,7 @@ const SHEETS: Sheet[] = [
   { name: 'fl-card', box: [60, -72, 20, 26], scale: 8, art: <FlCard /> },
   { name: 'sw-front', box: [-396, -128, 792, 278], scale: 3, art: <SwFront /> },
   { name: 'sw-back', box: [-236, -106, 460, 240], scale: 6, art: <SwBack /> },
-  { name: 'sw-top', box: [-384, -46, 770, 46], scale: 5, art: <SwTop /> },
+  { name: 'sw-top', box: [-384, -46, 770, 70], scale: 5, art: <SwTop /> },
   { name: 'sw-flap', box: [-318, 159, 18, 19], scale: 8, art: <SwFlap /> },
   { name: 'cy-cover', box: [42, -55, 104, 24], scale: 6, art: <CyCover /> },
   { name: 'cy-front', box: [-140, 67, 150, 32], scale: 6, art: <CyFront /> },

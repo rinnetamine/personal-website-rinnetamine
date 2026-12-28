@@ -12,7 +12,7 @@ const urls = {};
 for (const name of ['pattern', 'store'])
   urls[name] = `data:text/javascript;base64,${Buffer.from(await load(name)).toString('base64')}`;
 const p = await import(urls.pattern);
-const { get, set, rollPattern, undoRoll, toggle, setTempo, chainKey, nextBar, lockStep, toneAt, pastePattern, clearPattern } = await import(urls.store);
+const { get, set, toggle, setTempo, chainKey, nextBar, lockStep, toneAt, pastePattern, clearPattern } = await import(urls.store);
 
 test('a step toggles on with its note, off again, and leaves the source pattern alone', () => {
   const empty = p.emptyPattern();
@@ -49,27 +49,6 @@ test('every key stays in A minor pentatonic', () => {
   for (let key = 0; key < 16; key++)
     assert.ok([0, 3, 5, 7, 10].includes(((p.keyToSemitones(key) % 12) + 12) % 12));
   assert.equal(p.keyToSemitones(p.ROOT_KEY), 0);
-});
-
-test('d20: 1 leaves almost nothing, 20 fills it, each number is fuller than the last', () => {
-  const [source] = p.starterPatterns();
-  const used = source.filter((row) => row.some((c) => c !== null)).length;
-  const hits = Array.from({ length: 20 }, (_, i) => p.countHits(p.reshuffle(source, i + 1)));
-  assert.equal(hits[0], 1);
-  assert.ok(hits[19] >= used * 16 * 0.85);
-  for (let i = 1; i < 20; i++) assert.ok(hits[i] > hits[i - 1]);
-  assert.ok(p.countHits(p.reshuffle(p.emptyPattern(), 20)) > 60);
-});
-
-test('one undo restores the pattern from before the roll, even from another pattern', () => {
-  set({ pattern: 0 });
-  const before = get().patterns[0];
-  rollPattern(17);
-  assert.notDeepEqual(get().patterns[0], before);
-  set({ pattern: 3 });
-  undoRoll();
-  assert.deepEqual(get().patterns[0], before);
-  assert.equal(get().undo, null);
 });
 
 test('patterns chain in order, and a chain made while playing waits for the next bar', () => {

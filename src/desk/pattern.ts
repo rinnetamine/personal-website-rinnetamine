@@ -28,32 +28,6 @@ export const keyToSemitones = (key: number) => {
   return 12 * Math.floor(degree / 5) + SCALE[((degree % 5) + 5) % 5];
 };
 
-const STARTER_KIT = [0, 1, 8, 9, 11];
-
-/** How well a slot suits a step, so that sparse rolls still land on strong beats. */
-const fit = (slot: number, step: number) => {
-  if (slot === 8) return step % 8 === 0 ? 3 : step % 4 === 0 ? 1.6 : step % 2 === 0 ? 1 : 0.4;
-  if (slot === 9 || slot === 10) return step % 8 === 4 ? 3 : 0.4;
-  return step % 4 === 0 ? 1.6 : step % 2 === 0 ? 1.4 : 0.8;
-};
-
-/** d20 roll: 1 leaves a single hit, 20 fills nine cells in ten of the slots in use. */
-export function reshuffle(pattern: Pattern, roll: number, random: () => number = Math.random): Pattern {
-  const used = pattern.flatMap((row, slot) => (row.some((cell) => cell !== null) ? [slot] : []));
-  const slots = used.length ? used : STARTER_KIT;
-  const cells = slots.flatMap((slot) =>
-    Array.from({ length: STEPS }, (_, step) => ({ slot, step, rank: random() * fit(slot, step) })),
-  );
-  const hits = Math.round(1 + ((roll - 1) / 19) * (cells.length * 0.9 - 1));
-  const next = emptyPattern();
-  for (const { slot, step } of cells.sort((a, b) => b.rank - a.rank).slice(0, hits)) {
-    const notes = pattern[slot].filter((cell) => cell !== null);
-    const pool = notes.length ? notes : isDrum(slot) ? [ROOT_KEY] : [3, 5, 6, 8];
-    next[slot][step] = pool[Math.floor(random() * pool.length)];
-  }
-  return next;
-}
-
 const rows = (parts: Record<number, string>): Pattern => {
   const pattern = emptyPattern();
   // Each character is a key in hex, "." is a rest.

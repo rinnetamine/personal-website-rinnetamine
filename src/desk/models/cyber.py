@@ -56,13 +56,14 @@ top = on('front', (0, H, 0))
 sink = lambda o, d, mm, m='dark': plate('sink', o, -d, 3, m, bevel=0.01, matrix=mm)
 MID = 9.6
 cut(body, sink(circle(u(150), MID, 1.85, 40), 2, top), sink(rrect(u(177), MID - 1.6, u(201), MID + 1.6, 1.6, 8), 2, top), sink(rrect(u(222), MID - 2.75, u(272), MID + 2.75, 2.7, 10), 2, top), sink(rrect(u(280), MID - 2.9, u(322), MID + 2.9, 1.3), 3, top))
-extra += [lathe('power', [(-2, 0), (-2, 1.7), (0.1, 1.7), (0.3, 1.5), (0.2, 0.7), (0.1, 0)], 'silver-bright', top @ Matrix.Translation((u(150), MID, 0)), 40),
-          lathe('pilot', [(0.05, 0.45), (0.2, 0.4), (0.26, 0)], 'jack-green', top @ Matrix.Translation((u(150), MID, 0)), 20),
-          plate('play', rrect(u(177.8), MID - 1.42, u(200.2), MID + 1.42, 1.4, 8), -1.8, 0.3, 'silver-bright', bevel=0.25, seg=3, matrix=top),
-          plate('shutter', rrect(u(222.8), MID - 2.55, u(271.2), MID + 2.55, 2.5, 10), -1.8, 0.85, 'silver-bright', bevel=0.45, seg=4, matrix=top)]
-zoom = plate('zoom', rrect(u(281), MID - 2.65, u(321), MID + 2.65, 1.1), -2.6, 1.5, 'silver-bright', bevel=0.5, seg=4, matrix=top)
+power = lathe('k-power', [(-2, 0), (-2, 1.7), (0.1, 1.7), (0.3, 1.5), (0.2, 0.7), (0.1, 0)], 'silver-bright', top @ Matrix.Translation((u(150), MID, 0)), 40)
+pilot = lathe('pilot', [(0.05, 0.45), (0.2, 0.4), (0.26, 0)], 'jack-green', top @ Matrix.Translation((u(150), MID, 0)), 20)
+play = plate('k-play', rrect(u(177.8), MID - 1.42, u(200.2), MID + 1.42, 1.4, 8), -1.8, 0.3, 'silver-bright', bevel=0.25, seg=3, matrix=top)
+shutter = plate('k-shutter', rrect(u(222.8), MID - 2.55, u(271.2), MID + 2.55, 2.5, 10), -1.8, 0.85, 'silver-bright', bevel=0.45, seg=4, matrix=top)
+zoom = plate('k-zoom', rrect(u(281), MID - 2.65, u(321), MID + 2.65, 1.1), -2.6, 1.5, 'silver-bright', bevel=0.5, seg=4, matrix=top)
 cut(zoom, *[plate('groove', rrect(u(286 + i * 4.8) - 0.25, MID - 4, u(286 + i * 4.8) + 0.25, MID + 4, 0.1), 1.05, 3, 'silver-bright', bevel=0.01, matrix=top) for i in range(7)])
-extra.append(zoom)
+keys = [power, play, shutter, zoom]
+adopt(pilot, power)
 cut(body, *[sink(rrect(-60, z - 0.09, 60, z + 0.09, 0.05), 0.3, top, 'seam-dark') for z in (4.7, 14.6)])
 
 # bottom edge: door, tripod socket, contacts, loudspeaker
@@ -70,11 +71,15 @@ low = on('back', (0, -H, 0))
 v = lambda x: (x - 180) / 4
 cut(body, sink(rrect(-60, 13.62, 60, 13.8, 0.05), 0.3, low, 'seam-dark'))
 door = lambda g: rrect(v(34) - g, 3.4 - g, v(168) + g, 13.0 + g, 0.7)
-cut(body, sink(door(0.15), 1.4, low))
-panel = plate('door', door(0), -1.4, 0.02, 'silver', bevel=0.15, matrix=low)
+cut(body, sink(door(0.15), 1.4, low), sink(rrect(v(38), 4.0, v(164), 12.4, 0.6), 24, low))
+# behind it: the battery with its contacts, and the Memory Stick Duo in its slot
+inside = [plate('cell', rrect(v(40), 4.3, v(136), 9.4, 0.7), -23, -2.4, 'cell-grey', bevel=0.3, matrix=low), plate('stick', rrect(v(42), 10.5, v(120), 12.0, 0.2), -22, -2.9, 'stick-duo', bevel=0.15, matrix=low),
+          *[plate('pole', rrect(v(48 + i * 9), 5.6, v(53 + i * 9), 8.2, 0.2), -2.5, -2.3, 'solder-gold', bevel=0.05, matrix=low) for i in range(4)], plate('catch', rrect(v(142), 5.4, v(148), 11, 0.4), -6, -2.2, 'amber', bevel=0.2, matrix=low)]
+hatch = empty('door', (0, -H + 0.2, 3.3))
+panel = plate('door-panel', door(0), -1.4, 0.02, 'silver', bevel=0.15, matrix=low)
 cut(panel, sink(rrect(v(141), 3.0, v(142.2), 14, 0.02), 0.5, low), sink(rrect(v(146), 4.6, v(163), 11.8, 0.6), 0.35, low, 'silver'))
-extra.append(soften(panel, 0.1, 2, 50))
-extra.append(plate('latch', rrect(v(149), 5.4, v(160), 11.0, 0.4), -0.5, 0.0, 'silver-bright', bevel=0.12, matrix=low))
+soften(panel, 0.1, 2, 50)
+lid = join('door-lid', [panel, plate('latch', rrect(v(149), 5.4, v(160), 11.0, 0.4), -0.5, 0.0, 'silver-bright', bevel=0.12, matrix=low)], hatch)
 cut(body, sink(rrect(v(172), 3.0, v(207), 13.2, 3.4, 10), 0.7, low, 'satin'), sink(circle(v(190), 8.2, 3.15, 48), 9, low))
 thread = [(-9, 3.4), (-9, 2.7)] + [(-8.4 + i * 0.32, 2.55 if i % 2 else 2.95) for i in range(25)] + [(-0.75, 3.0), (-0.55, 3.1), (-0.55, 3.5)]
 extra += [lathe('socket', thread, 'chrome-dark', low @ Matrix.Translation((v(190), 8.2, 0)), 48, close=False), plate('end', circle(v(190), 8.2, 3.2), -9.4, -8.6, 'dark', bevel=0.01, matrix=low)]
@@ -94,8 +99,10 @@ decal('print-cover', 'top', (X(222), Y(82), X(326), Y(58)), sheet(42, -55, 104, 
 decal('print-front', 'top', (X(40), Y(212), X(190), Y(180)), sheet(-140, 67, 150, 32), [body], step=2, material='print-cy-front')
 decal('print-lens', 'top', (-36, 18, -4, 22), sheet(-144, -88, 128, 16), [body], step=3, material='print-cy-lens')
 decal('print-back', 'bottom', (u(28), Y(19), u(300), Y(5)), sheet(-152, -108, 272, 14), [body, back], step=1, material='print-cy-back')
-decal('print-top', 'front', (u(130), 5, u(326), 14.3), sheet(-50, -57, 196, 37), [body, *extra], step=1.2, material='print-cy-top')
-decal('print-bottom', 'back', (v(36), 3.6, v(292), 13.2), sheet(-144, -52, 256, 38), [body, *extra], step=1.2, material='print-cy-bottom')
+decal('print-top', 'front', (u(130), 5, u(326), 14.3), sheet(-50, -57, 196, 37), [body, *extra, *keys], step=1.2, material='print-cy-top')
+decal('print-bottom', 'back', (v(36), 3.6, v(292), 13.2), sheet(-144, -52, 256, 38), [body, *extra, lid], step=1.2, material='print-cy-bottom')
 
 solid, lens = join('cyber', [body, *extra]), join('lens', lens)
-build('cyber', [solid, lens], 2048, 48, 14, apart=[(pivot, (0, 0, 60))])
+stick = inside.pop(1)
+fill = join('fill', inside)
+build('cyber', [solid, lens, *keys, lid, fill, stick], 2048, 48, 14, apart=[(pivot, (0, 0, 60)), (hatch, (0, -60, 0))])

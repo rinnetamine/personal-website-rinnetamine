@@ -1,5 +1,6 @@
 /** What the 3D scene and the HTML on top of it share. Kept out of React, because it changes every frame. */
 import * as THREE from 'three';
+import type { GadgetId } from '../store';
 
 /** Where a control sits: centre and size in the device's own millimetres, X right, Y up the desk, Z towards the eye. */
 export type Box = [x: number, y: number, z: number, w: number, h: number, d: number];
@@ -15,6 +16,9 @@ export const rig = {
   quality: 3,
   /** Set to keep the quality where it is. */
   fixed: false,
+  /** Fetches the full detail of a device, and which ones have it. */
+  detail: (_id: GadgetId) => {},
+  details: new Set<GadgetId>(),
   frames: 0,
   ready: false,
   /** Whether a point of the screen lies on the device in hand. */

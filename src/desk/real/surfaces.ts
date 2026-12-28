@@ -68,16 +68,16 @@ const brushed = () => canvas(256, (g, rnd) => {
   for (let y = 0; y < 256; y++) { g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.25})`; g.fillRect(0, y, 256, 1); }
 });
 /** A sheet that was brushed one way, then scratched every way by years in a pocket. */
-const streaks = () => canvas(1024, (g, rnd) => {
-  g.fillStyle = '#808080'; g.fillRect(0, 0, 1024, 1024);
+const streaks = (base = '#808080', deep = 1) => canvas(1024, (g, rnd) => {
+  g.fillStyle = base; g.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 12000; i++) {
     const x = rnd() * 1024, l = 30 + rnd() * 160, y = rnd() * 1024;
-    g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.22})`;
+    g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.22 * (deep < 1 ? 0.6 : 1)})`;
     g.fillRect(x, y, l, 1); g.fillRect(x - 1024, y, l, 1);
   }
   for (let i = 0; i < 260; i++) {
     const x = rnd() * 1024, y = rnd() * 1024, a = rnd() * 7, l = 12 + rnd() * rnd() * 260, bend = (rnd() - 0.5) * l * 0.3;
-    g.strokeStyle = `rgba(0,0,0,${0.25 + rnd() * 0.6})`; g.lineWidth = 0.8 + rnd() * 0.9;
+    g.strokeStyle = deep < 1 && rnd() > 0.4 ? `rgba(255,255,255,${rnd() * 0.8})` : `rgba(0,0,0,${(0.25 + rnd() * 0.6) * deep})`; g.lineWidth = 0.8 + rnd() * 0.9;
     g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l / 2 - Math.sin(a) * bend, y + Math.sin(a) * l / 2 + Math.cos(a) * bend, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
 });
@@ -101,16 +101,22 @@ const G = {
   weave: once(() => grain(normals(weave(), 3), 8)),
   knurl: once(() => grain(normals(knurl(), 3), 5)),
   streaks: once(() => grain(normals(streaks(), 0.9), 84)),
+  streakTint: once(() => grain(streaks('#e8e8e8', 0.25), 84, true)),
   brushed: once(() => grain(normals(brushed(), 0.7), 9)),
 };
 
 // ---- materials ----
 
-type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number };
+/** `bend`: real sheets are never quite flat. The surface leans this many degrees 50 mm out from the middle, so a reflection is a soft patch that travels as the device turns.
+ * `fold`: a second half of the case has its middle this far up. */
+type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number; bend?: number; fold?: number };
 const metal = (color: string, roughness: number, more: Look = {}): Look => ({ color, metalness: 1, roughness, ...more });
 const plastic = (color: string, roughness: number, more: Look = {}): Look => ({ color, roughness, grain: 'fine', bump: 0.3, ...more });
 /** Clear glass adds its reflections to what lies behind it and changes nothing else. */
 const clear = (more: Look = {}): Look => ({ color: '#000', roughness: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...more });
+
+/** Black lacquer: what makes it black is that only its clear coat shines. */
+const PIANO: Look = { color: '#050507', roughness: 0.6, specularIntensity: 0.15, clearcoat: 1, clearcoatRoughness: 0.09, grain: 'fine', bump: 0, bend: 24 };
 
 const LOOKS: Record<string, Look> = {
   // camcorder
@@ -119,7 +125,7 @@ const LOOKS: Record<string, Look> = {
   black: plastic('#2b282c', 0.5), dark: { color: '#040405', roughness: 0.9 },
   gloss: { color: '#08080a', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 },
   chrome: metal('#c9cacf', 0.16), 'chrome-dark': metal('#5a565c', 0.24), nickel: metal('#c4bfb2', 0.27),
-  gunmetal: metal('#6b7073', 0.4, { grain: 'fine', bump: 0.25 }), 'gunmetal-shine': metal('#7f8588', 0.26), satin: metal('#a6a6a6', 0.36, { grain: 'fine', bump: 0.5 }), smoke: { color: '#2a2a26', roughness: 0.12, clearcoat: 1 }, charge: { color: '#5a5f66', roughness: 0.3 },
+  gunmetal: metal('#6b7073', 0.4, { grain: 'fine', bump: 0.25 }), 'gunmetal-shine': metal('#7f8588', 0.26), satin: metal('#a6a6a6', 0.36, { grain: 'fine', bump: 0.5, bend: 6 }), smoke: { color: '#2a2a26', roughness: 0.12, clearcoat: 1 }, charge: { color: '#5a5f66', roughness: 0.3 },
   rubber: plastic('#141416', 0.82, { grain: 'knurl', bump: 1 }), battery: plastic('#2a2b2e', 0.56, { grain: 'matte', bump: 0.5 }),
   felt: { color: '#b4b4b6', roughness: 1, sheen: 0.6, sheenRoughness: 0.8, sheenColor: '#77777c', grain: 'wool', bump: 1.5 },
   webbing: { color: '#17171a', roughness: 0.95, grain: 'weave', bump: 1 },
@@ -138,10 +144,10 @@ const LOOKS: Record<string, Look> = {
   screen: { color: '#000' }, 'led-lens': { color: '#4b4a46', roughness: 0.2 }, seam: { color: '#6d6a63', roughness: 1 },
   'shell-white': plastic('#cdc7ba', 0.5, { grain: 'matte', bump: 0.4 }), orange: plastic('#cd5203', 0.4, { bump: 0.2 }), 'flipper-glass': { color: '#24211c', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 },
   coral: plastic('#c9474b', 0.48, { grain: 'matte', bump: 0.22 }), 'coral-gloss': { color: '#d0504f', roughness: 0.14, clearcoat: 0.6, clearcoatRoughness: 0.05 }, cream: plastic('#cfcabd', 0.4, { bump: 0.2 }), 'home-ring': plastic('#8f8c86', 0.4), stick: plastic('#1a1718', 0.6),
-  silver: { color: '#bcbec0', metalness: 0.8, roughness: 0.4, grain: 'fine', bump: 0.3 }, 'silver-bright': { color: '#d0d3d4', metalness: 0.82, roughness: 0.3, grain: 'fine', bump: 0.12 }, /* The steep walls of the wells under the cover have rounded depths that poke through it, so it is drawn about 3 mm nearer. */
-  cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#c6c8ca', metalness: 0.88, roughness: 0.34, grain: 'streaks', bump: 0.5 }, piano: { color: '#0e0e11', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.6 }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
-  'piano-key': { color: '#141416', roughness: 0.26, clearcoat: 0.5, clearcoatRoughness: 0.2 }, caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
-  'ds-black': { color: '#18181a', roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.3, grain: 'fine', bump: 0.12 }, 'ds-lid': { color: '#232225', metalness: 0.45, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.3, grain: 'fine', bump: 0.15 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
+  silver: { color: '#d3d5d7', metalness: 0.95, roughness: 0.36, grain: 'fine', bump: 0.4, bend: 20, envMapIntensity: 1.5 }, 'silver-bright': { color: '#dcdfe0', metalness: 0.95, roughness: 0.27, grain: 'fine', bump: 0.12, bend: 20, envMapIntensity: 1.5 }, /* The steep walls of the wells under the cover have rounded depths that poke through it, so it is drawn about 3 mm nearer. */
+  cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#e2e4e6', metalness: 1, roughness: 0.3, anisotropy: 0.6, anisotropyRotation: Math.PI / 2, grain: 'streaks', bump: 0.55, bend: 24, envMapIntensity: 1.6 }, piano: { ...PIANO }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
+  'piano-key': { ...PIANO, color: '#0b0b0d', envMapIntensity: 1.5, bend: 40 }, 'cell-grey': plastic('#4b5057', 0.5), 'stick-duo': plastic('#1d2c55', 0.45), 'jack-amber': plastic('#c08a1e', 0.4), caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
+  'ds-black': { ...PIANO, color: '#0b0b0d', envMapIntensity: 1.5, bend: 26, fold: -75 }, 'ds-lid': { ...PIANO, color: '#101014', envMapIntensity: 1.3, bend: 26, fold: -75 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
   // lamp
   aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),
 };
@@ -160,22 +166,47 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
   const base = name.replace(/\.\d+$/, '');
   if (PRINTS[base]) {
     const [picture, roughness, metalness] = PRINTS[base];
-    return new THREE.MeshStandardMaterial({ map: prints[picture], transparent: true, depthWrite: false, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: base === 'print-cy-cover' ? -31000 : -2 });
+    const ink = new THREE.MeshPhysicalMaterial({ map: prints[picture], transparent: true, depthWrite: false, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: base === 'print-cy-cover' ? -31000 : -2 });
+    // The Flipper's name is matt ink. Without glare, and never lit past its own colour, it stays orange from every side.
+    if (base === 'print-fl-name') {
+      ink.specularIntensity = 0;
+      ink.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;\nfloat most = min(1., .82 / max(lit.r, .001));\nreflectedLight.directDiffuse *= most; reflectedLight.indirectDiffuse *= most; reflectedLight.directSpecular *= 0.; reflectedLight.indirectSpecular *= 0.;'); };
+    }
+    return ink;
   }
   if (base === 'pcb-front' || base === 'pcb-back') {
     const p = `po33-${base.slice(4)}`, orm = prints[`${p}-orm`];
     return new THREE.MeshPhysicalMaterial({ map: prints[p], roughnessMap: orm, metalnessMap: orm, metalness: 1, roughness: 1, bumpMap: prints[`${p}-height`], bumpScale: 1.6, aoMap: ao });
   }
   if (base === 'cell') return new THREE.MeshPhysicalMaterial({ map: prints['po33-cell'], roughnessMap: prints['po33-cell-orm'], metalnessMap: prints['po33-cell-orm'], metalness: 1, roughness: 1, clearcoat: 0.6, clearcoatRoughness: 0.12, aoMap: ao });
-  const { grain: kind, bump = 0, ...look } = LOOKS[base] ?? { color: '#888' };
+  const { grain: kind, bump = 0, bend, fold = 0, ...look } = LOOKS[base] ?? { color: '#888' };
   const material = new THREE.MeshPhysicalMaterial(look);
   if (ao && !look.transparent) material.aoMap = ao;
   if (kind) { material.normalMap = G[kind](); material.normalScale.setScalar(bump); }
   if (base === 'felt') material.map = G.woolTint();
+  if (base === 'cover') material.map = G.streakTint();
   // A lamp is a point here, so a flat sheet of glass would flash white all over at one angle. Glass only shows the room.
   if (look.roughness! < 0.16 && !look.metalness) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 0.;\nclearcoatSpecularIndirect *= .28;\n#endif\nreflectedLight.indirectSpecular *= .28;'); };
-  // The same goes for big flat silver: its glare levels off before it turns white and swallows the print.
-  if (['silver', 'cover', 'satin'].includes(base)) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .62;\nvec3 level = inversesqrt(1. + glare * glare);\nreflectedLight.directSpecular *= level;\nreflectedLight.indirectSpecular *= level;'); };
+  if (bend) material.onBeforeCompile = (s) => {
+    const black = !look.metalness, mm = 1 / G[kind!]().repeat.x, slope = Math.tan(THREE.MathUtils.degToRad(bend)) / 50;
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+        vec2 out_ = vNormalMapUv * ${mm.toFixed(1)};
+        out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.5, .5);
+        vec3 lean = tbn[0] * out_.x + tbn[1] * out_.y;
+        normal = normalize(normal + lean);
+        #ifdef USE_CLEARCOAT
+        clearcoatNormal = normalize(clearcoatNormal + lean);
+        #endif`)
+      // Weak reflections drown in lacquer. On silver the glare levels off before it turns white and swallows the print.
+      .replace('#include <lights_fragment_end>', black ? `#include <lights_fragment_end>
+        clearcoatSpecularDirect *= 0.;
+        clearcoatSpecularIndirect *=   .68 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
+        reflectedLight.directSpecular *= 0.;` : `#include <lights_fragment_end>
+        vec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .78, level = inversesqrt(1. + glare * glare);
+        reflectedLight.directSpecular *= level; reflectedLight.indirectSpecular *= level;`);
+  };
+  material.customProgramCacheKey = () => base;
   return material;
 }
 
@@ -196,8 +227,43 @@ export function fuzz(cloth: THREE.Mesh, reach = 2, count = 16) {
   });
 }
 
-export const deskMaterial = () => {
+/** The part of the desk whose shadows are drawn, in millimetres. */
+export const SHADED = [860, 600];
+/** The desk takes its shadows from a picture of them, so they can be as soft as they like at no cost per frame. */
+export const deskMaterial = (shade: THREE.Texture) => {
   const material = new THREE.MeshPhysicalMaterial({ color: '#c6c1d3', roughness: 0.62, normalMap: G.desk() });
   material.normalScale.setScalar(0.35);
+  material.onBeforeCompile = (s) => {
+    s.uniforms.shade = { value: shade };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 mm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nmm = position.xz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 mm; uniform sampler2D shade;')
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace('getSpotLightInfo( spotLight, geometryPosition, directLight );', `getSpotLightInfo( spotLight, geometryPosition, directLight );
+        vec2 on = mm / vec2(${SHADED.map((v) => v.toFixed(1))}) + .5;
+        if (all(equal(on, clamp(on, 0., 1.)))) directLight.color *= texture2D(shade, on).r;`));
+  };
   return material;
+};
+
+/** Draws those shadows from the lamp's depth picture: the lamp is a disc, so a shadow gets softer the further it falls. */
+export const SHADE = {
+  uniforms: { map: { value: null }, matrix: { value: new THREE.Matrix4() }, near: { value: 1 }, far: { value: 1 }, reach: { value: 1 } },
+  vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+  fragmentShader: `#include <packing>
+    uniform sampler2D map; uniform mat4 matrix; uniform float near, far, reach; varying vec2 at;
+    float deep(vec2 p) { return -perspectiveDepthToViewZ(unpackRGBAToDepth(textureLod(map, p, 0.)), near, far); }
+    vec2 disc(int i, float n, float turn) { float a = float(i) * 2.39996 + turn; return vec2(cos(a), sin(a)) * sqrt((float(i) + .5) / n); }
+    void main() {
+      vec4 p = matrix * vec4((at.x - .5) * ${SHADED[0].toFixed(1)}, 0., (at.y - .5) * ${SHADED[1].toFixed(1)}, 1.);
+      p.xyz /= p.w;
+      gl_FragColor = vec4(1.);
+      if (any(notEqual(p.xy, clamp(p.xy, 0., 1.)))) return;
+      float own = -perspectiveDepthToViewZ(p.z, near, far), mm = 1. / (2. * own * reach);
+      float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+      float sum = 0., found = 0.;
+      for (int i = 0; i < 32; i++) { float d = deep(p.xy + disc(i, 32., turn) * 15. * mm); if (d < own - 1.) { sum += d; found++; } }
+      if (found == 0.) return;
+      float d = sum / found, wide = max(.9, 30. * (own - d) / d) * mm, lit = 0.;
+      for (int i = 0; i < 80; i++) lit += step(own - 1., deep(p.xy + disc(i, 80., turn) * wide));
+      gl_FragColor = vec4(vec3(lit / 80.), 1.);
+    }`,
 };

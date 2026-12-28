@@ -88,26 +88,6 @@ function home(g: CanvasRenderingContext2D, t: number) {
   g.fillStyle = '#34363a'; g.font = '600 13px Inter, sans-serif'; g.textAlign = 'right'; g.fillText('start', 612, 343); g.beginPath(); g.arc(566, 343, 8, 0, 7); g.fill(); g.fillStyle = '#ececee'; g.textAlign = 'center'; g.font = '600 10px Inter, sans-serif'; g.fillText('A', 566, 343.5);
 }
 
-// ---- Cyber-shot ----
-
-function album(g: CanvasRenderingContext2D) {
-  // Playback after switching off with the cover shut: a photo of the desk under the lamp.
-  g.fillStyle = '#6d7f8a'; g.fillRect(0, 0, 320, 180);
-  const light = g.createRadialGradient(90, 40, 8, 90, 40, 230);
-  light.addColorStop(0, '#fff4dc'); light.addColorStop(0.35, '#b6bfc0'); light.addColorStop(1, '#2f3a44');
-  g.fillStyle = light; g.fillRect(0, 0, 320, 180);
-  g.fillStyle = '#1c2328'; g.beginPath(); g.ellipse(88, 34, 46, 38, 0, 0, 7); g.fill();
-  g.fillStyle = '#12161a'; g.fillRect(150, 62, 58, 100); g.fillStyle = '#7e8a78'; g.fillRect(157, 80, 44, 20);
-  g.fillStyle = '#e9e6de'; for (let i = 0; i < 16; i++) g.fillRect(157 + (i % 4) * 11, 110 + (i >> 2) * 12, 7, 7);
-  g.fillStyle = '#e8686a'; g.fillRect(228, 100, 84, 40); g.fillStyle = '#20191a'; g.fillRect(243, 105, 54, 30);
-  // its touch keys
-  g.font = '600 10px Inter, sans-serif'; g.textBaseline = 'middle';
-  const key = (x: number, y: number, w: number, text: string) => { g.fillStyle = 'rgba(20,24,28,.62)'; g.beginPath(); g.roundRect(x, y, w, 20, 5); g.fill(); g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(text, x + w / 2, y + 10.5); };
-  key(5, 5, 42, 'HOME'); key(5, 155, 42, 'MENU'); key(271, 155, 44, 'SLIDE');
-  g.fillStyle = '#fff'; g.textAlign = 'right'; g.fillText('8M  1/1', 314, 14); g.textAlign = 'center'; g.fillText('101-0001', 160, 166);
-  g.beginPath(); g.moveTo(12, 84); g.lineTo(5, 90); g.lineTo(12, 96); g.moveTo(308, 84); g.lineTo(315, 90); g.lineTo(308, 96); g.fill();
-}
-
 // ---- PSP ----
 
 const ICONS: [string, (g: CanvasRenderingContext2D) => void][] = [
@@ -176,7 +156,6 @@ function grid(g: CanvasRenderingContext2D, t: number) {
 export const SCREENS: Record<string, { device: string; w: number; h: number; k: number; fps: number; draw: Draw }> = {
   'screen-flipper': { device: 'flipper', w: 512, h: 256, k: 4, fps: 10, draw: dolphin },
   'screen-switch': { device: 'switch', w: 1280, h: 720, k: 2, fps: 20, draw: home },
-  'screen-cyber': { device: 'cybershot', w: 960, h: 540, k: 3, fps: 1, draw: album },
   'screen-psp': { device: 'psp', w: 960, h: 544, k: 2, fps: 20, draw: menu },
   'screen-3ds-top': { device: '3ds', w: 800, h: 480, k: 2, fps: 20, draw: sea },
   'screen-3ds-low': { device: '3ds', w: 640, h: 480, k: 2, fps: 20, draw: grid },

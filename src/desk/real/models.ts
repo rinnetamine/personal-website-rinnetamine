@@ -81,7 +81,7 @@ const camcorder: Model = {
   size: (s) => [72 + 170 * s.lid, 150, 72], contact: [-67.5, 72.2, -41.4, 171.7], bar: true, shift: (s) => [s.lid * -60, 0],
   views: { front: 'top', back: 'bottom', top: 'lens', bottom: 'battery', left: 'screen side', right: 'strap side' },
   rolls: { back: -90, top: 180, left: -90, right: 90 },
-  lens: { at: [-2.5, 141, 37], way: [0, 1, 0], up: [0, 0, 1], half: 61, fisheye: true, height: 250 },
+  lens: { at: [-2.5, 141, 37], way: [0, 1, 0], up: [0, 0, 1], half: 61, fisheye: true, height: 88 },
   rest: (s) => ({ prop: 0, lift: s.camcorder.tripod ? LEGS : 0 }),
   pose(parts, s, ease, made) {
     const { arm, turn, display } = parts, c = s.camcorder, inHand = s.held === 'camcorder';

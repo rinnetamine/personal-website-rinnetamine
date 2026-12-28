@@ -10,7 +10,7 @@ import type { Control } from '../devices/control';
 import * as cybershot from '../devices/cybershot';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
-import { PAIRS, watchPairs } from '../pairs';
+import { PAIRS, watchPairs, type Pair } from '../pairs';
 import { drop, move, nudge } from '../place';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
 import { ratchet } from '../sounds';
@@ -224,10 +224,24 @@ function Loading() {
   return <p className={`loading ${ready ? 'gone' : ''}`} role="status">{ready ? '' : `loading ${Math.round(progress)}%`}</p>;
 }
 
+/** The name of a pair, for a moment, between the two devices that just started it. */
+function PairName({ of: [a, b], name }: Pair) {
+  const [gone, leave] = useReducer(() => true, false);
+  const [at] = useState(() => {
+    const { [a]: p, [b]: q } = get().at, on = (from: number, size: number) => Math.min(size - 90, Math.max(90, from));
+    return { left: on(cam.w / 2 + cam.x + ((p[0] + q[0]) / 2) * cam.k, cam.w), top: on(cam.h / 2 + cam.y + ((p[1] + q[1]) / 2) * cam.k, cam.h) };
+  });
+  useEffect(() => { const id = setTimeout(leave, 2600); return () => clearTimeout(id); }, []);
+  return <p className={`pair-name ${gone ? 'gone' : ''}`} style={at} aria-hidden="true">{name}</p>;
+}
+
 export default function RealDesk() {
   const held = useDesk((s) => s.held);
   const lamp = useDesk((s) => s.lamp);
   const pairs = useDesk((s) => s.pairs);
+  const dragging = useDesk((s) => s.dragging);
+  const [keyed, setKeyed] = useState<GadgetId | null>(null);   // moved with the arrow keys
+  const moving = dragging ?? keyed;
   useDesk((s) => s.open); useDesk((s) => s.lid);   // both change how big a device is
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; moved: boolean; vx: number; vy: number; t: number; id?: GadgetId } | null>(null);
@@ -310,11 +324,13 @@ export default function RealDesk() {
       <div className="hits">
         {MODELS.map(({ id, name, middle: [x, y, z], size, shift }) => {
           const [dx, dy] = shift?.(get()) ?? [0, 0];
-          return <Hit key={id} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} aria-describedby="move-help" onPointerEnter={(e) => { if (e.pointerType === 'mouse') rig.detail(id); }}
+          const pair = PAIRS.find(({ of }) => id !== moving && of.includes(id) && of.includes(moving!));
+          return <Hit key={id} data-pair={pair?.name} onBlur={() => setKeyed(null)} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} aria-describedby="move-help" onPointerEnter={(e) => { if (e.pointerType === 'mouse') rig.detail(id); }}
             onKeyDown={(e) => {
               const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
               if (!by) return;
               e.preventDefault();
+              setKeyed(id);
               const far = e.shiftKey ? 60 : 15;
               nudge(id, by[0] * far, by[1] * far);
               if (cam.w < WORLD.w * cam.k - 1) centreOn(...get().at[id]);
@@ -327,6 +343,7 @@ export default function RealDesk() {
       </div>
       <p id="move-help" className="sr">Drag it, or use the arrow keys, to move it. Side by side, the sampler and the two cameras work together.</p>
       <p className="sr" role="status">{PAIRS.filter((p) => pairs.includes(p.name)).map((p) => p.does).join(' ')}</p>
+      {PAIRS.filter((p) => pairs.includes(p.name)).map((p) => <PairName key={p.name} {...p} />)}
       <Panel />
       {held && HELP[held] && <Card key={`help-${held}`} id={held} />}
       {held === 'camcorder' && <CamcorderBar />}

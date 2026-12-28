@@ -361,8 +361,14 @@ export function Stage() {
       body.root.updateMatrixWorld(true);
       const point = body.root.localToWorld(toScene(...at));
       // In hand it hovers above its place on the desk, at arm's length.
-      if (body === inHand) point.set(body.now.x, height, body.now.z + (id === 'camcorder' ? 60 : 0));
+      if (body === inHand) point.set(body.now.x, height, body.now.z);
       const turn = body.root.getWorldQuaternion(new THREE.Quaternion()).multiply(turnIn);
+      if (id === 'camcorder') {
+        // Everything on the desk is flat, so the fisheye films as if it were held over the middle of it, or over the device beside it.
+        const beside = s.pairs.includes('music video') ? 'po33' : s.pairs.includes('film each other') ? 'cybershot' : null, over = beside && bodyOf(beside).now;
+        point.set((over ? over.x * 0.7 : -70) + body.now.x * 0.3, height, (over ? over.z * 0.7 : -10) + body.now.z * 0.3);
+        if (body === inHand) turn.multiply(q.setFromAxisAngle(X1, rad(-36))); else turn.setFromAxisAngle(Y1, rad(body.now.yaw)).multiply(q.setFromAxisAngle(X1, rad(-78)));
+      }
       // The sampler lies flat, below what a lens on the desk can see. Beside it the Cyber-shot looks as if it were held up over it.
       if (id === 'cybershot' && body !== inHand && s.pairs.includes('photo sound')) {
         const { now } = bodyOf('po33');

@@ -108,8 +108,9 @@ const G = {
 // ---- materials ----
 
 /** `bend`: real sheets are never quite flat. The surface leans this many degrees 50 mm out from the middle, so a reflection is a soft patch that travels as the device turns.
+ * `rim`: how brightly rounded edges catch the light, so that a black key stands out from a black case.
  * `fold`: a second half of the case has its middle this far up. */
-type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number; bend?: number; fold?: number };
+type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number; bend?: number; fold?: number; rim?: number };
 const metal = (color: string, roughness: number, more: Look = {}): Look => ({ color, metalness: 1, roughness, ...more });
 const plastic = (color: string, roughness: number, more: Look = {}): Look => ({ color, roughness, grain: 'fine', bump: 0.3, ...more });
 /** Clear glass adds its reflections to what lies behind it and changes nothing else. */
@@ -145,9 +146,9 @@ const LOOKS: Record<string, Look> = {
   'shell-white': plastic('#cdc7ba', 0.5, { grain: 'matte', bump: 0.4 }), orange: plastic('#cd5203', 0.4, { bump: 0.2 }), 'flipper-glass': { color: '#24211c', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 },
   coral: plastic('#c9474b', 0.48, { grain: 'matte', bump: 0.22 }), 'coral-gloss': { color: '#d0504f', roughness: 0.14, clearcoat: 0.6, clearcoatRoughness: 0.05 }, cream: plastic('#cfcabd', 0.4, { bump: 0.2 }), 'home-ring': plastic('#8f8c86', 0.4), stick: plastic('#1a1718', 0.6),
   silver: { color: '#d3d5d7', metalness: 0.95, roughness: 0.36, grain: 'fine', bump: 0.4, bend: 20, envMapIntensity: 1.5 }, 'silver-bright': { color: '#dcdfe0', metalness: 0.95, roughness: 0.27, grain: 'fine', bump: 0.12, bend: 20, envMapIntensity: 1.5 }, /* The steep walls of the wells under the cover have rounded depths that poke through it, so it is drawn about 3 mm nearer. */
-  cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#e2e4e6', metalness: 1, roughness: 0.3, anisotropy: 0.6, anisotropyRotation: Math.PI / 2, grain: 'streaks', bump: 0.55, bend: 24, envMapIntensity: 1.6 }, piano: { ...PIANO }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
-  'piano-key': { ...PIANO, color: '#0b0b0d', envMapIntensity: 1.5, bend: 40 }, 'cell-grey': plastic('#4b5057', 0.5), 'stick-duo': plastic('#1d2c55', 0.45), 'jack-amber': plastic('#c08a1e', 0.4), caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
-  'ds-black': { ...PIANO, color: '#0b0b0d', envMapIntensity: 1.5, bend: 26, fold: -75 }, 'ds-lid': { ...PIANO, color: '#101014', envMapIntensity: 1.3, bend: 26, fold: -75 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
+  cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#e2e4e6', metalness: 1, roughness: 0.3, anisotropy: 0.6, anisotropyRotation: Math.PI / 2, grain: 'streaks', bump: 0.55, bend: 24, envMapIntensity: 1.6 }, piano: { ...PIANO, color: '#0e0e11' }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
+  'piano-key': { ...PIANO, color: '#36373c', envMapIntensity: 1.5, bend: 40, rim: 0.55 }, 'cell-grey': plastic('#4b5057', 0.5), 'stick-duo': plastic('#1d2c55', 0.45), 'jack-amber': plastic('#c08a1e', 0.4), caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
+  'ds-black': { ...PIANO, color: '#131316', envMapIntensity: 1.5, bend: 26, fold: -75 }, 'ds-lid': { ...PIANO, color: '#101014', envMapIntensity: 1.3, bend: 26, fold: -75 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
   // lamp
   aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),
 };
@@ -179,7 +180,7 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
     return new THREE.MeshPhysicalMaterial({ map: prints[p], roughnessMap: orm, metalnessMap: orm, metalness: 1, roughness: 1, bumpMap: prints[`${p}-height`], bumpScale: 1.6, aoMap: ao });
   }
   if (base === 'cell') return new THREE.MeshPhysicalMaterial({ map: prints['po33-cell'], roughnessMap: prints['po33-cell-orm'], metalnessMap: prints['po33-cell-orm'], metalness: 1, roughness: 1, clearcoat: 0.6, clearcoatRoughness: 0.12, aoMap: ao });
-  const { grain: kind, bump = 0, bend, fold = 0, ...look } = LOOKS[base] ?? { color: '#888' };
+  const { grain: kind, bump = 0, bend, fold = 0, rim = 0, ...look } = LOOKS[base] ?? { color: '#888' };
   const material = new THREE.MeshPhysicalMaterial(look);
   if (ao && !look.transparent) material.aoMap = ao;
   if (kind) { material.normalMap = G[kind](); material.normalScale.setScalar(bump); }
@@ -189,7 +190,9 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
   if (look.roughness! < 0.16 && !look.metalness) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 0.;\nclearcoatSpecularIndirect *= .28;\n#endif\nreflectedLight.indirectSpecular *= .28;'); };
   if (bend) material.onBeforeCompile = (s) => {
     const black = !look.metalness, mm = 1 / G[kind!]().repeat.x, slope = Math.tan(THREE.MathUtils.degToRad(bend)) / 50;
-    s.fragmentShader = s.fragmentShader
+    // How far a spot faces straight out of the device. Edges are found by this, so they stay the same as it turns.
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float up_;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nup_ = normalize(objectNormal).y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float up_;')
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         vec2 out_ = vNormalMapUv * ${mm.toFixed(1)};
         out_ = clamp((out_ - vec2(0., out_.y < ${(fold / 2 - 0.1).toFixed(1)} ? ${fold.toFixed(1)} : 0.)) * ${slope.toFixed(5)}, -.5, .5);
@@ -202,7 +205,9 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
       .replace('#include <lights_fragment_end>', black ? `#include <lights_fragment_end>
         clearcoatSpecularDirect *= 0.;
         clearcoatSpecularIndirect *=   .68 * smoothstep(-.02, .28, clearcoatSpecularIndirect.g);
-        reflectedLight.directSpecular *= 0.;` : `#include <lights_fragment_end>
+        reflectedLight.directSpecular *= 0.;
+        float away = 1. - abs(up_);
+        reflectedLight.indirectDiffuse += ${rim.toFixed(2)} * RECIPROCAL_PI * iblIrradiance * smoothstep(.03, .25, away) * (1. - smoothstep(.35, .7, away));` : `#include <lights_fragment_end>
         vec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .78, level = inversesqrt(1. + glare * glare);
         reflectedLight.directSpecular *= level; reflectedLight.indirectSpecular *= level;`);
   };

@@ -186,6 +186,148 @@ const Lid = () => (
 );
 const Ring = () => <g fill="#c9c9cc"><T x={14} y={10.500} s={8.400}>NANO-C Series</T><T x={104} y={10.500} s={8.400}>UV</T><T x={136} y={10.500} s={8.400}>HMC</T><T x={176} y={10.500} s={8.400}>37mm</T></g>;
 
+// ---- the other devices: each sheet is drawn round the middle of its side ----
+
+// Flipper Zero. Letters of the printed name, one stroke each, thin at the top and stepped like pixels on the slant.
+const FLIPPER = 'M8 4H34M8 4L0 28M5 14H26 M46 4L39 25H62 M76 4L68 25 M88 4L80 25M88 4H112L109 14H85 M124 4L116 25M124 4H148L145 14H121 M184 4H160L152 25H176M156 14H176 M196 4L188 25M196 4H222L219 14H193M206 14L224 27';
+const FL = '#69614f';
+const FlName = () => <g fill="none" stroke="#d24e04" strokeWidth="4.900" strokeLinejoin="miter" transform="translate(-60 42) scale(.74 1) skewX(-8)"><path d={FLIPPER} /></g>;
+const FlBack = () => (
+  <>
+    <Ce x={-85} y={-49} k={1.05} c={FL} /><T x={-43} y={-41} s={11.500} fill={FL}>UK</T><T x={-43} y={-31} s={11.500} fill={FL}>CA</T><Eac x={-11} y={-48} k={1.100} c={FL} /><Bin x={21} y={-48} k={1.150} c={FL} />
+    <T x={-96} y={-14} s={6.400} f="mono" fill={FL}>MODEL FZ.1  INPUT 5V 1A  ASSEMBLED IN CHINA</T><T x={-81} y={-4} s={6.400} f="mono" fill={FL}>FLIPPER ZERO BY FLIPPER DEVICES INC</T>
+  </>
+);
+const FlDish = () => <T x={117} y={2.200} s={5.600} f="mono" fill={FL}>GPIO 17</T>;
+/** Read from behind: pin 18 is on the left. */
+const FlPins = () => {
+  const strip = (labels: string[], x: number, first: number) => labels.map((label, i) => (
+    <g key={i} transform={`translate(${-x - i * 10.16} -51.600)`}><T x={2.200} y={-9} s={7} f="mono" r={-90} fill={FL}>{first + i}</T><T x={2.200} y={9 + label.length * 4.3} s={7} f="mono" r={-90} fill={FL}>{label}</T></g>
+  ));
+  return <>{strip(['5V', 'A7', 'A6', 'A4', 'B3', 'B2', 'C3', 'GND'], 98 - 200.5, 1)}{strip(['3V3', 'SWC', 'GND', 'SIO', 'TX', 'RX', 'C1', 'C0', '1W', 'GND'], 222 - 200.5, 9)}</>;
+};
+const FlCard = () => <path d="M64 -68h8l2 2v3l1 2v8h-11ZM66.500 -67v3M69 -67v3M71.500 -66v2" fill="none" stroke={FL} strokeWidth=".9" />;
+
+// Switch Lite
+const SW = '#f7d9d5', ETCH = '#a73c42';
+const SwFront = () => (
+  <g transform="translate(-416 -182)" fill="#a9a49a">
+    {([[752, 78, 'X'], [719, 108, 'Y'], [784, 108, 'A'], [752, 140, 'B']] as const).map(([x, y, name]) => <T key={name} x={x} y={y + 6.4} s={18} a="middle">{name}</T>)}
+    <path d="M705.500 313l8.500-7.500 8.500 7.500M708.300 311v7.500h11.400v-7.500" fill="none" stroke="#a9a49a" strokeWidth="1.400" />
+  </g>
+);
+const SwBack = () => (
+  <g transform="translate(-416 -182)">
+    <g fill={SW}><path fillRule="evenodd" d="M393 84h16v103h-16a32 32 0 0 1-32-32v-39a32 32 0 0 1 32-32Zm0 8a24 24 0 0 0-24 24v39a24 24 0 0 0 24 24h8V92ZM420 84h13a32 32 0 0 1 32 32v39a32 32 0 0 1-32 32h-13Zm20 46a10.500 10.500 0 1 0 .010 0Z" /><circle cx="386" cy="116" r="9.500" /></g>
+    <T x={406} y={219} s={17.500} a="middle" ls={5.400} fill={SW}>NINTENDO</T><T x={405} y={249} s={36.500} a="middle" ls={0.6} sx={1.020} fill={SW}>SWITCH</T>
+    <rect x="215" y="288" width="65" height="17" rx="8.500" fill="none" stroke={SW} strokeWidth="2" /><T x={247.500} y={301} s={12.500} a="middle" fill={SW}>Nintendo</T><path d="M290 283v28" stroke={SW} />
+    <T x={298} y={296} s={6.300} fill={SW}>MOD. HDH-001  INPUT / ENTRÉE : 15 V 2.6 A  FCC ID: BKEHDH001</T><T x={298} y={306} s={6.300} fill={SW}>MADE IN CHINA  HDH-S-JXE-C0  Kyoto, 601-8501 Japan</T>
+    <Ce x={496} y={290} k={1.250} c={SW} /><Eac x={541} y={290} k={1.250} c={SW} /><Bin x={578} y={290} k={1.150} c={SW} bar />
+  </g>
+);
+/** Read with the screen towards you, so it stands on its head on the model. */
+const SwTop = () => (
+  <g transform="rotate(180) translate(-416 0)" fill={ETCH}>
+    <T x={62} y={12} s={9} a="middle" fill="#a9a49a">ZL</T><T x={770} y={12} s={9} a="middle" fill="#a9a49a">ZR</T>
+    <T x={216} y={16.5} s={8} a="middle">VOLUME</T><T x={658} y={33} s={9} a="middle">GAME CARD</T>
+    <path d="M545 33a6 6 0 1 1 12 0M545 32v5M557 32v5" fill="none" stroke={ETCH} strokeWidth="1.600" />
+  </g>
+);
+const SwFlap = () => <path d="M-312 163v12M-312 163l6 3.500v6" fill="none" stroke={ETCH} strokeWidth="1.500" />;
+
+// Cyber-shot
+const ENGRAVED = '#4b5053';
+const CyCover = () => <g><Sony x={52.600} y={-36.300} s={18} fill="#5d6265" /><Sony x={52} y={-37} s={18} fill="#c3c6c8" /></g>;
+const CyFront = () => (
+  <g fill="none" stroke="#2b2e30" strokeWidth="1.600" strokeLinecap="round" strokeLinejoin="round" transform="translate(-136 74) scale(.98)">
+    <path d="M17 2H7Q1 2 1 8T7 14H17M21 6V11Q21 14 24 14H30M31 6V15Q31 19 27 19H23M36 0V14H43Q46 14 46 11V9Q46 6 43 6H36M61 10H51M61 10V9Q61 6 58 6H54Q51 6 51 9V11Q51 14 54 14H60M66 14V9Q66 6 69 6H73M77 9H81M95 6H88Q85 6 85 8T88 10H92Q95 10 95 12T92 14H85M100 0V14M100 6H107Q110 6 110 9V14M115 9Q115 6 118 6H122Q125 6 125 9V11Q125 14 122 14H118Q115 14 115 11ZM131 1V11Q131 14 134 14H138M128 6H138" />
+  </g>
+);
+const CyLens = () => <g fill="#1d1f21"><T x={-142} y={-80} s={6.200} ls={0.2}>Carl Zeiss  Vario-Tessar</T><T x={-142} y={-73.500} s={5}>3,5-4,3/6,33-19,0</T></g>;
+const CyBack = () => <g transform="translate(-180 -113)"><Sony x={36} y={15} s={10} fill={ENGRAVED} /><T x={196} y={14} s={6.400} fill={ENGRAVED}>Super SteadyShot  DSC-T70</T></g>;
+const CyTop = () => (
+  <g transform="translate(-180 -74)" fill="#3a3f42"><T x={150} y={25} s={6} a="middle">ON/OFF</T><path d="M186.500 32.400v6l5-3Z" /><T x={289} y={23} s={6.500} a="middle">W</T><T x={313} y={23} s={6.500} a="middle">T</T></g>
+);
+const CyBottom = () => (
+  <g transform="translate(-180 -74)" fill={ENGRAVED}>
+    <T x={42} y={38} s={6}>MEMORY STICK DUO</T><T x={42} y={52} s={6}>NP-BD1 / FD1</T><path d="M103 46h26v7h-26zM129 48h3v3h-3" fill="none" stroke={ENGRAVED} /><path d="M150 41h8M155 38l3 3-3 3" stroke={ENGRAVED} fill="none" />
+    <Ce x={210} y={46} k={0.8} c={ENGRAVED} /><Bin x={246} y={43} k={0.8} c={ENGRAVED} bar />
+  </g>
+);
+
+// PSP
+const LIGHT = '#c9cccd';
+const PspLogo = ({ x, y, k = 1, c = LIGHT, w = 1.600 }: { x: number; y: number; k?: number; c?: string; w?: number }) => (
+  <path d="M0 0H30V8H0V14M52 0H36V7H52V13H34M58 0H92V8H58V14" transform={`translate(${x} ${y}) scale(${k})`} fill="none" stroke={c} strokeWidth={w} />
+);
+const SIGNS: [number, number, string][] = [[608, 80, 'M0-7L7 5.500H-7Z'], [571, 119, 'M-6-6H6V6H-6Z'], [651, 119, 'M0-7A7 7 0 1 0 .010-7Z'], [615, 158, 'M-6-6L6 6M6-6L-6 6']];
+const PspFront = () => (
+  <g transform="translate(-339 -143)" fill={LIGHT}>
+    <Sony x={70} y={42} s={13.500} fill={LIGHT} />
+    {SIGNS.map(([x, y, d]) => <path key={x} d={d} transform={`translate(${x} ${y})`} fill="none" stroke="#a9adaf" strokeWidth="1.500" />)}
+    <g fill="none" stroke="#a9adaf" strokeWidth="1.400">{[0, 90, 180, 270].map((r) => <path key={r} d="M66.500 83.500l3.500-4.500 3.500 4.500" transform={`rotate(${r} 70 122)`} />)}</g>
+    {[[148, 'PS'], [504, 'SELECT'], [550, 'START']].map(([x, text]) => <T key={text} x={x as number} y={258.700} s={7.500} a="middle">{text}</T>)}
+    <T x={228} y={258.700} s={7.500} a="middle">VOL</T>
+    <g fill="none" stroke={LIGHT} strokeWidth="1.500"><path d="M200 256h8M248 256h8M252 252v8" /><rect x="423.500" y="252.500" width="9" height="7" rx="2" /><path d="M460 260v-8l4 2" /></g><circle cx="458.300" cy="260" r="1.800" />
+    <PspLogo x={306} y={249} />
+    <T x={642} y={183} s={7.500} a="middle">POWER</T><T x={632} y={225} s={7.500} a="middle">HOLD</T>
+  </g>
+);
+const PspBack = () => (
+  <g transform="translate(-339 -143)" fill="#8f9395">
+    <T x={508} y={196} s={8}>PlayStation Portable</T><T x={508} y={207} s={6.500}>PSP-3006  DC 5V 1500mA</T><T x={508} y={217} s={6.500}>Sony Computer Entertainment Inc.</T><T x={508} y={227} s={6.500}>MADE IN CHINA</T>
+    <Ce x={574} y={220} k={0.8} c="#8f9395" /><Bin x={606} y={219} k={0.8} c="#8f9395" bar />
+  </g>
+);
+const PspDoor = () => <g transform="translate(-339 -143)"><T x={452} y={25} s={11} a="middle" fill={LIGHT}>UMD</T><PspLogo x={270} y={134} k={1.350} w={1.500} c="#b9bdbe" /></g>;
+/** A disc of our own: what it says is a song made on this desk. */
+const PspDisc = () => (
+  <g transform="translate(-7 0)">
+    <circle r="114" fill="#efeae0" /><path d="M0 0L-114 40A114 114 0 0 0 20 112.200Z" fill="#e8412c" /><path d="M0 0L114-20A114 114 0 0 1 60 97Z" fill="#26242b" /><path d="M0 0L-60-97A114 114 0 0 1 30-110Z" fill="#8f86b5" />
+    <circle r="96" fill="none" stroke="#26242b" strokeWidth="1.500" /><circle r="52" fill="#efeae0" />
+    <T x={0} y={-66} s={21} a="middle" fill="#26242b">desk song</T><T x={-34} y={78} s={11} a="middle" fill="#efeae0">disc / 1 track</T>
+  </g>
+);
+/** Along the edges, positions count from the middle and heights go up from the back. */
+const PspTop = () => (
+  <g fill={ENGRAVED}>
+    <T x={247} y={-32} s={14} a="middle" fill="#aeb3b5">L</T><T x={-245} y={-32} s={14} a="middle" fill="#aeb3b5">R</T><T x={137.500} y={-38.500} s={7} a="middle">WLAN</T>
+    <path d="M23-31v-11M20-38.500l3-4 3 4M20-34h6" stroke={ENGRAVED} strokeWidth="1.200" fill="none" />
+  </g>
+);
+const PspBottom = () => (
+  <g fill={ENGRAVED}><path d="M-235-33a7 7 0 1 1 14 0M-235-34v5M-221-34v5M-214-28l6-16M-202-41h10v8h-10M-196-37h9l-3-3m3 3l-3 3" fill="none" stroke={ENGRAVED} strokeWidth="1.500" /><T x={176} y={-34} s={8}>DC IN 5V</T><path d="M225-37h6m8 0h6M239-37a4 4 0 1 0-4 4" fill="none" stroke={ENGRAVED} strokeWidth="1.200" /></g>
+);
+const PspLeft = () => <T x={-32} y={-34.500} s={7.500} a="middle" fill={ENGRAVED}>MEMORY STICK Duo</T>;
+
+// Nintendo 3DS
+const DS = '#cfccc7', DSDIM = '#8f8a86';
+const DsFace = () => (
+  <g transform="translate(-268 -415)" fill={DS}>
+    {([[466, 339, 'X'], [436, 371, 'Y'], [498, 371, 'A'], [470, 402, 'B']] as const).map(([x, y, name]) => <T key={name} x={x} y={y + 6} s={17} a="middle">{name}</T>)}
+    <T x={180} y={536} s={11.500} a="middle">SELECT</T><T x={280} y={536} s={11.500} a="middle">HOME</T><path d="M240 531l6.500-6.500 6.500 6.500v6.500h-4.500v-4h-4v4H240Z" /><T x={363} y={536} s={11.500} a="middle">START</T>
+    <T x={456} y={520} s={11}>POWER</T><path d="M437 512a5 5 0 1 0 7 0M440.500 509.500v6" fill="none" stroke={DS} strokeWidth="1.500" />
+  </g>
+);
+const DsLid = () => <g transform="translate(-268 -421.600)" fill={DS}><path d="M514 162h8l-2 30h-4Z" fill="#e4e1da" /><T x={511} y={196} s={10} a="end">OFF</T></g>;
+const DsBack = () => {
+  const line = (y: number, text: string) => <T x={122} y={y} s={6.300}>{text}</T>;
+  return (
+    <g transform="translate(-268 -415)" fill={DS}>
+      <path d="M267 324h12v11h-3v2h-6v-2h-3Z" fill="none" stroke={DS} strokeWidth="1.200" />
+      <T x={205} y={361} s={12.500} sx={1.030}>NINTENDO</T><path d="M274 349h7v5h-7ZM274 358h7v7h-7Z" fill="none" stroke={DS} strokeWidth="1.300" /><T x={283} y={368} s={24} sx={1.060}>3DS</T>
+      {line(387, 'Patents issued and pending, see Operations Manual. RATING: 4.6V 4.1W, POWER SUPPLY INPUT:')}{line(396, '4.6V 900mA. USE WAP-002 AC ADAPTER ONLY. Brevets émis et en cours, voir mode d’emploi.')}{line(405, 'PUISSANCE : 4,6V 4,1W, ALIMENTATION : 4,6V 900 mA. UTILISER UNIQUEMENT AVEC WAP-002.')}{line(414, '2010 2011 Nintendo PAT.PEND.   CTR-001(EUR)   MADE IN CHINA   CTR-S-EUR-C1')}
+      <g fill="none" stroke={DS} strokeWidth="1.300"><rect x="122" y="421" width="83" height="38" rx="7" /><path d="M159 421v38" /><circle cx="140" cy="440" r="14" /><path d="M140 431l7 13h-14Z" /></g><T x={182} y={454} s={28} a="middle">GS</T>
+      <Ce x={222} y={426} k={1.450} c={DS} /><T x={266} y={446} s={24} sx={0.900}>0197</T><T x={222} y={459} s={8}>D-63760 Großostheim</T>
+      <g fill="none" stroke={DS} strokeWidth="1.200"><path d="M340 429h20v11h-20ZM346 429l4-5 4 5" /><circle cx="345" cy="443" r="2.500" /><circle cx="355" cy="443" r="2.500" /></g><circle cx="327" cy="456" r="6" /><path d="M323.500 455l3 4 5-7" stroke="#393433" strokeWidth="1.800" fill="none" /><T x={336} y={459} s={6.500}>ACN 060 566 083</T><Bin x={400} y={426} k={1.500} c={DS} bar />
+      <rect x="247" y="476" width="51" height="13" rx="6.500" fill="none" stroke={DS} strokeWidth="1.500" /><T x={272.500} y={486.300} s={9.800} a="middle">Nintendo</T>
+    </g>
+  );
+};
+const DsEdge = () => <path d="M28-16a5.500 5.500 0 1 1 11 0M28-18v5M39-18v5M174.500-14a4 4 0 1 0 6 0M177.500-17v4M208-10l3-6v4h3l-3 6" fill="none" stroke={DSDIM} strokeWidth="1.300" />;
+const DsLeft = () => <g fill={DSDIM}><T x={-50} y={-17.500} s={8} a="middle">SD CARD</T><path d="M3-20h7M6.500-23.500v7M85-20h7" stroke={DSDIM} strokeWidth="1.300" /></g>;
+const DsRight = () => <T x={2} y={-21} s={7} fill={DSDIM}>WIRELESS</T>;
+
 // `scale` counts picture points per unit.
 const SHEETS: Sheet[] = [
   { name: 'po33-front', box: [0, 0, 240, 492], scale: 8, art: <Front c={COLOUR} /> },
@@ -203,6 +345,34 @@ const SHEETS: Sheet[] = [
   { name: 'cam-bottom', box: [0, 0, 192, 432], scale: 6, art: <CamBottom /> },
   { name: 'cam-lid', box: [0, 0, 348, 214], scale: 6, art: <Lid /> },
   { name: 'cam-ring', box: [0, 0, 260, 14.4], scale: 7, art: <Ring /> },
+  { name: 'fl-name', box: [-68, 36, 200, 44], scale: 6, art: <FlName /> },
+  { name: 'fl-back', box: [-116, -56, 220, 64], scale: 6, art: <FlBack /> },
+  { name: 'fl-dish', box: [108, -6, 44, 20], scale: 8, art: <FlDish /> },
+  { name: 'fl-pins', box: [-132, -80, 260, 56], scale: 6, art: <FlPins /> },
+  { name: 'fl-card', box: [60, -72, 20, 26], scale: 8, art: <FlCard /> },
+  { name: 'sw-front', box: [-396, -128, 792, 278], scale: 3, art: <SwFront /> },
+  { name: 'sw-back', box: [-236, -106, 460, 240], scale: 6, art: <SwBack /> },
+  { name: 'sw-top', box: [-384, -46, 770, 46], scale: 5, art: <SwTop /> },
+  { name: 'sw-flap', box: [-318, 159, 18, 19], scale: 8, art: <SwFlap /> },
+  { name: 'cy-cover', box: [42, -55, 104, 24], scale: 6, art: <CyCover /> },
+  { name: 'cy-front', box: [-140, 67, 150, 32], scale: 6, art: <CyFront /> },
+  { name: 'cy-lens', box: [-144, -88, 128, 16], scale: 8, art: <CyLens /> },
+  { name: 'cy-back', box: [-152, -108, 272, 14], scale: 7, art: <CyBack /> },
+  { name: 'cy-top', box: [-50, -57, 196, 37], scale: 7, art: <CyTop /> },
+  { name: 'cy-bottom', box: [-144, -52, 256, 38], scale: 7, art: <CyBottom /> },
+  { name: 'psp-front', box: [-319, -113, 656, 238], scale: 4, art: <PspFront /> },
+  { name: 'psp-back', box: [-336, -136, 656, 272], scale: 4, art: <PspBack /> },
+  { name: 'psp-door', box: [-144, -136, 288, 272], scale: 4, art: <PspDoor /> },
+  { name: 'psp-disc', box: [-123, -116, 232, 232], scale: 4, art: <PspDisc /> },
+  { name: 'psp-top', box: [-284, -50, 568, 26], scale: 5, art: <PspTop /> },
+  { name: 'psp-bottom', box: [-250, -50, 520, 26], scale: 5, art: <PspBottom /> },
+  { name: 'psp-left', box: [-80, -50, 92, 26], scale: 7, art: <PspLeft /> },
+  { name: 'ds-face', box: [-128, -95, 380, 228], scale: 5, art: <DsFace /> },
+  { name: 'ds-lid', box: [202, -263.6, 54, 42], scale: 7, art: <DsLid /> },
+  { name: 'ds-back', box: [-158, -97, 320, 177], scale: 7, art: <DsBack /> },
+  { name: 'ds-edge', box: [22, -32, 200, 26.4], scale: 6, art: <DsEdge /> },
+  { name: 'ds-left', box: [-96, -32, 192, 23.2], scale: 6, art: <DsLeft /> },
+  { name: 'ds-right', box: [-96, -32, 128, 23.2], scale: 6, art: <DsRight /> },
 ];
 
 createRoot(document.getElementById('root')!).render(

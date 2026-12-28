@@ -9,26 +9,25 @@ import { deskAt, LAMP, MODELS, type Model, type Parts } from './models';
 import { paintLcd } from './lcd';
 import { rig, toScene, type Hit } from './rig';
 import { drawStandby } from './standby';
-import { deskMaterial, makeMaterial, type Prints } from './surfaces';
+import { SCREENS } from './screens';
+import { deskMaterial, fuzz, makeMaterial, PRINTED, type Prints } from './surfaces';
 
 /** The camera hangs far away, as a long lens does, so that shapes keep their proportions. */
 const FAR = 1900;
 /** How far from the camera a device in hand floats. */
 const NEAR = 900;
 /** Where light comes from for a device in hand: from the lamp's side, over the shoulder. */
-const SUN = new THREE.Vector3(-0.62, 1, -0.5).normalize();
+const SUN = new THREE.Vector3(-0.62, 1, -0.5).normalize(), REACH = 400;
 /** How high above the desk the lamp's light is thought to start, so that its pool reaches the devices. */
 const GLOW = 340;
 const rad = THREE.MathUtils.degToRad;
 const files = (name: string) => `/desk/${name}.glb`;
-const PICTURES = ['po33-front', 'po33-front-orm', 'po33-front-height', 'po33-back', 'po33-back-orm', 'po33-back-height', 'po33-cell', 'po33-cell-orm', 'cam-top', 'cam-left', 'cam-right', 'cam-back', 'cam-bottom', 'cam-lid', 'cam-ring', 'cam-view', ...['po33', 'camcorder', 'lamp'].flatMap((n) => [`${n}-ao`, `${n}-contact`])];
-/** What the baked contact pictures cover, in the model's millimetres: left, right, bottom, top. */
-const CONTACT: Record<string, [number, number, number, number]> = { po33: [-60.7, 60.1, -91.5, 91.5], camcorder: [-67.5, 72.2, -41.4, 171.7], lamp: [-60, 133.8, -66.4, 60.5] };
+const PICTURES = ['cam-view', ...PRINTED, ...[...MODELS.map((m) => m.file), 'lamp'].flatMap((n) => [`${n}-ao`, `${n}-contact`])];
 
 function mount(name: string, file: THREE.Object3D, prints: Prints, layer: number) {
   const root = file.clone(true);
   const made: Record<string, THREE.Material> = {};
-  const parts: Parts = {};
+  const parts: Parts = {}, woolly: THREE.Mesh[] = [];
   root.traverse((o) => {
     parts[o.name] ??= o;
     o.userData = { x: o.position.x, y: o.position.y, z: o.position.z };
@@ -40,7 +39,9 @@ function mount(name: string, file: THREE.Object3D, prints: Prints, layer: number
     o.castShadow = !see && !o.name.startsWith('head') && o.parent?.name !== 'head';   // the light comes from the lamp's own shade
     o.receiveShadow = true;
     if (see) o.renderOrder = from.startsWith('print') ? 1 : 3;
+    if (from === 'felt') woolly.push(o);
   });
+  woolly.forEach((o) => o.add(...fuzz(o)));
   return { root, parts, made };
 }
 
@@ -71,23 +72,18 @@ const BACKDROP = {
     }`,
 };
 
-/** A small photo studio, drawn as light by direction: a big soft box over the lamp's side, a strip on the right, a low one in front, and a dim room. */
+/** A small photo studio, drawn as light by direction: wide soft lights that fade out on all sides, so that no reflection has an edge. */
 const STUDIO = {
   vertexShader: 'varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
   fragmentShader: `varying vec3 at;
-    float box(vec2 p, vec2 c, vec2 h, float soft) { vec2 d = abs(p - c) - h; return smoothstep(soft, -soft, max(d.x, d.y)); }
+    float glow(vec3 d, vec3 from, float tight) { return exp(tight * (dot(d, normalize(from)) - 1.)); }
     void main() {
       vec3 d = normalize(at);
-      vec3 light = mix(vec3(.05, .05, .06), vec3(.2, .195, .21), smoothstep(-.4, 1., d.y));
-      if (d.y > .02) {
-        vec2 p = d.xz / d.y;
-        light += vec3(1., .96, .9) * box(p, vec2(-.95, -.55), vec2(.7, .5), .1) * mix(4., 8., smoothstep(.3, -1.6, p.x));
-        light += vec3(.95, .97, 1.) * box(p, vec2(1.75, -.1), vec2(.13, 2.2), .09) * 7.;
-        light += vec3(1., .98, .95) * box(p, vec2(.42, -.2), vec2(.05, 1.6), .06) * 5.;
-        light += vec3(.62, .6, .6) * exp(-dot(p + vec2(.25, .2), p + vec2(.25, .2)) * 2.5);
-        light += vec3(1.) * box(p, vec2(.2, 2.4), vec2(2.2, .16), .08) * 4.;
-      }
-      light += vec3(.78, .76, .83) * smoothstep(0., -.7, d.y) * .22;
+      vec3 light = mix(vec3(.13, .125, .14), vec3(.2, .195, .21), smoothstep(-.5, 1., d.y));
+      light += vec3(1., .96, .9) * glow(d, vec3(-1., 1., -.55), 9.) * 9.;
+      light += vec3(.95, .97, 1.) * glow(d, vec3(1.7, 1., -.1), 11.) * 4.;
+      light += vec3(1., .98, .95) * glow(d, vec3(.15, .55, 1.5), 8.) * 1.7;
+      light += vec3(.8, .78, .86) * glow(d, vec3(0., -.35, -1.), 3.) * .5;
       gl_FragColor = vec4(light, 1.);
     }`,
 };
@@ -110,10 +106,11 @@ export function Stage() {
     const make = (model: Model | null, name: string, x: number, y: number, i: number): Body => {
       const layer = model ? i + 1 : 0;
       const { root, parts } = mount(name, gltf[i].scene, prints, layer);
-      const [l, r, b, t] = CONTACT[name];
+      const [l, r, b, t] = model?.contact ?? [-60, 133.8, -66.4, 60.5];
       const contact = new THREE.Mesh(new THREE.PlaneGeometry(r - l, t - b).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#1c1826', alphaMap: prints[`${name}-contact`], transparent: true, depthWrite: false }));
-      // The picture is light where the desk is open, so what it shows is turned round into cover.
-      (contact.material as THREE.Material).onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', 'diffuseColor.a *= pow(1. - texture2D(alphaMap, vec2(vAlphaMapUv.x, 1. - vAlphaMapUv.y)).g, 1.15);'); };
+      // The picture is light where the desk is open, so what it shows is turned round into cover. It fades out before its own edge.
+      (contact.material as THREE.Material).onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <alphamap_fragment>', `vec2 rim = min(vAlphaMapUv, 1. - vAlphaMapUv) * vec2(${(r - l).toFixed(1)}, ${(t - b).toFixed(1)}); diffuseColor.a *= pow(1. - texture2D(alphaMap, vec2(vAlphaMapUv.x, 1. - vAlphaMapUv.y)).g, 1.15) * smoothstep(1., 26., rim.x) * smoothstep(1., 26., rim.y);`); };
+      (contact.material as THREE.Material).customProgramCacheKey = () => name;
       const [dx, dz] = deskAt(x, y), [mx, my] = model?.middle ?? [0, 0];
       contact.position.set(dx - mx + (l + r) / 2, 0.05, dz + my - (b + t) / 2);
       root.position.set(dx - mx, 0, dz + my);
@@ -170,8 +167,17 @@ export function Stage() {
     coat.renderOrder = 2; coat.castShadow = false;
     dome.parent!.add(coat);
 
+    const screens = Object.entries(SCREENS).flatMap(([part, screen]) => {
+      const own = bodies.find((b) => b.model?.id === screen.device)?.parts[part] as THREE.Mesh | undefined;
+      if (!own) return [];
+      const { g, t } = picture(screen.w, screen.h);
+      own.material = new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+      own.castShadow = false;
+      return { ...screen, last: -1e9, paint(at: number) { g.setTransform(screen.k, 0, 0, screen.k, 0, 0); screen.draw(g, at); t.needsUpdate = rig.dirty = true; } };
+    });
+
     // lamp
-    const lamp = bodies[2].parts;
+    const lamp = bodies[MODELS.length].parts;
     const bulb = new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#fff3df', emissiveIntensity: 3 });
     const pilot = new THREE.MeshStandardMaterial({ color: '#3a0d08', emissive: '#e8412c', emissiveIntensity: 1 });
     lamp.bulb && ((lamp.bulb as THREE.Mesh).material = bulb);
@@ -183,7 +189,7 @@ export function Stage() {
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2400, uv.getY(i) * 2400);
     surface.receiveShadow = true;
 
-    const shaded = <L extends THREE.DirectionalLight | THREE.SpotLight>(l: L, size: number, near: number, far: number) => {
+    const shaded = (l: THREE.SpotLight, size: number, near: number, far: number) => {
       l.castShadow = true;
       l.shadow.mapSize.setScalar(size);
       Object.assign(l.shadow.camera, { near, far });
@@ -196,8 +202,8 @@ export function Stage() {
     deskSun.position.set(lampX + 74.7, GLOW, lampZ + 7.3);
     deskSun.target.position.set(lampX + 215, 0, lampZ + 95);
     deskSun.shadow.bias = -0.0004; deskSun.shadow.normalBias = 0.25;
-    const handSun = shaded(new THREE.DirectionalLight('#fffaf3', 1), 2048, 50, 1100);
-    Object.assign(handSun.shadow.camera, { left: -115, right: 115, top: 115, bottom: -115 });
+    // Close enough that its light falls off across a device, as it does in a photo.
+    const handSun = shaded(new THREE.SpotLight('#fffaf3', 1, 0, 0.42, 0.5, 2), 2048, 150, 900);
     handSun.shadow.bias = -0.0006; handSun.shadow.normalBias = 0.12;
     const fill = new THREE.DirectionalLight('#e4e0ff', 1);
     fill.position.set(1, 0.9, 0.9); fill.layers.enableAll();
@@ -212,18 +218,21 @@ export function Stage() {
     const soft = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     const wide = new THREE.PerspectiveCamera(20, 1, 800, 3200), hand = new THREE.PerspectiveCamera(20, 1, 300, 2600);
     hand.layers.disableAll();
-    return { bodies, lcd, view, surface, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
+    return { bodies, screens, lcd, view, surface, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand };
   });
 
   const lcdSource = useRef<SVGSVGElement | null>(null);
 
   useEffect(() => {
-    const { bodies, lcd, view, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
+    const { bodies, screens, lcd, view, deskSun, handSun, fill, bulb, pilot, quad, smear, back, soft, wide, hand } = world;
     lcdSource.current = document.querySelector('#lcd-source');
+    const paintAll = () => screens.forEach((p) => p.paint(0));
+    paintAll();
+    void document.fonts.ready.then(() => { paintAll(); rig.desk = true; });
     const stopWatching = subscribe(() => { rig.dirty = true; if (get().held !== 'po33' && get().playing) rig.desk = true; });
     const settings = { hand: 0, zoom: 1, lookX: 0, lookY: 0, size: [60, 123, 26] as number[], pitch: 0, yaw: 0, roll: 0, swayX: 0, swayY: 0, light: 1 };
     let inHand: Body | null = null, wasView = '', wasLid = '', lastLcd: unknown[] = [], last = performance.now(), live = 0, clock = 0, slow = 0, fast = 0, patience = 90, calm = performance.now() + 2500, sceneOf = '';
-    const spot = new THREE.Vector3(), eye = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion(), v = new THREE.Vector3(), way = new THREE.Vector3(), middle = new THREE.Vector3();
+    const spot = new THREE.Vector3(), eye = new THREE.Quaternion(), turn = new THREE.Quaternion(), q = new THREE.Quaternion(), v = new THREE.Vector3(), way = new THREE.Vector3(), middle = new THREE.Vector3(), moved = new THREE.Vector3();
     const X1 = new THREE.Vector3(1, 0, 0), Y1 = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1), ray = new THREE.Raycaster();
     const uprighted = new THREE.Quaternion().setFromAxisAngle(X1, Math.PI / 2);
 
@@ -266,8 +275,8 @@ export function Stage() {
       const s = get();
       const { light } = settings;
       deskSun.intensity = 2.7e5 * light;
-      handSun.intensity = 2.5 * light;
-      fill.intensity = (inHand ? 0.1 : 0.5) * light;
+      handSun.intensity = 2.1 * REACH ** 2 * light;
+      fill.intensity = (inHand ? 0.3 : 0.5) * light;
       scene.environmentIntensity = 0.03 + 0.5 * light;
       bulb.emissiveIntensity = 3 * light;
       pilot.emissiveIntensity = s.lamp ? 0.35 : 2.2;
@@ -366,6 +375,7 @@ export function Stage() {
         apply(next);
       };
       for (const b of bodies) b.model?.pose(b.parts, s, ease);
+      if (!reduced.matches && inHand?.model!.spin?.(inHand.parts, s, dt)) moving = true;
       const rocker = bodies[bodies.length - 1].parts.rocker;
       ease(rocker, 'tip', s.lamp ? 1 : -1, (n) => { rocker.rotation.x = n * 0.16; }, 30);
       const lit = step(settings.light, s.lamp ? 1 : 0, 45);
@@ -394,7 +404,7 @@ export function Stage() {
         const [across, tall] = Math.abs(model!.rolls?.[s.view] ?? 0) === 90 ? edge.slice().reverse() : edge;
         // The side that faces the camera is nearer, so it looks bigger.
         const deep = s.view === 'top' || s.view === 'bottom' ? h : 0;
-        const room = inHand.model!.id === 'camcorder' ? 240 : 150;
+        const room = model!.bar ? 240 : 150;
         const fit = Math.min((cam.w - 24) / across, (cam.h - room) / tall, 7) / (1 + deep / 2 / NEAR);
         const target = s.held ? (fit * s.zoom * NEAR) / (3 * cam.k * FAR) : 1;
         settings.zoom = Math.exp(step(Math.log(settings.zoom), Math.log(target), 110, 0.0006));
@@ -410,17 +420,21 @@ export function Stage() {
         q.setFromAxisAngle(Z1, -rad(settings.roll)).multiply(turn.setFromAxisAngle(X1, -rad(settings.pitch + settings.swayX * 0.7))).multiply(turn.setFromAxisAngle(Y1, rad(settings.yaw + settings.swayY * 0.7)));
         q.premultiply(hand.quaternion).multiply(uprighted);
         root.quaternion.identity().slerp(q, t);
-        const open = model!.id === 'camcorder' ? s.lid * -60 : 0;
-        middle.x += (open - middle.x) * (reduced.matches ? 1 : 1 - Math.exp(-dt / 170));
-        if (Math.abs(open - middle.x) > 0.1) moving = true;
-        v.copy(toScene(...model!.middle)); v.x += middle.x * t;
+        const [sx, sy] = model!.shift?.(s) ?? [0, 0];
+        moved.copy(toScene(sx, sy, 0));
+        if (moved.distanceTo(middle) > 0.1) moving = true;
+        middle.lerp(moved, reduced.matches ? 1 : 1 - Math.exp(-dt / 170));
+        v.copy(toScene(...model!.middle)).addScaledVector(middle, t);
         root.position.copy(way).sub(v.applyQuaternion(root.quaternion));
-        handSun.target.position.copy(way); handSun.position.copy(SUN).multiplyScalar(500).add(way);
+        handSun.target.position.copy(way); handSun.position.copy(SUN).multiplyScalar(REACH).add(way);
         handSun.target.updateMatrixWorld(); handSun.updateMatrixWorld();
       }
       for (const b of bodies) if (b.model) {
         const there = b === inHand ? 1 - settings.hand : 1;
         (b.contact.material as THREE.Material).opacity = 0.8 * there * (0.4 + 0.6 * settings.light);
+        const { contact: [, , low, high], middle: [, my], squash } = b.model, k = squash?.(s) ?? 1;
+        b.contact.scale.z = k;
+        b.contact.position.z = deskAt(b.model.x, b.model.y)[1] + my - low - ((high - low) * k) / 2;
         b.contact.visible = there > 0.01 && b !== inHand;
       }
 
@@ -439,6 +453,7 @@ export function Stage() {
         view.t.needsUpdate = true;
         moving = true;
       }
+      if (!reduced.matches) for (const p of screens) if (p.device === s.held && now - p.last > 1000 / p.fps) { p.last = now; p.paint(now / 1000); }
       if (moving || rig.dirty) draw(ms);
     });
 

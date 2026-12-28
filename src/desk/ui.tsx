@@ -13,7 +13,6 @@ const GLYPHS: Record<View, string> = {
 export function ViewBar({ views }: { views: Partial<Record<View, string>> }) {
   const view = useDesk((s) => s.view);
   const zoom = useDesk((s) => s.zoom);
-  const held = useDesk((s) => s.held);
   return (
     <div className="viewbar" role="group" aria-label="turn it over" onPointerDown={(e) => e.stopPropagation()}>
       {(Object.entries(views) as [View, string][]).map(([side, name]) => (
@@ -22,9 +21,9 @@ export function ViewBar({ views }: { views: Partial<Record<View, string>> }) {
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={GLYPHS[side]} fillRule="evenodd" className={side === 'front' ? 'full' : ''} /></svg><span>{name}</span>
         </button>
       ))}
-      {held !== 'd20' && <button type="button" data-zoom={zoom} aria-label={`magnify, now ${zoom} times`} onClick={() => set({ zoom: zoom === 4 ? 1 : zoom * 2, look: null })}>
+      <button type="button" data-zoom={zoom} aria-label={`magnify, now ${zoom} times`} onClick={() => set({ zoom: zoom === 4 ? 1 : zoom * 2, look: null })}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10 4a6 6 0 1 0 .010 0M14.500 14.500L20 20M7.500 10H12.500M10 7.500V12.500" /></svg><span>{zoom}x</span>
-      </button>}
+      </button>
       <button type="button" data-putback="" aria-label="put it back" onClick={putBack}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4V15M7 10.500L12 15.500 17 10.500M4 19.500H20" /></svg><span>put back</span>
       </button>

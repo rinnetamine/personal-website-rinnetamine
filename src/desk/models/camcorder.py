@@ -174,14 +174,6 @@ for y, z, r in ((11.0, 43.6, 0.65), (35.4, 34, 0.45)):
     cut(wall, disc(y, z, r, -3, 1, n=20))
 cut(wall, disc(7.8, 28.4, 2.5, -0.5, 1))
 well.append(plate('blank', circle(-7.8, 28.4, 2.3), -1.0, -0.32, 'black', bevel=0.15, matrix=on('left', (-21.5, 0, 0))))
-def screw(face, at, r, material='screw', sunk=0.0):
-    """A Phillips head with a real cross."""
-    m = on(face, at)
-    head = lathe('screw', [(-1.2, r * 0.7), (-0.35, r), (0.0, r * 0.96), (0.14, r * 0.72), (0.18, 0)], material, None, 32)
-    for a in (0, 90):
-        cut(head, plate('x', rrect(-r * 0.62, -r * 0.14, r * 0.62, r * 0.14, 0.05), -0.45, 1, 'dark', bevel=0.01, matrix=Matrix.Rotation(math.radians(a + 20), 4, 'Z')))
-    head.data.transform(m @ Matrix.Translation((0, 0, -sunk)))
-    return head
 screws = []
 for y, z in ((6.4, 38), (7.6, 14.6), (84.0, 54.2)):
     r = 1.7 if z < 50 else 1.2
@@ -226,20 +218,6 @@ for i in range(11):
 soften(tray, 0.12)
 border = plate('border', flip(gl[0] + 0.1, gl[1] + 0.1, gl[2] - 0.1, gl[3] - 0.1, 1.1), 0.0, 0.62, 'screen-black', bevel=0.08, matrix=inside, parent=turn)
 
-def quad(name, face, at, rect, material, parent=None, grow=0.0):
-    """A flat picture area, its texture filling it."""
-    b = bmesh.new()
-    uv = b.loops.layers.uv.new('UVMap')
-    x0, y0, x1, y1 = rect
-    vs = [b.verts.new((x, y, 0)) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-    f = b.faces.new(vs)
-    for loop, t in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
-        loop[uv].uv = t
-    me = bpy.data.meshes.new(name)
-    b.to_mesh(me)
-    o = add(name, me, material, on(face, at), parent)
-    o['decal'] = 1
-    return o
 quad('display', 'right', (-22.8 + 0.66, 0, 0), DISPLAY, 'display', turn)
 quad('display-glass', 'right', (-22.8 + 0.72, 0, 0), (gl[0] + 0.3, gl[1] + 0.3, gl[2] - 0.3, gl[3] - 0.3), 'glass-screen', turn)
 
@@ -299,7 +277,7 @@ def ribbon(name, path, width, thick, material, puff=0.0, n=40, ring=20, lump=0.0
         apply(o)
     return o
 web = ribbon('web', [(6, 21.2, 25, 0), (12, 22.6, 25.4, 0), (24, 27.5, 26.6, 0), (40, 34, 28, 0), (70, 37, 25.5, 0), (90, 32, 21, 0), (99, 24.6, 18.5, 0), (103, 21.4, 18, 0)], 12.5, 1.1, 'webbing', n=56, ring=12)
-pad = ribbon('pad', [(40, 34.6, 28.6, 0), (47, 37.0, 28.6, 0), (62, 39.0, 27.2, 0), (78, 37.2, 24.4, 0), (90, 32.6, 21.2, 0), (98, 26.6, 19.2, 0)], 21.5, 6.4, 'felt', puff=1, n=60, ring=28, lump=0.10)
+pad = ribbon('pad', [(40, 34.6, 28.6, 0), (47, 37.0, 28.6, 0), (62, 39.0, 27.2, 0), (78, 37.2, 24.4, 0), (90, 32.6, 21.2, 0), (98, 26.6, 19.2, 0)], 21.5, 6.4, 'felt', puff=1, n=60, ring=28, lump=0.26)
 # a dark binding is sewn round the felt
 rim = [(40, 34.9, 28.6), (47, 37.0, 28.6), (62, 39.0, 27.2), (78, 37.2, 24.4), (90, 32.6, 21.2), (97.6, 26.9, 19.3)]
 edge = [(x, y, z + 10.7) for y, x, z in rim] + [(x - 0.3, y + 0.6, z - 10.7) for y, x, z in rim[::-1]]

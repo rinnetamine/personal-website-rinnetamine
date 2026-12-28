@@ -41,6 +41,19 @@ const wool = (tint: boolean) => canvas(512, (g, rnd) => {
     for (const dx of [0, -512, 512]) for (const dy of [0, -512, 512]) { if (x + dx < -40 || x + dx > 552 || y + dy < -40 || y + dy > 552) continue; g.beginPath(); g.moveTo(x + dx, y + dy); g.quadraticCurveTo(x + dx + Math.cos(a) * l * 0.5 + rnd() * 5, y + dy + Math.sin(a) * l * 0.5 - rnd() * 5, x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); g.stroke(); }
   }
 });
+/** How long the fibre is at each spot, as brightness: thin hairs that stand in uneven tufts. */
+const hairs = () => canvas(512, (g, rnd) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+  const tufts = Array.from({ length: 60 }, () => [rnd() * 512, rnd() * 512, 30 + rnd() * 50, rnd()]);
+  for (let i = 0; i < 15000; i++) {
+    const x = rnd() * 512, y = rnd() * 512, a = rnd() * 7, l = 3 + rnd() * 9;
+    let tall = 0.42;
+    for (const [tx, ty, r, h] of tufts) if (Math.hypot(((x - tx + 768) % 512) - 256, ((y - ty + 768) % 512) - 256) < r) tall = Math.max(tall, 0.35 + h * 0.65);
+    const v = Math.round(255 * tall * (0.3 + 0.7 * rnd()));
+    g.strokeStyle = `rgb(${v},${v},${v})`; g.lineWidth = 1.6 + rnd() * 1.4;
+    for (const dx of [0, -512, 512]) for (const dy of [0, -512, 512]) { if (x + dx < -14 || x + dx > 526 || y + dy < -14 || y + dy > 526) continue; g.beginPath(); g.moveTo(x + dx, y + dy); g.lineTo(x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); g.stroke(); }
+  }
+});
 const weave = () => canvas(128, (g) => {
   g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const l = g.createLinearGradient(0, y * 16, 0, y * 16 + 16); l.addColorStop(0, '#222'); l.addColorStop(0.5, (x + y) % 2 ? '#fff' : '#999'); l.addColorStop(1, '#222'); g.fillStyle = l; g.fillRect(x * 16 + 1, y * 16, 14, 16); }
@@ -53,6 +66,20 @@ const knurl = () => canvas(128, (g) => {
 const brushed = () => canvas(256, (g, rnd) => {
   g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y++) { g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.25})`; g.fillRect(0, y, 256, 1); }
+});
+/** A sheet that was brushed one way, then scratched every way by years in a pocket. */
+const streaks = () => canvas(1024, (g, rnd) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 12000; i++) {
+    const x = rnd() * 1024, l = 30 + rnd() * 160, y = rnd() * 1024;
+    g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.22})`;
+    g.fillRect(x, y, l, 1); g.fillRect(x - 1024, y, l, 1);
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * 1024, y = rnd() * 1024, a = rnd() * 7, l = 12 + rnd() * rnd() * 260, bend = (rnd() - 0.5) * l * 0.3;
+    g.strokeStyle = `rgba(0,0,0,${0.25 + rnd() * 0.6})`; g.lineWidth = 0.8 + rnd() * 0.9;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l / 2 - Math.sin(a) * bend, y + Math.sin(a) * l / 2 + Math.cos(a) * bend, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
 });
 
 function grain(source: HTMLCanvasElement, mm: number, colour = false) {
@@ -70,8 +97,10 @@ const G = {
   desk: once(() => grain(normals(noise(1.3), 1.5), 26)),
   wool: once(() => grain(normals(wool(false), 5), 16)),
   woolTint: once(() => grain(wool(true), 16, true)),
+  hairs: once(() => grain(hairs(), 13)),
   weave: once(() => grain(normals(weave(), 3), 8)),
   knurl: once(() => grain(normals(knurl(), 3), 5)),
+  streaks: once(() => grain(normals(streaks(), 0.9), 84)),
   brushed: once(() => grain(normals(brushed(), 0.7), 9)),
 };
 
@@ -85,8 +114,8 @@ const clear = (more: Look = {}): Look => ({ color: '#000', roughness: 0.02, tran
 
 const LOOKS: Record<string, Look> = {
   // camcorder
-  plum: { color: '#1a1216', metalness: 0.45, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05, grain: 'fine', bump: 0.22 },
-  'plum-dark': { color: '#140e11', metalness: 0.6, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.12, grain: 'fine', bump: 0.22 },
+  plum: { color: '#46353c', metalness: 0.86, roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.22, grain: 'fine', bump: 0.3 },
+  'plum-dark': { color: '#40323a', metalness: 0.86, roughness: 0.48, clearcoat: 0.45, clearcoatRoughness: 0.26, grain: 'fine', bump: 0.22 },
   black: plastic('#2b282c', 0.5), dark: { color: '#040405', roughness: 0.9 },
   gloss: { color: '#08080a', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 },
   chrome: metal('#c9cacf', 0.16), 'chrome-dark': metal('#5a565c', 0.24), nickel: metal('#c4bfb2', 0.27),
@@ -105,6 +134,14 @@ const LOOKS: Record<string, Look> = {
   solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#dad6cf', 0.2, { grain: 'fine', bump: 0.08 }), shaft: metal('#c4c2bd', 0.24), cap: plastic('#e6e4de', 0.42),
   'lcd-body': { color: '#1b1c1f', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 }, 'lcd-seal': { color: '#0b0b0d', roughness: 0.3 }, 'glass-clear': clear({ roughness: 0.02, ior: 1.52, opacity: 0.4 }),
   mic: metal('#8b7a45', 0.35), jack: plastic('#0f0f11', 0.42), plug: plastic('#1a1a1c', 0.5), wire: metal('#b9b4a8', 0.24),
+  // the other devices
+  screen: { color: '#000' }, 'led-lens': { color: '#4b4a46', roughness: 0.2 }, seam: { color: '#6d6a63', roughness: 1 },
+  'shell-white': plastic('#cdc7ba', 0.5, { grain: 'matte', bump: 0.4 }), orange: plastic('#cd5203', 0.4, { bump: 0.2 }), 'flipper-glass': { color: '#24211c', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04 },
+  coral: plastic('#c9474b', 0.48, { grain: 'matte', bump: 0.22 }), 'coral-gloss': { color: '#d0504f', roughness: 0.14, clearcoat: 0.6, clearcoatRoughness: 0.05 }, cream: plastic('#cfcabd', 0.4, { bump: 0.2 }), 'home-ring': plastic('#8f8c86', 0.4), stick: plastic('#1a1718', 0.6),
+  silver: { color: '#bcbec0', metalness: 0.8, roughness: 0.4, grain: 'fine', bump: 0.3 }, 'silver-bright': { color: '#d0d3d4', metalness: 0.82, roughness: 0.3, grain: 'fine', bump: 0.12 }, /* The steep walls of the wells under the cover have rounded depths that poke through it, so it is drawn about 3 mm nearer. */
+  cover: { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -30000, color: '#c6c8ca', metalness: 0.88, roughness: 0.34, grain: 'streaks', bump: 0.5 }, piano: { color: '#0e0e11', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.6 }, 'seam-dark': { color: '#3c4043', roughness: 0.8 }, flash: { color: '#c9ced2', metalness: 0.5, roughness: 0.25, clearcoat: 1 },
+  'piano-key': { color: '#141416', roughness: 0.26, clearcoat: 0.5, clearcoatRoughness: 0.2 }, caddy: { color: '#8d9093', roughness: 0.3, clearcoat: 0.5 },
+  'ds-black': { color: '#18181a', roughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.3, grain: 'fine', bump: 0.12 }, 'ds-lid': { color: '#232225', metalness: 0.45, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.3, grain: 'fine', bump: 0.15 }, 'silver-dark': { color: '#84888b', metalness: 0.8, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'pad-grey': plastic('#c5c2b8', 0.5, { bump: 0.2 }), 'led-blue': { color: '#24506e', roughness: 0.35 },
   // lamp
   aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),
 };
@@ -113,13 +150,17 @@ export type Prints = Record<string, THREE.Texture>;
 /** Printed sheets: picture, then how rough and how metallic the print is. */
 const PRINTS: Record<string, [string, number, number]> = {
   'print-top': ['cam-top', 0.45, 0.2], 'print-left': ['cam-left', 0.5, 0], 'print-right': ['cam-right', 0.45, 0.2], 'print-back': ['cam-back', 0.5, 0], 'print-bottom': ['cam-bottom', 0.45, 0.1], 'print-lid': ['cam-lid', 0.28, 0.55], 'print-ring': ['cam-ring', 0.5, 0],
+  ...Object.fromEntries(['fl-name', 'fl-back', 'fl-dish', 'fl-pins', 'fl-card', 'sw-front', 'sw-back', 'sw-top', 'sw-flap', 'cy-cover', 'cy-front', 'cy-lens', 'cy-back', 'cy-top', 'cy-bottom', 'psp-front', 'psp-back', 'psp-door', 'psp-disc', 'psp-top', 'psp-bottom', 'psp-left', 'ds-face', 'ds-lid', 'ds-back', 'ds-edge', 'ds-left', 'ds-right'].map((name) => [`print-${name}`, [name, 0.55, 0]])),
 };
+
+/** Every picture that prints.tsx makes. */
+export const PRINTED = ['po33-front', 'po33-front-orm', 'po33-front-height', 'po33-back', 'po33-back-orm', 'po33-back-height', 'po33-cell', 'po33-cell-orm', ...Object.values(PRINTS).map(([picture]) => picture)];
 
 export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): THREE.Material {
   const base = name.replace(/\.\d+$/, '');
   if (PRINTS[base]) {
     const [picture, roughness, metalness] = PRINTS[base];
-    return new THREE.MeshStandardMaterial({ map: prints[picture], transparent: true, depthWrite: false, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    return new THREE.MeshStandardMaterial({ map: prints[picture], transparent: true, depthWrite: false, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: base === 'print-cy-cover' ? -31000 : -2 });
   }
   if (base === 'pcb-front' || base === 'pcb-back') {
     const p = `po33-${base.slice(4)}`, orm = prints[`${p}-orm`];
@@ -131,7 +172,28 @@ export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): 
   if (ao && !look.transparent) material.aoMap = ao;
   if (kind) { material.normalMap = G[kind](); material.normalScale.setScalar(bump); }
   if (base === 'felt') material.map = G.woolTint();
+  // A lamp is a point here, so a flat sheet of glass would flash white all over at one angle. Glass only shows the room.
+  if (look.roughness! < 0.16 && !look.metalness) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.;\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect *= 0.;\nclearcoatSpecularIndirect *= .28;\n#endif\nreflectedLight.indirectSpecular *= .28;'); };
+  // The same goes for big flat silver: its glare levels off before it turns white and swallows the print.
+  if (['silver', 'cover', 'satin'].includes(base)) material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nvec3 glare = (reflectedLight.directSpecular + reflectedLight.indirectSpecular) / .62;\nvec3 level = inversesqrt(1. + glare * glare);\nreflectedLight.directSpecular *= level;\nreflectedLight.indirectSpecular *= level;'); };
   return material;
+}
+
+/** Wool that stands off its cloth: the same surface again and again, each copy a little further out and with fewer hairs left. */
+export function fuzz(cloth: THREE.Mesh, reach = 2, count = 16) {
+  return Array.from({ length: count }, (_, i) => {
+    const h = (i + 1) / count, shell = new THREE.Mesh(cloth.geometry);
+    const material = new THREE.MeshStandardMaterial({ color: new THREE.Color('#c4c4c4').multiplyScalar(0.4 + 1.3 * h * h), roughness: 1, map: G.woolTint(), alphaMap: G.hairs(), alphaTest: 0.08 + 0.86 * h, side: THREE.DoubleSide });
+    // Sizes in the file are packed, so the way out is measured in the scene's millimetres.
+    material.onBeforeCompile = (s) => {
+      s.uniforms.out_ = { value: reach * h };
+      s.vertexShader = `uniform float out_;\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += normalize(normal) * out_ / length(modelMatrix[0].xyz) + vec3(0., 0., -out_ * out_ * .12 / length(modelMatrix[0].xyz));`);
+    };
+    shell.layers.mask = cloth.layers.mask;
+    shell.receiveShadow = true;
+    return Object.assign(shell, { material });
+  });
 }
 
 export const deskMaterial = () => {

@@ -122,7 +122,9 @@ def quad(name, x0, y0, x1, y1, z, material):
     return o
 quad('lcd', 27, 137, 231, 220, B1 + 2.52, 'lcd')
 quad('lcd-ink', 27, 137, 231, 220, B1 + 2.95, 'lcd-ink')
-glass = plate('glass', R(gx0, gy0 + 5, gx1, gy1 - 2, 0.25), B1 + 2.55, B1 + 3.65, 'glass-clear', bevel=0.12)
+# the front sheet: dark all round, clear only over the picture, so that nothing see-through reaches past the board
+fixed.append(plate('rim', R(gx0 + 1, gy0 + 9, gx1 - 1, gy1 - 8, 0.25), B1 + 2.45, B1 + 3.6, 'lcd-body', holes=[R(26, 136, 232, 221, 0.1)], bevel=0.12))
+quad('glass', 26, 136, 232, 221, B1 + 3.3, 'glass-clear')
 
 # ---- knobs ----
 for k, x in enumerate((171, 214)):

@@ -8,7 +8,7 @@ import { lampClick, plug, plugHeadphones, plugLineIn, unlock } from '../audio';
 import { LcdArt } from '../lcd';
 import { useDesk } from '../parts';
 import { dials, FUNCTIONS, KEYS, meaning, pressKey, toggleCells, toggleStand, toggleTab, usePads, writeKey, type Dial } from '../po33';
-import { get, set, type GadgetId } from '../store';
+import { get, set, type GadgetId, type View } from '../store';
 import { Panel, putBack, ViewBar } from '../ui';
 import { cam, fitScreen, onFrame, panTo, pose, reduced, WORLD } from '../view';
 import { MODELS, pressed, X, Y } from './models';
@@ -132,6 +132,19 @@ function CamcorderBar() {
   );
 }
 
+// ---- covers, doors and lids ----
+
+const OPENS: Partial<Record<GadgetId, [string, View]>> = { cybershot: ['cover', 'front'], psp: ['disc door', 'back'], '3ds': ['lid', 'front'] };
+/** Opening also turns the device so that you see what was behind it. */
+function OpenBar({ id }: { id: GadgetId }) {
+  const open = useDesk((s) => !!s.open[id]), [what, view] = OPENS[id]!;
+  return (
+    <div className="viewbar extra" role="group" aria-label={what} onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" aria-pressed={open} onClick={() => set({ open: { ...get().open, [id]: !open }, ...(!open && { view, look: null }) })}>{open ? 'close' : 'open'} {what}</button>
+    </div>
+  );
+}
+
 // ---- the desk ----
 
 const CONTROLS: Partial<Record<GadgetId, () => JSX.Element>> = { po33: Po33Controls, camcorder: CamcorderControls };
@@ -142,7 +155,7 @@ const centreOn = (x: number, y: number) => panTo(-x * cam.k, -y * cam.k);
 function InHand({ id }: { id: GadgetId }) {
   const model = MODELS.find((m) => m.id === id)!;
   const box = useRef<HTMLDivElement>(null);
-  const Controls = CONTROLS[id]!;
+  const Controls = CONTROLS[id];
   useEffect(() => {
     box.current!.focus({ preventScroll: true });
     // Focus goes back to its place on the desk, as soon as that can be pressed again.
@@ -163,7 +176,7 @@ function InHand({ id }: { id: GadgetId }) {
         if (!by) return;
         e.preventDefault();
         tilt(by[1], by[0]);
-      }}><Controls /></div>
+      }}>{Controls && <Controls />}</div>
   );
 }
 const tilt = (yaw: number, pitch: number) => { pose.pitch = Math.max(-90, Math.min(90, pose.pitch + pitch)); pose.yaw += yaw; rig.dirty = true; };
@@ -248,9 +261,10 @@ export default function RealDesk() {
       </Canvas>
       <svg id="lcd-source" viewBox="0 0 204 83" width="204" height="83" aria-hidden="true"><g transform="translate(1 1.500)"><LcdArt /></g></svg>
       <div className="hits">
-        {MODELS.map(({ id, name, middle: [x, y, z], size }) => (
-          <Hit key={id} device={id} box={[x, y, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} onClick={() => set({ held: id, view: 'front', zoom: 1, look: null })} />
-        ))}
+        {MODELS.map(({ id, name, middle: [x, y, z], size, shift }) => {
+          const [dx, dy] = shift?.(get()) ?? [0, 0];
+          return <Hit key={id} device={id} box={[x + dx, y + dy, z, ...size(get())]} className="hit pick" aria-label={`pick up the ${name}`} data-place={id} onClick={() => set({ held: id, view: 'front', zoom: 1, look: null })} />;
+        })}
         <Hit device="lamp" box={[0, -7.9, 8, 18, 24, 4]} className="hit" role="switch" aria-checked={lamp} aria-label="desk lamp" onClick={flick} />
         <Hit device="lamp" box={[74.7, -7.3, 72, 58, 58, 30]} className="hit pass" tabIndex={-1} aria-hidden="true" onClick={flick} />
         {held && model && <InHand key={held} id={held} />}
@@ -258,6 +272,7 @@ export default function RealDesk() {
       <Panel />
       {held === 'po33' && <Card />}
       {held === 'camcorder' && <CamcorderBar />}
+      {held && OPENS[held] && <OpenBar key={held} id={held} />}
       {model && <ViewBar views={model.views} />}
       <Loading />
     </main>

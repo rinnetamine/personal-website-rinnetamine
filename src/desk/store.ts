@@ -1,7 +1,7 @@
 import { clampTempo, emptyPattern, reshuffle, starterPatterns, toggleStep, ROOT_KEY, SLOTS, type Pattern } from './pattern';
 
 export type Held = 'sound' | 'pattern' | 'bpm' | 'fx' | 'rec' | null;
-export type GadgetId = 'po33' | 'flipper' | 'switch' | '3ds' | 'psp' | 'camcorder' | 'cybershot' | 'd20';
+export type GadgetId = 'po33' | 'flipper' | 'switch' | '3ds' | 'psp' | 'camcorder' | 'cybershot';
 export type View = 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right';
 
 /** pitch counts scale steps. filter runs from low-pass (-1) through open (0) to high-pass (1). The rest run 0 to 1. */
@@ -60,6 +60,8 @@ export interface DeskState {
   /** The camcorder's screen: how far it is swung out (0 to 1), and how far it is turned on its pin, in degrees. */
   lid: number;
   lidTurn: number;
+  /** The Cyber-shot's cover, the PSP's disc door and the 3DS's lid. */
+  open: Partial<Record<GadgetId, boolean>>;
 
   roll: number | null;
   undo: { pattern: number; before: Pattern } | null;
@@ -77,7 +79,7 @@ let state: DeskState = {
   patterns: starterPatterns(), locks: {}, stepFx: {}, tweak: null,
   tones: Array.from({ length: SLOTS }, plainTone),
   lastKey: Array(SLOTS).fill(ROOT_KEY),
-  power: true, tabBroken: false, lineIn: false, headphones: false, stand: false, lid: 0, lidTurn: 0,
+  power: true, tabBroken: false, lineIn: false, headphones: false, stand: false, lid: 0, lidTurn: 0, open: { '3ds': true },
   roll: null, undo: null,
   beat: { step: -1, hits: [] },
   readout: null,

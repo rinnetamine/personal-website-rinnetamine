@@ -271,6 +271,12 @@ def soften(o, width=0.15, seg=2, angle=40):
     return o
 
 
+def mirror(o):
+    o.data.transform(Matrix.Diagonal((-1, 1, 1, 1)))
+    o.data.flip_normals()
+    return o
+
+
 def join(name, objs, parent=None):
     """One mesh from several parts, keeping their materials."""
     bpy.ops.object.select_all(action='DESELECT')
@@ -298,6 +304,99 @@ def on(face, at=(0, 0, 0)):
     """Matrix that lays XY artwork on a face, Z pointing outwards."""
     r, u, o = FACES[face]
     return Matrix.Translation(at) @ Matrix((r, u, o)).transposed().to_4x4()
+
+
+def hull(name, rings, material, bevel=0.8, seg=4, angle=18):
+    """The tight skin round some outlines, each at its own height, with its edges rounded."""
+    b = bmesh.new()
+    for outline, z in rings:
+        for x, y in outline:
+            b.verts.new((x, y, z))
+    r = bmesh.ops.convex_hull(b, input=b.verts)
+    bmesh.ops.delete(b, geom=list({g for g in r['geom_interior'] + r['geom_unused'] if isinstance(g, bmesh.types.BMVert)}), context='VERTS')
+    bmesh.ops.dissolve_limit(b, angle_limit=math.radians(0.5), verts=b.verts, edges=b.edges)
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    me = bpy.data.meshes.new(name)
+    b.to_mesh(me)
+    o = add(name, me, material)
+    return soften(o, bevel, seg, angle) if bevel else o
+
+
+def stack(name, rings, material):
+    """Skin over outlines with equal numbers of points, each at its own height."""
+    b = bmesh.new()
+    rows = [[b.verts.new((x, y, z)) for x, y in o] for o, z in rings]
+    for r0, r1 in zip(rows, rows[1:]):
+        for i in range(len(r0)):
+            b.faces.new((r0[i - 1], r0[i], r1[i], r1[i - 1]))
+    b.faces.new(rows[0][::-1])
+    b.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(b, faces=b.faces)
+    me = bpy.data.meshes.new(name)
+    b.to_mesh(me)
+    return add(name, me, material)
+
+
+def pillow(outline, z0, z1, r0, r1, n=6):
+    """Rings for `stack`: `outline(d)` drawn `d` smaller, so that the lower rim is rounded by r0 and the upper one by r1."""
+    out = []
+    for k in range(n + 1):
+        a = math.radians(90 * k / n)
+        out.append((outline(r0 * (1 - math.sin(a))), z0 + r0 * (1 - math.cos(a))))
+    for k in range(n + 1):
+        a = math.radians(90 * k / n)
+        out.append((outline(r1 * (1 - math.cos(a))), z1 - r1 * (1 - math.sin(a))))
+    return out
+
+
+def fillet(corners, r, n=6):
+    """A polygon with rounded corners. `r` is one radius or one for each corner."""
+    out = []
+    for i, c in enumerate(corners):
+        p, a, b = Vector(c), Vector(corners[i - 1]), Vector(corners[(i + 1) % len(corners)])
+        u, v = (a - p).normalized(), (b - p).normalized()
+        rad = r[i] if isinstance(r, (list, tuple)) else r
+        half = u.angle(v) / 2
+        t = min(rad / math.tan(half), (a - p).length * 0.49, (b - p).length * 0.49)
+        q0, q1 = p + u * t, p + v * t
+        mid = p + (u + v).normalized() * (t / math.cos(half))
+        a0, turn = math.atan2(*(q0 - mid).yx), 0
+        turn = math.atan2(*(q1 - mid).yx) - a0
+        turn = (turn + math.pi) % (2 * math.pi) - math.pi
+        rr = (q0 - mid).length
+        out += [(mid.x + rr * math.cos(a0 + turn * k / n), mid.y + rr * math.sin(a0 + turn * k / n)) for k in range(n + 1)]
+    return out
+
+
+def sheet(x, y, w, h):
+    """Bounds in mm of a drawing in prints.tsx, whose units are quarter millimetres with Y down."""
+    return (x / 4, -(y + h) / 4, (x + w) / 4, -y / 4)
+
+
+def screw(face, at, r, material='screw', sunk=0.0):
+    """A Phillips head with a real cross."""
+    m = on(face, at)
+    head = lathe('screw', [(-1.2, r * 0.7), (-0.35, r), (0.0, r * 0.96), (0.14, r * 0.72), (0.18, 0)], material, None, 32)
+    for a in (0, 90):
+        cut(head, plate('x', rrect(-r * 0.62, -r * 0.14, r * 0.62, r * 0.14, 0.05), -0.45, 1, 'dark', bevel=0.01, matrix=Matrix.Rotation(math.radians(a + 20), 4, 'Z')))
+    head.data.transform(m @ Matrix.Translation((0, 0, -sunk)))
+    return head
+
+
+def quad(name, face, at, rect, material, parent=None, grow=0.0):
+    """A flat picture area, its texture filling it."""
+    b = bmesh.new()
+    uv = b.loops.layers.uv.new('UVMap')
+    x0, y0, x1, y1 = rect
+    vs = [b.verts.new((x, y, 0)) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+    f = b.faces.new(vs)
+    for loop, t in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        loop[uv].uv = t
+    me = bpy.data.meshes.new(name)
+    b.to_mesh(me)
+    o = add(name, me, material, on(face, at), parent)
+    o['decal'] = 1
+    return o
 
 
 def tree(objs):
@@ -384,7 +483,7 @@ def bake(objs, file, size=1024, samples=48, distance=25, hide=()):
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0.0)
     bpy.ops.uv.select_all(action='SELECT')
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(margin=2.5 / size, rotate=True, shape_method='AABB')
@@ -453,3 +552,28 @@ def export(name):
                               export_image_format='NONE', export_animations=False, export_tangents=False, export_extras=False)
     tris = sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == 'MESH' for p in o.data.polygons)
     print(name, 'triangles', tris, 'KB', os.path.getsize(path) // 1024)
+
+
+def usb_c(body, matrix, material='nickel'):
+    """The oval socket with its tongue, cut into a body. Returns the parts inside."""
+    o = rrect(-4.47, -1.6, 4.47, 1.6, 1.6, 8)
+    wide = rrect(-4.75, -1.88, 4.75, 1.88, 1.88, 8)
+    cut(body, plate('hole', wide, -7, 3, 'dark', bevel=0.01, matrix=matrix))
+    return [plate('shield', wide, -6.8, -0.35, material, holes=[o], bevel=0.1, matrix=matrix),
+            plate('floor', wide, -7.2, -6.7, 'dark', bevel=0.01, matrix=matrix),
+            plate('tongue', rrect(-3.3, -0.36, 3.3, 0.36, 0.2), -6.8, -1.0, 'black', bevel=0.1, matrix=matrix)]
+
+
+def build(name, objs, ao=1024, samples=48, distance=15, apart=(), hide=()):
+    """Shades, bakes and saves a finished device. `apart` holds pivots that sit elsewhere while the shading is baked."""
+    for o in list(bpy.data.objects):
+        finish(o)
+    if '--fast' not in sys.argv:
+        for i, (p, move) in enumerate(apart):
+            p.location += Vector(move)
+        bpy.context.view_layer.update()
+        bake(objs, f'{name}-ao.webp', ao, samples, distance, hide=[o for o in bpy.data.objects if o.get('decal') or o in hide])
+        for p, move in apart:
+            p.location -= Vector(move)
+        contact(name)
+    export(name)

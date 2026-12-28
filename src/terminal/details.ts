@@ -40,12 +40,11 @@ export const details: Record<ProjectId, Details> = {
   },
 };
 
-/** The About panel: a heading and its paragraphs. "first CTF" and "recommendation letter" become links. */
+/** The About panel: a heading and its paragraphs. "first CTF" becomes a link. */
 export const aboutMe: [string, string[]][] = [
   ['How I started', ['Videogames, of course. Then I studied programming at RVT and found out that writing code and learning syntax is not my thing. Finding out why something broke is.']],
   ['At work', ['I like big incidents where the whole team is on it, piloting new programs, and long investigations when something is properly broken.']],
   ["Where I'm heading", ['Cybersecurity. It feels just right. Going through labs as both attacker and defender itches my brain in an unusual way. In my first CTF, the best part was poking around until it turned into a flag.']],
-  ['Good to know', ["When I'm stuck, I ask specific questions. It says so in my recommendation letter."]],
   ['Outside work', [
     "I film my travels, my friends and our hangouts, and make little edits, some of them in TouchDesigner. I don't post them.",
     "In D&D I'd rather play than run the game. My favourite class is warlock: a street sweeper with uzi-like blasts, or a cultist burning towns in honor of his god.",

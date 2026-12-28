@@ -198,10 +198,7 @@ function Letter() {
   );
 }
 
-const aboutLinks: Record<string, View> = {
-  'first CTF': { panel: 'projects', row: projects.findIndex((p) => p.id === 'martina-ctf') },
-  'recommendation letter': { panel: 'letter', row: 0 },
-};
+const firstCtf: View = { panel: 'projects', row: projects.findIndex((p) => p.id === 'martina-ctf') };
 
 function About({ go }: PanelProps) {
   return (
@@ -212,7 +209,7 @@ function About({ go }: PanelProps) {
           <div>
             {texts.map((t) => (
               <p key={t}>
-                {t.split(/(first CTF|recommendation letter)/).map((part) => (aboutLinks[part] ? <button key={part} onClick={() => go(aboutLinks[part])}>{part}</button> : part))}
+                {t.split(/(first CTF)/).map((part) => (part === 'first CTF' ? <button key={part} onClick={() => go(firstCtf)}>{part}</button> : part))}
               </p>
             ))}
           </div>

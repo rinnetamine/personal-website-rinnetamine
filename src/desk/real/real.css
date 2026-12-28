@@ -1,0 +1,11 @@
+.real { perspective: none; }
+.real .stage { position: absolute !important; inset: 0; }
+#lcd-source { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+.hits { position: absolute; inset: 0; pointer-events: none; }
+.hit { position: absolute; left: 0; top: 0; pointer-events: auto; border-radius: 6px; touch-action: none; }
+.hit:focus-visible { outline: 3px solid var(--live); outline-offset: 2px; box-shadow: 0 0 0 7px #fff9; }
+.in-hand { outline: none; }
+.loading { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--surface); color: var(--ink); font-size: 15px; z-index: 3; transition: opacity .35s, visibility .35s; }
+.loading.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+.viewbar.extra { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 56px); }
+@media (max-width: 1000px) { .viewbar.extra button { padding: 0 12px; } }

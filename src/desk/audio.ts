@@ -235,9 +235,13 @@ const upcoming: { time: number; step: number; hits: number[] }[] = [];
 const stepLength = () => 60 / get().bpm / 4;
 const timeOf = (n: number) => origin + (n - originStep) * stepLength();
 
+/** The longest frame of the last seconds. Computers that draw slowly plan that much further ahead. */
+let busy = 0;
+let lastFrame = 0;
+
 function schedule() {
   const now = audio().ctx.currentTime;
-  while (timeOf(next) < now + LOOKAHEAD) {
+  while (timeOf(next) < now + LOOKAHEAD + busy * 1.5) {
     const time = timeOf(next);
     // A sleeping tab wakes up late. Missed steps are skipped, never squeezed in.
     if (time > now - 0.02) playStep(next, Math.max(time, now));
@@ -289,6 +293,9 @@ function playStep(n: number, time: number) {
 
 /** Called once per frame. Moves the display to the step that is audible now. */
 export function syncBeat() {
+  const now = performance.now() / 1000;
+  busy = Math.min(1, Math.max(lastFrame && now - lastFrame - 0.05, busy * 0.998));
+  lastFrame = now;
   if (!rig || !upcoming.length) return;
   const heard = rig.ctx.currentTime - (rig.ctx.outputLatency || 0);
   let beat;

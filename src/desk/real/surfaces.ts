@@ -1,0 +1,140 @@
+/** What everything is made of. Grain and weave are drawn here, prints are loaded. All sizes are millimetres. */
+import * as THREE from 'three';
+
+// ---- grain ----
+
+function canvas(size: number, draw: (g: CanvasRenderingContext2D, rnd: () => number) => void) {
+  const c = Object.assign(document.createElement('canvas'), { width: size, height: size });
+  let s = 7;
+  draw(c.getContext('2d', { willReadFrequently: true })!, () => (s = (s * 16807) % 2147483647) / 2147483647);
+  return c;
+}
+/** Turns a height picture that repeats into a normal map. */
+function normals(source: HTMLCanvasElement, strength: number) {
+  const n = source.width, h = source.getContext('2d')!.getImageData(0, 0, n, n).data;
+  return canvas(n, (g) => {
+    const out = g.createImageData(n, n);
+    const at = (x: number, y: number) => h[(((y + n) % n) * n + ((x + n) % n)) * 4] / 255;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (at(x - 1, y) - at(x + 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * n + x) * 4;
+      out.data[i] = (dx / l) * 127 + 128; out.data[i + 1] = (dy / l) * 127 + 128; out.data[i + 2] = (1 / l) * 127 + 128; out.data[i + 3] = 255;
+    }
+    g.putImageData(out, 0, 0);
+  });
+}
+const noise = (rough: number) => canvas(256, (g, rnd) => {
+  // Two sizes of random dots, wrapped at the edges.
+  g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 9000; i++) {
+    const x = rnd() * 256, y = rnd() * 256, r = 0.7 + rnd() * rough;
+    g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,.13)' : 'rgba(0,0,0,.13)';
+    for (const dx of [0, -256, 256]) for (const dy of [0, -256, 256]) if (x + dx > -4 && x + dx < 260 && y + dy > -4 && y + dy < 260) { g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); }
+  }
+});
+/** Loose knitted wool: short bent fibres over soft rows. `tint` draws it as colour instead of height. */
+const wool = (tint: boolean) => canvas(512, (g, rnd) => {
+  g.fillStyle = tint ? '#8b8b8d' : '#606060'; g.fillRect(0, 0, 512, 512);
+  g.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) {
+    const row = Math.floor(rnd() * 32), x = rnd() * 512, y = row * 16 + rnd() * 13, a = (rnd() - 0.5) * 1.5 + (row % 2 ? 0.4 : -0.4), l = 8 + rnd() * 18, light = tint ? 70 + rnd() * 130 : 40 + rnd() * 215;
+    g.strokeStyle = `rgba(${light},${light},${light + (tint ? 3 : 0)},${tint ? 0.42 : 0.5})`; g.lineWidth = 0.7 + rnd() * 1.6;
+    for (const dx of [0, -512, 512]) for (const dy of [0, -512, 512]) { if (x + dx < -40 || x + dx > 552 || y + dy < -40 || y + dy > 552) continue; g.beginPath(); g.moveTo(x + dx, y + dy); g.quadraticCurveTo(x + dx + Math.cos(a) * l * 0.5 + rnd() * 5, y + dy + Math.sin(a) * l * 0.5 - rnd() * 5, x + dx + Math.cos(a) * l, y + dy + Math.sin(a) * l); g.stroke(); }
+  }
+});
+const weave = () => canvas(128, (g) => {
+  g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const l = g.createLinearGradient(0, y * 16, 0, y * 16 + 16); l.addColorStop(0, '#222'); l.addColorStop(0.5, (x + y) % 2 ? '#fff' : '#999'); l.addColorStop(1, '#222'); g.fillStyle = l; g.fillRect(x * 16 + 1, y * 16, 14, 16); }
+});
+const knurl = () => canvas(128, (g) => {
+  g.fillStyle = '#222'; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y <= 4; y++) for (let x = 0; x <= 4; x++) for (const o of [0, 16]) { const cx = x * 32 + o, cy = y * 32 + o, r = g.createRadialGradient(cx, cy, 1, cx, cy, 14); r.addColorStop(0, '#fff'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(cx - 16, cy - 16, 32, 32); }
+});
+/** Fine parallel lines, as spun or brushed metal has. */
+const brushed = () => canvas(256, (g, rnd) => {
+  g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y++) { g.fillStyle = `rgba(${rnd() > 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.25})`; g.fillRect(0, y, 256, 1); }
+});
+
+function grain(source: HTMLCanvasElement, mm: number, colour = false) {
+  const t = new THREE.CanvasTexture(source);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.setScalar(1 / mm);
+  t.anisotropy = 8;
+  if (colour) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const once = <T,>(make: () => T) => { let made: T | undefined; return () => (made ??= make()); };
+const G = {
+  fine: once(() => grain(normals(noise(0.8), 2), 6)),
+  matte: once(() => grain(normals(noise(1.6), 2.6), 14)),
+  desk: once(() => grain(normals(noise(1.3), 1.5), 26)),
+  wool: once(() => grain(normals(wool(false), 5), 16)),
+  woolTint: once(() => grain(wool(true), 16, true)),
+  weave: once(() => grain(normals(weave(), 3), 8)),
+  knurl: once(() => grain(normals(knurl(), 3), 5)),
+  brushed: once(() => grain(normals(brushed(), 0.7), 9)),
+};
+
+// ---- materials ----
+
+type Look = THREE.MeshPhysicalMaterialParameters & { grain?: keyof typeof G; bump?: number };
+const metal = (color: string, roughness: number, more: Look = {}): Look => ({ color, metalness: 1, roughness, ...more });
+const plastic = (color: string, roughness: number, more: Look = {}): Look => ({ color, roughness, grain: 'fine', bump: 0.3, ...more });
+/** Clear glass adds its reflections to what lies behind it and changes nothing else. */
+const clear = (more: Look = {}): Look => ({ color: '#000', roughness: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...more });
+
+const LOOKS: Record<string, Look> = {
+  // camcorder
+  plum: { color: '#4d3c44', metalness: 0.55, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.07, grain: 'fine', bump: 0.22 },
+  'plum-dark': { color: '#3a2d33', metalness: 0.6, roughness: 0.42, clearcoat: 0.8, clearcoatRoughness: 0.12, grain: 'fine', bump: 0.22 },
+  black: plastic('#2b282c', 0.5), dark: { color: '#040405', roughness: 0.9 },
+  gloss: { color: '#08080a', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.03 },
+  chrome: metal('#c9cacf', 0.16), 'chrome-dark': metal('#5a565c', 0.24), nickel: metal('#c4bfb2', 0.27),
+  rubber: plastic('#141416', 0.82, { grain: 'knurl', bump: 1 }), battery: plastic('#2a2b2e', 0.56, { grain: 'matte', bump: 0.5 }),
+  felt: { color: '#b4b4b6', roughness: 1, sheen: 0.6, sheenRoughness: 0.8, sheenColor: '#77777c', grain: 'wool', bump: 1.5 },
+  webbing: { color: '#17171a', roughness: 0.95, grain: 'weave', bump: 1 },
+  'lens-black': { color: '#0c0c0e', metalness: 0.35, roughness: 0.34, grain: 'fine', bump: 0.15 }, 'lens-ring': metal('#77777c', 0.2), 'lens-inside': { color: '#050506', roughness: 0.5 },
+  'glass-lens': clear({ roughness: 0.01, ior: 1.75, specularColor: '#30363f' }),
+  'glass-inner': { color: '#03050b', roughness: 0.03, specularColor: '#434c5c' },
+  'glass-screen': clear({ roughness: 0.05, ior: 1.42 }),
+  bronze: metal('#7e6a5e', 0.3), screw: metal('#48474b', 0.35), 'screen-black': { color: '#030304', roughness: 0.1 },
+  'jack-green': plastic('#0f7d44', 0.4), 'jack-red': plastic('#b32424', 0.4), amber: { color: '#8a6318', roughness: 0.35 },
+  // PO-33
+  'pcb-edge': plastic('#5b513a', 0.75), switch: plastic('#111113', 0.5), 'switch-top': metal('#8b8783', 0.36, { grain: 'fine', bump: 0.2 }), plunger: plastic('#131315', 0.42),
+  solder: metal('#cfd0d0', 0.22), 'solder-gold': metal('#c9a96a', 0.26), steel: metal('#b4b2ad', 0.27, { grain: 'fine', bump: 0.12 }), shaft: metal('#a9a7a2', 0.32), cap: plastic('#e6e4de', 0.42),
+  'lcd-body': { color: '#1b1c1f', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.05 }, 'lcd-seal': { color: '#0b0b0d', roughness: 0.3 }, 'glass-clear': clear({ roughness: 0.02, ior: 1.52 }),
+  mic: metal('#8b7a45', 0.35), jack: plastic('#0f0f11', 0.42), plug: plastic('#1a1a1c', 0.5), wire: metal('#b9b4a8', 0.24),
+  // lamp
+  aluminium: metal('#c2c2c6', 0.34, { grain: 'brushed', bump: 0.5 }), enamel: { color: '#26242b', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }, white: { color: '#efece4', roughness: 0.6 }, accent: plastic('#e8412c', 0.36),
+};
+
+export type Prints = Record<string, THREE.Texture>;
+/** Printed sheets: picture, then how rough and how metallic the print is. */
+const PRINTS: Record<string, [string, number, number]> = {
+  'print-top': ['cam-top', 0.45, 0.2], 'print-left': ['cam-left', 0.5, 0], 'print-right': ['cam-right', 0.45, 0.2], 'print-back': ['cam-back', 0.5, 0], 'print-bottom': ['cam-bottom', 0.45, 0.1], 'print-lid': ['cam-lid', 0.28, 0.55], 'print-ring': ['cam-ring', 0.5, 0],
+};
+
+export function makeMaterial(name: string, prints: Prints, ao?: THREE.Texture): THREE.Material {
+  const base = name.replace(/\.\d+$/, '');
+  if (PRINTS[base]) {
+    const [picture, roughness, metalness] = PRINTS[base];
+    return new THREE.MeshStandardMaterial({ map: prints[picture], transparent: true, depthWrite: false, roughness, metalness, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  }
+  if (base === 'pcb-front' || base === 'pcb-back') {
+    const p = `po33-${base.slice(4)}`, orm = prints[`${p}-orm`];
+    return new THREE.MeshPhysicalMaterial({ map: prints[p], roughnessMap: orm, metalnessMap: orm, metalness: 1, roughness: 1, bumpMap: prints[`${p}-height`], bumpScale: 1.6, aoMap: ao });
+  }
+  if (base === 'cell') return new THREE.MeshPhysicalMaterial({ map: prints['po33-cell'], roughnessMap: prints['po33-cell-orm'], metalnessMap: prints['po33-cell-orm'], metalness: 1, roughness: 1, clearcoat: 0.6, clearcoatRoughness: 0.12, aoMap: ao });
+  const { grain: kind, bump = 0, ...look } = LOOKS[base] ?? { color: '#888' };
+  const material = new THREE.MeshPhysicalMaterial(look);
+  if (ao && !look.transparent) material.aoMap = ao;
+  if (kind) { material.normalMap = G[kind](); material.normalScale.setScalar(bump); }
+  if (base === 'felt') material.map = G.woolTint();
+  return material;
+}
+
+export const deskMaterial = () => {
+  const material = new THREE.MeshPhysicalMaterial({ color: '#c6c1d3', roughness: 0.62, normalMap: G.desk() });
+  material.normalScale.setScalar(0.35);
+  return material;
+};

@@ -1,0 +1,25 @@
+/** What the 3D scene and the HTML on top of it share. Kept out of React, because it changes every frame. */
+import * as THREE from 'three';
+
+/** Where a control sits: centre and size in the device's own millimetres, X right, Y up the desk, Z towards the eye. */
+export type Box = [x: number, y: number, z: number, w: number, h: number, d: number];
+export interface Hit { el: HTMLElement; box: Box; faces?: [number, number, number]; device: string; part?: string }
+
+export const rig = {
+  hits: new Set<Hit>(),
+  /** Something changed, so the next frame is drawn. */
+  dirty: true,
+  /** The desk behind a held device changed too. */
+  desk: true,
+  /** 3: everything. 2: plain shadows. 1: also cheaper glass. 0: also fewer pixels. */
+  quality: 3,
+  /** Set to keep the quality where it is. */
+  fixed: false,
+  frames: 0,
+  ready: false,
+  /** Whether a point of the screen lies on the device in hand. */
+  onDevice: (_x: number, _y: number): boolean => false,
+};
+
+/** From the device's millimetres to the scene, where Y is up. */
+export const toScene = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);

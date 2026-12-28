@@ -7,11 +7,9 @@
 
 :root { --move: 560ms cubic-bezier(.22, .9, .28, 1.04); }
 /* one surface, one dark, one accent; everything else on the desk is mixed from them */
-.desk { --shadow: color-mix(in srgb, var(--ink) 88%, #000); --live-side: color-mix(in srgb, var(--live) 62%, #000);
+.desk { --surface: #c6c1d3; --ink: #26242b; --live: #e8412c; --on-live: #fff;
+  --shadow: color-mix(in srgb, var(--ink) 88%, #000); --live-side: color-mix(in srgb, var(--live) 62%, #000);
   --metal-light: color-mix(in srgb, var(--surface) 12%, #fff); --metal: color-mix(in srgb, var(--surface) 34%, #fff); --metal-side: color-mix(in srgb, var(--surface) 84%, var(--ink)); }
-[data-palette=sage] { --surface: #a9b8a4; --ink: #1c2422; --live: #2452e0; --on-live: #fff; }
-[data-palette=lilac] { --surface: #c6c1d3; --ink: #26242b; --live: #e8412c; --on-live: #fff; }
-[data-palette=powder] { --surface: #a2c1d9; --ink: #15233f; --live: #ffd44d; --on-live: #15233f; }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { font-family: 'DM Mono', ui-monospace, monospace; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { Layer, useDesk, vars } from './parts';
 import { get, set, type GadgetId, type View } from './store';
-import { cam, onFrame, PERSPECTIVE, reduced, RISE, shadowAt, TILT } from './view';
+import { aim, cam, onFrame, PERSPECTIVE, pose, reduced, RISE, shadowAt, TILT } from './view';
 
 /** Device artwork is drawn at 4 units per millimetre, for every device, so sizes stay true to each other. */
 export const MM = 4;
@@ -43,13 +43,6 @@ export const inset = (d: string, w: number, h: number, by: number, fill: string)
 );
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
-const POSES: Record<View, [pitch: number, yaw: number]> = {
-  front: [0, 0], back: [0, 180], top: [-80, 0], bottom: [80, 0], left: [0, 80], right: [0, -80],
-};
-/** Where the device in hand is heading. A drag moves it freely, a view button sets it. */
-export const pose = { pitch: 0, yaw: 0, roll: 0 };
-export const aim = (view: View, roll = pose.roll) => { [pose.pitch, pose.yaw] = POSES[view]; pose.roll = roll; };
-
 export function heldTransform(w: number, h: number, zoom: number, at: { x: number; y: number }, most = 1.65, deep = 0) {
   const fit = Math.min((cam.w - 12) / w, (cam.h - 150) / h, most);
   // What stands closer to the eye looks bigger, so deep things are held a little further away.

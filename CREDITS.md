@@ -8,3 +8,5 @@
 This is a personal fan project. It is not affiliated with, sponsored by or endorsed by the makers of the devices drawn on the desk. Their names and marks belong to their owners.
 
 All device drawings and sounds are made in code for this site.
+
+The 3D models are made for this site with the scripts in `src/desk/models/`, which need Blender's Python module (`bpy`). No model or texture comes from anywhere else.

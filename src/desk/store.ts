@@ -57,6 +57,9 @@ export interface DeskState {
   lineIn: boolean;
   headphones: boolean;
   stand: boolean;
+  /** The camcorder's screen: how far it is swung out (0 to 1), and how far it is turned on its pin, in degrees. */
+  lid: number;
+  lidTurn: number;
 
   roll: number | null;
   undo: { pattern: number; before: Pattern } | null;
@@ -74,7 +77,7 @@ let state: DeskState = {
   patterns: starterPatterns(), locks: {}, stepFx: {}, tweak: null,
   tones: Array.from({ length: SLOTS }, plainTone),
   lastKey: Array(SLOTS).fill(ROOT_KEY),
-  power: true, tabBroken: false, lineIn: false, headphones: false, stand: false,
+  power: true, tabBroken: false, lineIn: false, headphones: false, stand: false, lid: 0, lidTurn: 0,
   roll: null, undo: null,
   beat: { step: -1, hits: [] },
   readout: null,

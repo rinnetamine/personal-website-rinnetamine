@@ -68,6 +68,7 @@ export const jobs: Job[] = [
   {
     id: 'offseq', org: 'OffSeq', role: 'Programming Intern', dates: '04/2024 – 05/2024', place: 'Riga',
     points: [
+      'Built a Windows desktop app that encrypts, signs and decrypts files',
       'Developed, tested and debugged C# applications to project requirements',
       'Documented and presented the finished project',
     ],

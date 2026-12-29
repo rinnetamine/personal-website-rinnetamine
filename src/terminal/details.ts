@@ -42,7 +42,7 @@ export const details: Record<ProjectId, Details> = {
 
 /** The About panel: a heading and its paragraphs. "first CTF" and "too" lead somewhere. */
 export const aboutMe: [string, string[]][] = [
-  ['How I started', ['Videogames, of course. Then I studied programming at RVT and found out that writing code and learning syntax is not my thing.']],
+  ['How I started', ["Videogames got me into computers. I studied programming at RVT, but writing code never really clicked for me. I wasn't ready to give up on IT, though."]],
   ['At work', ['When a big incident hits, I like solving it as a team. I also like piloting new programs, and long investigations when something is properly broken.']],
   ["Where I'm heading", ['Cybersecurity feels just right. Going through labs as both attacker and defender itches my brain in an unusual way. In my first CTF, the best part was poking around until it turned into a flag. Who knows, maybe that works here too.']],
   ['Outside work', [

@@ -68,7 +68,7 @@ export const jobs: Job[] = [
   {
     id: 'offseq', org: 'OffSeq', role: 'Programming Intern', dates: '04/2024 – 05/2024', place: 'Riga',
     points: [
-      'Built a C# Windows app that encrypts and decrypts files',
+      'Built a C# Windows app that encrypts and decrypts files with AES-256',
       'Documented and presented the finished project',
     ],
   },

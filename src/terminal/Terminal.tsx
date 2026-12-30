@@ -32,7 +32,8 @@ const letters: Record<string, string[]> = {
 /** Every big letter is built from its own small one. */
 const banner = (word: string) => [0, 1, 2, 3, 4].map((y) => [...word].map((c) => letters[c][y].replaceAll('#', c)).join('  ')).join('\n');
 
-type State = View & { depth: number; denied?: boolean };
+/** `shown` is a phone scrolled from the list to the details of the row that was tapped. */
+type State = View & { depth: number; denied?: boolean; shown?: boolean };
 const isPanel = (id: string): id is PanelId => id === 'plain' || (id !== 'find' && id in panels);
 const denied = 'Not authorized. Role: guest';
 
@@ -47,6 +48,9 @@ const optionOf = (view: View) => (view.panel === 'find' ? `find ${view.query}` :
 const foundText = ({ query, found }: View) => { const n = found?.length ?? find(query!).count; return `${n} ${n === 1 ? 'line' : 'lines'} found`; };
 /** Opening a panel must not bring up the keyboard of a phone. */
 const hasMouse = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+/** Where terminal.css shows one column instead of the grid. */
+const isPhone = () => matchMedia('(max-width: 959px)').matches;
 
 const titleOf = (id: PanelId) => (id === 'plain' ? 'CV file' : panels[id].title);
 
@@ -113,6 +117,17 @@ export default function Terminal() {
     else open({ panel: view.panel, row, ...(row === view.row && hasWindow(view) ? { mark: view.mark, level: 2 } : {}) });
   }
 
+  /** On a phone the details are below the list, out of sight: a tap goes there, and back leads to the list. */
+  function tap(row: number) {
+    if (!isPhone() || (row === view.row && hasWindow(view))) return pick(row);
+    const state: State = { ...view, mark: undefined, row, shown: true, depth: view.depth + (view.shown ? 0 : 1) };
+    history[view.shown ? 'replaceState' : 'pushState'](state, '', `#${view.panel}`);
+    type('');
+    flushSync(() => { setView(state); setMessage(''); setSaid(nameOf(state)); });
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    screen.current!.querySelector('.form')!.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+  }
+
   const choose = (item: number) => change({ mark: view.mark, item });
 
   function moveItem(key: string) {
@@ -140,7 +155,11 @@ export default function Terminal() {
   }
 
   function startFind() {
-    const show = () => { type('find '); option.current!.focus({ preventScroll: true }); };
+    const show = () => {
+      if (isPhone()) window.scrollTo(0, 0);
+      type('find ');
+      option.current!.focus({ preventScroll: true });
+    };
     if (view.panel !== 'plain' && !view.level) return show();
     // A phone opens its keyboard only inside the tap itself, so there is no pause here.
     const state: State = { panel: view.level ? view.panel : 'jobs', row: view.row, depth: view.depth + 1 };
@@ -227,6 +246,12 @@ export default function Terminal() {
       clearTimeout(timer.current);
       asked.current++;
       const state = start();
+      // Back from the details of a row: the list keeps that row.
+      if (view.shown && !state.shown && state.panel === view.panel && !state.level && state.depth < view.depth) {
+        state.row = view.row;
+        state.mark = undefined;
+        history.replaceState(state, '');
+      }
       flushSync(() => { setBusy(false); setMessage(state.denied ? denied : ''); setView(state); type(optionOf(state)); setSaid(titleOf(state.panel)); });
       land(state, view);
     };
@@ -288,16 +313,17 @@ export default function Terminal() {
         {panel ? (
           <div className="stage">
             <div className={view.level ? 'screen under' : 'screen'} ref={screen} {...(view.level ? { inert: '' } : {})}>
-              <header>
+              <header className={view.panel === 'jobs' ? undefined : 'short'}>
                 <h1 className="hidden">{person.name}</h1>
+                <button className="name" onClick={() => press('1')}>{person.name}</button>
                 <div className="banner" aria-hidden="true">{person.name.toUpperCase().split(' ').map((w) => <pre key={w}>{banner(w)}</pre>)}</div>
                 <p className="who"><span className="code" aria-hidden="true">{panel.code}</span><span>{person.headline}</span><span>{person.location}</span></p>
                 <p className="links"><a href={`mailto:${contact.email}`}>{contact.email}</a> <Out to={contact.linkedin} /> <Out to={contact.github} /></p>
-                <h2 className={note ? 'hidden' : 'title'}>{panel.title}</h2>
-                {note && <p className={note.length > 24 ? 'title long' : 'title'}>{note}</p>}
+                <h2 className={note ? 'title hidden' : 'title'}>{panel.title}</h2>
+                {note && <p className={note.length > 24 ? 'title note long' : 'title note'}>{note}</p>}
               </header>
               {prompt('Option', !view.level)}
-              <main><panel.Body view={view} pick={pick} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
+              <main><panel.Body view={view} pick={pick} tap={tap} invalid={() => setMessage('Invalid option')} expand={(first) => change({ open: [...(view.open ?? []), first] })} go={open} /></main>
             </div>
             <Windows view={view} choose={choose} open={open} close={back} prompt={prompt('Flag', true)} message={message} check={() => submit()} />
           </div>
@@ -313,7 +339,12 @@ export default function Terminal() {
               <button key={key} aria-current={id && id === view.panel ? 'page' : undefined} onClick={() => press(key)}>{key}={name}</button>
             ))}
           </nav>
-          <div className="status" aria-hidden="true"><p><span>4B  ■   {busy && 'X SYSTEM'}</span><span>{position}</span></p></div>
+          <div className="status">
+            <p>
+              <span aria-hidden="true">4B  ■   {busy && 'X SYSTEM'}</span><span className="position" aria-hidden="true">{position}</span>
+              <button className="back" onClick={back}>Esc=Back</button>
+            </p>
+          </div>
         </footer>
         <p className="hidden" role="status">{message || said}</p>
       </div>

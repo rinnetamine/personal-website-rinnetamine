@@ -45,6 +45,7 @@ header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 .links { display: flex; column-gap: 3ch; }
 .title { text-align: right; white-space: nowrap; }
 /* a long message takes the empty line above the option line */
+.name, .back { display: none; }
 .long { grid-column: 1 / -1; margin-bottom: calc(-1 * var(--line)); overflow: hidden; }
 
 form { margin: var(--line) 0; }
@@ -165,14 +166,21 @@ nav button { flex: none; color: var(--mid); }
   .stage { width: 100%; margin: 0; flex: 1; }
   .screen { min-height: 0; padding: var(--line) 16px; }
   header { display: block; }
-  .banner { display: block; height: auto; --letter: min((100vw - 32px) / 25.4, 24px); }
+  .banner { display: block; height: auto; --letter: min((100vw - 32px) / 40, 16px); }
   .banner pre { font-size: var(--letter); line-height: calc(var(--letter) * 25 / 24); }
   .banner pre + pre { margin-top: calc(var(--letter) / 2); }
   .who { flex-direction: row; justify-content: flex-start; column-gap: 2ch; margin-top: var(--line); }
   .who .code, .hint { display: none; }
   .links { flex-direction: column; }
   .title { margin-top: var(--line); text-align: left; }
-  .long { margin-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* every panel but the first has only the name and its title */
+  .short { display: flex; justify-content: space-between; flex-wrap: wrap; }
+  .short .banner, .short .who, .short .links { display: none; }
+  .short .name { display: block; margin: -12px 0; padding: 12px 0; color: var(--white); }
+  .short .title { margin-top: 0; }
+  .title.hidden { position: static; width: auto; height: auto; clip-path: none; }
+  .screen > form { margin-top: 30px; }
+  .title.note { width: 100%; margin: 5px 0 -25px; white-space: normal; overflow-wrap: anywhere; }
 
   table, tbody { display: block; width: 100%; }
   thead, colgroup { display: none; }
@@ -196,6 +204,8 @@ nav button { flex: none; color: var(--mid); }
   .skills .x span { display: none; }
   .skills .x .place { display: inline; color: var(--green); }
 
+  .screen > main > .form { scroll-margin-top: 8px; }
+  .key { display: none; }
   .field { display: block; margin-bottom: 4px; }
   dt span { display: none; }
   .points li { padding-left: 3ch; margin-bottom: 4px; }
@@ -207,19 +217,24 @@ nav button { flex: none; color: var(--mid); }
   .gap button { min-height: 44px; align-items: center; overflow: hidden; }
   .gap button span:first-child { flex: 0 1 4ch; overflow: hidden; }
 
-  nav, .status p { width: 100%; }
-  nav { overflow-x: auto; scrollbar-width: none; column-gap: 0; padding: 0 8px; border-top: 1px solid var(--dark); }
-  nav button { min-height: 44px; padding: 0 1ch; }
-  .status p { padding: 0 16px; }
-  .status span:last-child { display: none; }
+  footer { border-top: 1px solid var(--dark); }
+  /* four keys in each of two rows; a phone on its side has room for one row */
+  nav { --gap: clamp(4px, (100vw - 336px) / 6, 1ch); flex-wrap: wrap; column-gap: 0; width: 100%; max-width: 52ch; margin: 0; padding: 0 calc(16px - var(--gap)); }
+  nav button { min-height: 44px; padding: 0 var(--gap); font-size: min(16px, (100vw - 56px) / 19); }
+  /* Print and Back; Back is on the status line */
+  nav button:nth-child(n + 9) { display: none; }
+  @media (min-width: 720px) { nav { max-width: none; } }
+  .status p { align-items: center; width: 100%; padding: 0 16px; }
+  .position { display: none; }
+  .back { display: block; min-height: 44px; color: var(--mid); }
 
   .about section { display: block; }
   .foot { align-items: center; }
   .details { min-height: 44px; }
 
   html:has(.window) { overflow: hidden; }
-  .window { position: fixed; inset: 20px 8px auto; width: auto; max-height: calc(100dvh - 100px); overflow: auto; padding: 20px 16px; }
-  .window.level-3 { inset: 68px 8px auto 20px; max-height: calc(100dvh - 148px); }
+  .window { position: fixed; inset: 20px 8px auto; width: auto; max-height: calc(100dvh - 168px); overflow: auto; padding: 20px 16px; }
+  .window.level-3 { inset: 68px 8px auto 20px; max-height: calc(100dvh - 216px); }
   dd button { min-height: 32px; }
   .items { grid-template-columns: 1fr; }
   .level-3 .items { display: grid; }

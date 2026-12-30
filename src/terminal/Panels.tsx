@@ -123,9 +123,9 @@ export function targetOf(row: number, place = 0): View {
   return { panel, mark, row: (panel === 'jobs' ? jobs : projects).findIndex((e) => e.id === id) };
 }
 
-export interface PanelProps { view: View; pick: (row: number, place?: number) => void; invalid: () => void; expand: (first: number) => void; go: (to: View) => void }
+export interface PanelProps { view: View; pick: (row: number, place?: number) => void; tap: (row: number) => void; invalid: () => void; expand: (first: number) => void; go: (to: View) => void }
 
-function Records({ view, pick, invalid }: PanelProps) {
+function Records({ view, pick, tap, invalid }: PanelProps) {
   const { one, heads, entries } = lists[view.panel as keyof typeof lists];
   const entry = entries[view.row];
   const last = view.row === entries.length - 1;
@@ -136,7 +136,7 @@ function Records({ view, pick, invalid }: PanelProps) {
         <thead><tr><th><abbr title="Select">S</abbr></th>{heads.map(([h]) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {entries.map((e, i) => (
-            <tr key={e.name} className={i === view.row ? 'on' : undefined} onClick={() => pick(i)}>
+            <tr key={e.name} className={i === view.row ? 'on' : undefined} onClick={() => tap(i)}>
               <td><Select name={e.name} on={i === view.row} open={() => pick(i)} invalid={invalid} /></td>
               {e.cells.map((c, n) => <td key={n}>{c}</td>)}
             </tr>
@@ -151,7 +151,7 @@ function Records({ view, pick, invalid }: PanelProps) {
         </ol>
       )}
       <p className="foot">
-        <span>Record {view.row + 1} of {entries.length}{view.panel !== 'education' && <button className="details" onClick={() => pick(view.row)}>Enter=Details</button>}</span>
+        <span>Record {view.row + 1} of {entries.length}{view.panel !== 'education' && <button className="details" onClick={() => pick(view.row)}><span className="key">Enter=</span>Details</button>}</span>
         <span className="hint">{last ? `Up = previous ${one}` : `Down = next ${one}`}</span>
       </p>
     </>

@@ -6,8 +6,8 @@ import { find, lines, matches } from './search';
 
 export type PanelId = 'jobs' | 'skills' | 'projects' | 'education' | 'letter' | 'about' | 'plain' | 'find' | 'restricted';
 
-/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in the top one, `skill` the skill at level 3, `found` what the database gave back. */
-export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number; skill?: number; found?: Found }
+/** `row` is the selected row, `mark` a point to highlight, `open` the opened gaps of a search. `level` counts the open windows, `item` is what is selected in the top one, `skill` the skill at level 3, `found` what the database gave back. `shown` means that it is about the details of the row: a phone scrolls to them. */
+export interface View { panel: PanelId; row: number; mark?: number; query?: string; open?: number[]; level?: 2 | 3; item?: number; skill?: number; found?: Found; shown?: boolean }
 
 export const Out = ({ to }: { to: string }) => <a href={`https://${to}`}>{to}</a>;
 
@@ -120,7 +120,7 @@ export function usedAt({ panel, row }: View) {
 /** Selecting a skill leads to the job or project where it was used, the leftmost one unless a mark was pressed. */
 export function targetOf(row: number, place = 0): View {
   const [panel, id, mark] = marks[skills[row].name][place];
-  return { panel, mark, row: (panel === 'jobs' ? jobs : projects).findIndex((e) => e.id === id) };
+  return { panel, mark, row: (panel === 'jobs' ? jobs : projects).findIndex((e) => e.id === id), shown: true };
 }
 
 export interface PanelProps { view: View; pick: (row: number, place?: number) => void; tap: (row: number) => void; invalid: () => void; expand: (first: number) => void; go: (to: View) => void }
@@ -198,7 +198,7 @@ function Letter() {
   );
 }
 
-const firstCtf: View = { panel: 'projects', row: projects.findIndex((p) => p.id === 'martina-ctf') };
+const firstCtf: View = { panel: 'projects', row: projects.findIndex((p) => p.id === 'martina-ctf'), shown: true };
 
 function About({ go }: PanelProps) {
   return (

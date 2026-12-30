@@ -49,8 +49,8 @@ const Items = ({ items, item, choose, open }: Pick<Props, 'choose' | 'open'> & {
 
 const Keys = ({ items, item, choose, open, close }: Pick<Props, 'choose' | 'open' | 'close'> & { items: Item[]; item: number }) => (
   <>
-    {items.length > 0 && <button onClick={() => open(items[item].to)}>Enter=Open</button>}
-    {items.length > 1 && <button onClick={() => choose((item + 1) % items.length)}>Arrows=Choose skill</button>}
+    {items.length > 0 && <button onClick={() => open(items[item].to)}><span className="key">Enter=</span>Open</button>}
+    {items.length > 1 && <button className="hint" onClick={() => choose((item + 1) % items.length)}>Arrows=Choose skill</button>}
     <button onClick={close}>Esc=Close</button>
   </>
 );
@@ -128,7 +128,7 @@ function Flags({ prompt, message, check, close }: Props) {
   const done = found();
   const { rows, all } = progress(done, matchMedia('(prefers-reduced-motion: reduce)').matches);
   return (
-    <Frame path={['About', 'Flag']} level={2} keys={<>{!all && <button onClick={check}>Enter=Check</button>}<button onClick={close}>Esc=Close</button></>}>
+    <Frame path={['About', 'Flag']} level={2} keys={<>{!all && <button onClick={check}><span className="key">Enter=</span>Check</button>}<button onClick={close}>Esc=Close</button></>}>
       <dl className="form flags">
         {rows.map((i) => <Field key={i} name={`Flag ${i + 1}`}><span>{clues[i]}</span> <span>{done.includes(i) ? 'found' : 'not found'}</span></Field>)}
       </dl>

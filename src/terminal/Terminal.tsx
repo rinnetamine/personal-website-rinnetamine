@@ -32,8 +32,7 @@ const letters: Record<string, string[]> = {
 /** Every big letter is built from its own small one. */
 const banner = (word: string) => [0, 1, 2, 3, 4].map((y) => [...word].map((c) => letters[c][y].replaceAll('#', c)).join('  ')).join('\n');
 
-/** `shown` is a phone scrolled from the list to the details of the row that was tapped. */
-type State = View & { depth: number; denied?: boolean; shown?: boolean };
+type State = View & { depth: number; denied?: boolean };
 const isPanel = (id: string): id is PanelId => id === 'plain' || (id !== 'find' && id in panels);
 const denied = 'Not authorized. Role: guest';
 
@@ -83,7 +82,11 @@ export default function Terminal() {
     clearTimeout(timer.current);
     asked.current++;
     setMessage('');
-    const show = () => { flushSync(() => { setBusy(false); change(); }); land(next, view); };
+    const show = () => {
+      flushSync(() => { setBusy(false); change(); });
+      land(next, view);
+      if (next.shown && isPhone()) toDetails('auto');
+    };
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
     setBusy(true);
     timer.current = window.setTimeout(show, 120);
@@ -117,6 +120,8 @@ export default function Terminal() {
     else open({ panel: view.panel, row, ...(row === view.row && hasWindow(view) ? { mark: view.mark, level: 2 } : {}) });
   }
 
+  const toDetails = (behavior: ScrollBehavior) => screen.current!.querySelector('.form')!.scrollIntoView({ behavior });
+
   /** On a phone the details are below the list, out of sight: a tap goes there, and back leads to the list. */
   function tap(row: number) {
     if (!isPhone() || (row === view.row && hasWindow(view))) return pick(row);
@@ -125,7 +130,7 @@ export default function Terminal() {
     type('');
     flushSync(() => { setView(state); setMessage(''); setSaid(nameOf(state)); });
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    screen.current!.querySelector('.form')!.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
+    toDetails(still ? 'auto' : 'smooth');
   }
 
   const choose = (item: number) => change({ mark: view.mark, item });
